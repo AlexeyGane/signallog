@@ -1,0 +1,30 @@
+# Local platform (ADR 0016, environment "local"): the Service Bus emulator and the SQL Server it stores its state in.
+# The Cosmos DB emulator runs natively on Windows and Azurite comes with Visual Studio; see README.md.
+# Start and stop it with Start-LocalPlatform.ps1, which also writes .env (password, EULA) next to this file.
+name: signallog-local
+
+services:
+  servicebus:
+    container_name: signallog-servicebus
+    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
+    volumes:
+      - ./servicebus-config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro
+    ports:
+      # Bound to localhost only: the emulator accepts its well-known key from anyone who can reach it
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:5300:5300"
+    environment:
+      SQL_SERVER: sql
+      MSSQL_SA_PASSWORD: "${SQL_PASSWORD}"
+      ACCEPT_EULA: "${ACCEPT_EULA}"
+      EMULATOR_HTTP_PORT: "5300"
+    depends_on:
+      - sql
+
+  sql:
+    container_name: signallog-servicebus-sql
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    # No published port: 1433 on localhost stays with the SQL Server installed on the machine
+    environment:
+      ACCEPT_EULA: "${ACCEPT_EULA}"
+      MSSQL_SA_PASSWORD: "${SQL_PASSWORD}"
