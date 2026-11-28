@@ -1,0 +1,120 @@
+<#
+.SYNOPSIS
+    Starts the local platform (ADR 0016, environment "local") and checks that each part answers.
+.DESCRIPTION
+    - Service Bus emulator and its SQL Server in Docker (docker-compose.yml, servicebus-config.json): topic price-ticks
+      with the subscriptions persist and live-push (ADR 0009). The emulator keeps no messages over a restart.
+    - Cosmos DB emulator, native on Windows: started when it does not answer on https://localhost:8081.
+    - Azurite from Visual Studio: started when nothing listens on port 10000.
+    Running the script accepts the licence terms of the Service Bus emulator and SQL Server for Linux (decision of the
+    owner, 2026-11-28): on the first run it prints the links to the terms and writes .env next to docker-compose.yml
+    with ACCEPT_EULA=Y and a generated SQL password; .env is ignored by git. It never waits for input. When a part does not come up, it
+    prints the state and the last log lines of the containers. -Stop stops and removes the containers.
+.EXAMPLE
+    pwsh -File eng/local/Start-LocalPlatform.ps1
+.EXAMPLE
+    pwsh -File eng/local/Start-LocalPlatform.ps1 -Stop
+#>
+[CmdletBinding()]
+param([switch] $Stop)
+
+$ErrorActionPreference = 'Stop'
+
+$here = $PSScriptRoot
+$compose = Join-Path -Path $here -ChildPath 'docker-compose.yml'
+$envFile = Join-Path -Path $here -ChildPath '.env'
+$composeArguments = @('compose', '--file', $compose, '--env-file', $envFile)
+
+function Write-Step([string] $Text) { Write-Host ''; Write-Host "==> $Text" -ForegroundColor Cyan }
+function Write-Ok([string] $Text) { Write-Host "    + $Text" -ForegroundColor Green }
+function Write-Skip([string] $Text) { Write-Host "    = $Text" -ForegroundColor DarkGray }
+
+function Wait-Until([scriptblock] $Condition, [int] $Seconds) {
+    # Polls every 3 seconds; returns whether the condition became true in time
+    $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        if (& $Condition) { return $true }
+        Start-Sleep -Seconds 3
+    }
+    return [bool] (& $Condition)
+}
+
+function Test-Http([string] $Uri) {
+    try { return (Invoke-WebRequest -Uri $Uri -UseBasicParsing -TimeoutSec 5 -SkipCertificateCheck).StatusCode -eq 200 }
+    catch { return $false }
+}
+
+function New-SqlPassword {
+    # 24 characters with upper and lower case letters, digits and symbols: meets the SQL Server password policy
+    $sets = @('ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnopqrstuvwxyz', '23456789', '!@#%^*_-+=')
+    $all = -join $sets
+    $chars = [System.Collections.Generic.List[char]]::new()
+    foreach ($set in $sets) { $chars.Add($set[[System.Security.Cryptography.RandomNumberGenerator]::GetInt32($set.Length)]) }
+    while ($chars.Count -lt 24) { $chars.Add($all[[System.Security.Cryptography.RandomNumberGenerator]::GetInt32($all.Length)]) }
+    return -join ($chars | Sort-Object { [System.Security.Cryptography.RandomNumberGenerator]::GetInt32([int]::MaxValue) })
+}
+
+Write-Step 'Docker'
+& docker info --format '{{.ServerVersion}}' *> $null
+if ($LASTEXITCODE -ne 0) { throw 'Docker does not answer. Start Docker Desktop and run the script again.' }
+Write-Ok 'Docker engine is running'
+
+if ($Stop) {
+    Write-Step 'Stop'
+    if (Test-Path -LiteralPath $envFile) { & docker @composeArguments down }
+    else { & docker compose --file $compose down }
+    if ($LASTEXITCODE -ne 0) { throw 'docker compose down failed.' }
+    Write-Ok 'containers stopped and removed; the Cosmos DB emulator and Azurite keep running'
+    return
+}
+
+Write-Step '.env (licence terms and SQL password)'
+if (Test-Path -LiteralPath $envFile) { Write-Skip '.env exists' }
+else {
+    Write-Host '    Running this script accepts the licence terms of the Service Bus emulator and SQL Server for Linux:'
+    Write-Host '    - https://github.com/Azure/azure-service-bus-emulator-installer/blob/main/EMULATOR_EULA.txt'
+    Write-Host '    - https://go.microsoft.com/fwlink/?linkid=857698 (SQL Server Developer edition)'
+    Set-Content -LiteralPath $envFile -Encoding utf8NoBOM -Value @(
+        '# Written by Start-LocalPlatform.ps1; ignored by git. Delete it to get a new SQL password.'
+        'ACCEPT_EULA=Y'
+        "SQL_PASSWORD=$(New-SqlPassword)"
+    )
+    Write-Ok ".env written to $envFile"
+}
+
+Write-Step 'Service Bus emulator (Docker)'
+& docker @composeArguments up --detach
+if ($LASTEXITCODE -ne 0) { throw 'docker compose up failed.' }
+if (Wait-Until { Test-Http 'http://localhost:5300/health' } 180) { Write-Ok 'healthy on http://localhost:5300/health; AMQP on localhost:5672' }
+else {
+    & docker @composeArguments ps
+    & docker @composeArguments logs --tail 50
+    throw 'The Service Bus emulator did not become healthy in 180 seconds; the state and logs are above.'
+}
+
+Write-Step 'Cosmos DB emulator (Windows)'
+$cosmosProbe = 'https://localhost:8081/_explorer/index.html'
+if (Test-Http $cosmosProbe) { Write-Skip 'already running on https://localhost:8081' }
+else {
+    $cosmosExe = Join-Path -Path $env:ProgramFiles -ChildPath 'Azure Cosmos DB Emulator\Microsoft.Azure.Cosmos.Emulator.exe'
+    if (-not (Test-Path -LiteralPath $cosmosExe)) { throw "The Cosmos DB emulator is not installed ($cosmosExe). Install it from https://aka.ms/cosmosdb-emulator." }
+    Start-Process -FilePath $cosmosExe -ArgumentList '/NoUI', '/NoExplorer'
+    if (Wait-Until { Test-Http $cosmosProbe } 180) { Write-Ok 'started; https://localhost:8081' }
+    else { throw 'The Cosmos DB emulator did not answer in 180 seconds. Start it from the Start menu and run the script again.' }
+}
+
+Write-Step 'Azurite (Visual Studio)'
+if (Get-NetTCPConnection -LocalPort 10000 -State Listen -ErrorAction SilentlyContinue) { Write-Skip 'already listening on port 10000' }
+else {
+    $azurite = Get-ChildItem -Path (Join-Path -Path $env:ProgramFiles -ChildPath 'Microsoft Visual Studio') -Filter 'azurite.exe' -File -Recurse -Depth 9 -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if (-not $azurite) { throw 'Azurite was not found. Install the Azure development workload of Visual Studio.' }
+    $data = Join-Path -Path $env:LOCALAPPDATA -ChildPath 'SignalLog\azurite'
+    $null = New-Item -ItemType Directory -Path $data -Force
+    Start-Process -FilePath $azurite.FullName -ArgumentList '--silent', '--location', "`"$data`"" -WindowStyle Hidden
+    if (Wait-Until { [bool] (Get-NetTCPConnection -LocalPort 10000 -State Listen -ErrorAction SilentlyContinue) } 30) { Write-Ok "started; data in $data" }
+    else { throw 'Azurite did not start listening on port 10000 in 30 seconds.' }
+}
+
+Write-Host ''
+Write-Host 'The local platform is up. Connection settings for local.settings.json are in eng/local/README.md.' -ForegroundColor Green
