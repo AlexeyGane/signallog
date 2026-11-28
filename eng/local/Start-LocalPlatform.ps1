@@ -6,8 +6,9 @@
       with the subscriptions persist and live-push (ADR 0009). The emulator keeps no messages over a restart.
     - Cosmos DB emulator, native on Windows: started when it does not answer on https://localhost:8081.
     - Azurite from Visual Studio: started when nothing listens on port 10000.
-    On the first run it asks you to accept the licence terms of the Service Bus emulator and SQL Server and writes .env
-    next to docker-compose.yml with a generated SQL password; .env is ignored by git. When a part does not come up, it
+    Running the script accepts the licence terms of the Service Bus emulator and SQL Server for Linux (decision of the
+    owner, 2026-11-28): on the first run it prints the links to the terms and writes .env next to docker-compose.yml
+    with ACCEPT_EULA=Y and a generated SQL password; .env is ignored by git. It never waits for input. When a part does not come up, it
     prints the state and the last log lines of the containers. -Stop stops and removes the containers.
 .EXAMPLE
     pwsh -File eng/local/Start-LocalPlatform.ps1
@@ -70,13 +71,11 @@ if ($Stop) {
 Write-Step '.env (licence terms and SQL password)'
 if (Test-Path -LiteralPath $envFile) { Write-Skip '.env exists' }
 else {
-    Write-Host '    The Service Bus emulator and SQL Server for Linux are licensed under their own terms:'
+    Write-Host '    Running this script accepts the licence terms of the Service Bus emulator and SQL Server for Linux:'
     Write-Host '    - https://github.com/Azure/azure-service-bus-emulator-installer/blob/main/EMULATOR_EULA.txt'
     Write-Host '    - https://go.microsoft.com/fwlink/?linkid=857698 (SQL Server Developer edition)'
-    $answer = Read-Host '    Do you accept both licence terms? (y/n)'
-    if ($answer -ne 'y') { throw 'The licence terms were not accepted; nothing was started.' }
     Set-Content -LiteralPath $envFile -Encoding utf8NoBOM -Value @(
-        '# Written by Start-LocalPlatform.ps1; ignored by git. Delete it to choose the licence terms and the password again.'
+        '# Written by Start-LocalPlatform.ps1; ignored by git. Delete it to get a new SQL password.'
         'ACCEPT_EULA=Y'
         "SQL_PASSWORD=$(New-SqlPassword)"
     )

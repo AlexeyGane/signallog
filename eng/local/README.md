@@ -24,10 +24,12 @@ pwsh -File eng/local/Start-LocalPlatform.ps1
 pwsh -File eng/local/Start-LocalPlatform.ps1 -Stop
 ```
 
-On the first run the script shows the licence terms of the Service Bus emulator and SQL Server for Linux and asks
-whether you accept them. When you do, it writes `eng/local/.env` with `ACCEPT_EULA=Y` and a generated SQL password.
-The file is ignored by git. Delete it to answer again or to get a new password; then run `-Stop` first, because the
-SQL container keeps the old password until it is recreated.
+Running the script accepts the licence terms of the
+[Service Bus emulator](https://github.com/Azure/azure-service-bus-emulator-installer/blob/main/EMULATOR_EULA.txt) and
+[SQL Server for Linux](https://go.microsoft.com/fwlink/?linkid=857698); the script does not ask. On the first run it
+prints both links and writes `eng/local/.env` with `ACCEPT_EULA=Y` and a generated SQL password. The file is ignored by
+git. Delete it to get a new password; then run `-Stop` first, because the SQL container keeps the old password until
+it is recreated.
 
 `-Stop` removes the containers only. The Cosmos DB emulator and Azurite keep running; close them from the tray or
 Task Manager when you no longer need them.

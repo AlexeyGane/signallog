@@ -60,6 +60,12 @@ Describe 'Start-LocalPlatform.ps1' {
         $errors | Should -BeNullOrEmpty
     }
 
+    It 'accepts the licence terms without waiting for input' {
+        $script = Get-Content -LiteralPath (Join-Path -Path $local -ChildPath 'Start-LocalPlatform.ps1') -Raw
+        $script | Should -Not -Match 'Read-Host'
+        $script | Should -Match "'ACCEPT_EULA=Y'"
+    }
+
     It 'keeps .env out of git' {
         Get-Content -LiteralPath (Join-Path -Path $root -ChildPath '.gitignore') | Should -Contain '*.env'
     }
