@@ -3,6 +3,7 @@
        the replay source, the tick publisher and one adapter run. No package dependencies; the function app hosts them. -->
 
   <ItemGroup>
+    <ProjectReference Include="..\SignalLog.Common\SignalLog.Common.csproj" />
     <ProjectReference Include="..\SignalLog.Contracts\SignalLog.Contracts.csproj" />
   </ItemGroup>
 </Project>

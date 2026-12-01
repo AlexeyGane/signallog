@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Small helpers that several projects share and that belong to no domain: hashing for now. No dependencies. -->
+</Project>

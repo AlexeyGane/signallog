@@ -11,9 +11,6 @@ namespace SignalLog.Adapters.Core;
 /// </summary>
 public sealed class HttpTickPublisher : ITickPublisher
 {
-    /// <summary>Media type of one event in structured mode (CloudEvents JSON format).</summary>
-    public const string MediaType = "application/cloudevents+json";
-
     private readonly HttpClient _httpClient;
     private readonly Uri _endpoint;
 
@@ -39,7 +36,7 @@ public sealed class HttpTickPublisher : ITickPublisher
 
         foreach (CloudEvent<PriceTickData> tick in events)
         {
-            using StringContent content = new(JsonSerializer.Serialize(tick, ContractJson.Options), Encoding.UTF8, MediaType);
+            using StringContent content = new(JsonSerializer.Serialize(tick, ContractJson.Options), Encoding.UTF8, CloudEventMediaTypes.StructuredJson);
             using HttpResponseMessage response = await _httpClient.PostAsync(_endpoint, content, cancellationToken).ConfigureAwait(false);
             _ = response.EnsureSuccessStatusCode();
         }

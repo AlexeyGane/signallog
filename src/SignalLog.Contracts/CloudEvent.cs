@@ -1,3 +1,4 @@
+using System.Net.Mime;
 using System.Text.Json.Serialization;
 
 namespace SignalLog.Contracts;
@@ -10,38 +11,38 @@ namespace SignalLog.Contracts;
 public sealed record CloudEvent<TData>
 {
     /// <summary>CloudEvents specification version.</summary>
-    [JsonPropertyName("specversion")]
+    [JsonPropertyName(CloudEventAttributes.SpecVersion)]
     public string SpecVersion { get; init; } = "1.0";
 
     /// <summary>UUID version 7 as its canonical lowercase string (ADR 0012).</summary>
-    [JsonPropertyName("id")]
+    [JsonPropertyName(CloudEventAttributes.Id)]
     public required string Id { get; init; }
 
     /// <summary>The producing adapter, for example <c>/adapters/replay</c>.</summary>
-    [JsonPropertyName("source")]
+    [JsonPropertyName(CloudEventAttributes.Source)]
     public required string Source { get; init; }
 
     /// <summary>Event type with its version, for example <c>signallog.price.tick.v1</c>.</summary>
-    [JsonPropertyName("type")]
+    [JsonPropertyName(CloudEventAttributes.Type)]
     public required string Type { get; init; }
 
     /// <summary>When the producer created the event, UTC.</summary>
-    [JsonPropertyName("time")]
+    [JsonPropertyName(CloudEventAttributes.Time)]
     public required DateTimeOffset Time { get; init; }
 
     /// <summary>Media type of <see cref="Data"/>.</summary>
-    [JsonPropertyName("datacontenttype")]
-    public string DataContentType { get; init; } = "application/json";
+    [JsonPropertyName(CloudEventAttributes.DataContentType)]
+    public string DataContentType { get; init; } = MediaTypeNames.Application.Json;
 
     /// <summary>The <c>$id</c> of the JSON Schema of <see cref="Data"/> and this envelope.</summary>
-    [JsonPropertyName("dataschema")]
+    [JsonPropertyName(CloudEventAttributes.DataSchema)]
     public required string DataSchema { get; init; }
 
     /// <summary>W3C trace context of the producing operation.</summary>
-    [JsonPropertyName("traceparent")]
+    [JsonPropertyName(CloudEventAttributes.TraceParent)]
     public required string TraceParent { get; init; }
 
     /// <summary>The event data.</summary>
-    [JsonPropertyName("data")]
+    [JsonPropertyName(CloudEventAttributes.Data)]
     public required TData Data { get; init; }
 }

@@ -1,3 +1,4 @@
+using SignalLog.Common;
 using SignalLog.Contracts;
 
 namespace SignalLog.Adapters.Core;
@@ -67,7 +68,7 @@ public sealed class ReplaySource : IMarketDataSource
     {
         ArgumentNullException.ThrowIfNull(instrument);
 
-        ulong key = SplitMix64(unchecked((ulong)seed) ^ Fnv1a(instrument.InstrumentId));
+        ulong key = SplitMix64(unchecked((ulong)seed) ^ Fnv1a.Hash64(instrument.InstrumentId));
         double minutes = (time - Epoch).TotalMinutes;
         double noise = (HourlyWeight * Smooth(key, minutes / 60.0)) + (DailyWeight * Smooth(key ^ DailySalt, minutes / 1440.0));
         decimal price = instrument.BasePrice * (decimal)(1.0 + (instrument.Range * noise));
@@ -102,21 +103,6 @@ public sealed class ReplaySource : IMarketDataSource
             z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
             z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
             return z ^ (z >> 31);
-        }
-    }
-
-    // FNV-1a over the UTF-16 code units: stable across processes, unlike string.GetHashCode
-    private static ulong Fnv1a(string text)
-    {
-        unchecked
-        {
-            ulong hash = 0xCBF29CE484222325UL;
-            foreach (char c in text)
-            {
-                hash = (hash ^ c) * 0x100000001B3UL;
-            }
-
-            return hash;
         }
     }
 }

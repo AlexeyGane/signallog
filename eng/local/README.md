@@ -46,6 +46,49 @@ Use these values in `local.settings.json` of the functions and in the adapter se
 
 These are the published emulator values; they are not secrets and work only on your machine.
 
+## Run the adapter and the ingress
+
+The replay adapter posts ticks to the ingress, and the ingress sends them to the topic `price-ticks` (ADR 0010).
+Locally there is no API Management, so the adapter calls the ingress directly; the ingress checks every tick against
+the same schema as the gateway.
+
+1. Start the platform with `Start-LocalPlatform.ps1`.
+2. Copy `local.settings.example.json` to `local.settings.json` in `src/SignalLog.Ingress` and in
+   `src/SignalLog.Adapters`. The copies are ignored by git. The ingress listens on port 7071 at `/v1/ticks`; the
+   adapter runs every 10 seconds on port 7072 and posts to the ingress.
+3. Start both function apps: in Visual Studio set both projects as startup projects, or run `func start` in each
+   folder with Azure Functions Core Tools.
+
+The ingress answers `202` for a tick it sent, `415` for another media type and `400` with the schema errors for an
+invalid tick.
+
+Each sent tick is logged as `Sent tick <event id> of type <type> in trace <trace id>`; the adapter logs the same trace
+id (`published 2 price ticks in trace <trace id>`), so the two windows can be matched. The `Id=` in the
+`Executing`/`Executed` lines is the invocation id of each function app and does not match across them. Locally each
+window is titled with its project name, and the trace id, the id both windows log, is coloured by its value, so it
+has the same colour in both windows (terminal escape sequences, shown by Windows Terminal; in Azure the logs stay
+plain). To see the
+whole event as well, set both logging values in `src/SignalLog.Ingress/local.settings.json` to `Debug` and restart:
+`Logging__LogLevel__SignalLog.Ingress` lets the worker write Debug messages, and
+`AzureFunctionsJobHost__logging__logLevel__Function.IngestTick.User` lets the host show them. `func start --verbose`
+alone adds host and SDK details, not the event.
+
+## Integration tests
+
+`tests/SignalLog.Ingress.IntegrationTests` sends ticks through the ingress code to the Service Bus emulator and
+receives them from the subscriptions `persist` and `live-push`; it also checks that a tick sent twice is delivered
+once. The tests skip themselves unless the environment variable `SIGNALLOG_SERVICEBUS_CONNECTION` holds a connection
+string, so CI, which has no broker, reports them as skipped:
+
+```powershell
+$env:SIGNALLOG_SERVICEBUS_CONNECTION = 'Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;'
+dotnet test --project tests/SignalLog.Ingress.IntegrationTests
+```
+
+The tests only peek at the subscriptions and never receive, so a running adapter can stay on and its ticks stay for
+their consumer; the test ticks stay too, until their time to live of 1 hour ends. Unit tests
+(`tests/SignalLog.Ingress.Tests`) use a fake sender and need no infrastructure.
+
 ## What to expect
 
 - The Service Bus emulator creates its entities from `servicebus-config.json` on every start and keeps no messages

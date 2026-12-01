@@ -1074,3 +1074,53 @@ url       = "https://github.com/dotnet/roslyn/commit/9d42b6a3daa5f222206978ef2bd
 tier      = 1
 stability = "pinned"
 note      = "the commit of pull request #86568 on main; the pull request page fetched on 2026-11-25 still showed it open"
+
+[[source]]
+id        = "ms-options-pattern"
+type      = "webpage"
+title     = "Options pattern in .NET"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/dotnet/core/extensions/options"
+accessed  = "2026-12-01"
+tier      = 1
+stability = "living"
+
+[[source]]
+id        = "ms-configuration-providers"
+type      = "webpage"
+title     = "Configuration providers in .NET"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/dotnet/core/extensions/configuration-providers"
+accessed  = "2026-12-01"
+tier      = 1
+stability = "living"
+
+[[source]]
+id        = "ms-functions-app-settings"
+type      = "webpage"
+title     = "App settings reference for Azure Functions"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/functions-app-settings"
+accessed  = "2026-12-01"
+tier      = 1
+stability = "living"
+
+[[source]]
+id        = "ms-console-vt-sequences"
+type      = "webpage"
+title     = "Console Virtual Terminal Sequences"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/windows/console/console-virtual-terminal-sequences"
+accessed  = "2026-12-01"
+tier      = 1
+stability = "living"
+
+[[source]]
+id        = "ms-httpclient-guidelines"
+type      = "webpage"
+title     = "Guidelines for using HttpClient"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/dotnet/fundamentals/networking/http/httpclient-guidelines"
+accessed  = "2026-12-01"
+tier      = 1
+stability = "living"

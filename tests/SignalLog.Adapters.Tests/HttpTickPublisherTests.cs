@@ -29,7 +29,7 @@ public sealed class HttpTickPublisherTests
             RecordedRequest request = handler.Requests[i];
             Assert.Equal(HttpMethod.Post, request.Method);
             Assert.Equal(Endpoint, request.Uri);
-            Assert.Equal(HttpTickPublisher.MediaType, request.MediaType);
+            Assert.Equal(CloudEventMediaTypes.StructuredJson, request.MediaType);
             Assert.Equal(events[i], JsonSerializer.Deserialize<CloudEvent<PriceTickData>>(request.Body, ContractJson.Options));
         }
     }
