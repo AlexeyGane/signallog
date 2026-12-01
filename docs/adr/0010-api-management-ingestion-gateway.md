@@ -2,11 +2,13 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-11-05 |
+| Status | Accepted 2026-11-05 (revision 1, 2026-11-29) |
 | Date | 2026-10-18 (revised same day after tier verification) |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
 | Related | [0000](0000-cost-optimization-strategy.md), [0005](0005-identity-and-access.md), [0006](0006-compute-hosting.md), [0009](0009-event-driven-ingestion.md), [0012](0012-message-contract-and-versioning.md) |
 | Traces to | NFR-SEC-01, NFR-SEC-04 (input validation at the boundary), C4 L2: Ingestion Gateway, Ingress Function |
+
+**Revision 1** (2026-11-29): the decision is unchanged. The ingress function also checks every tick against the JSON Schema the gateway uses, so the local path, which has no API Management, refuses what the gateway would refuse, and a call that bypasses the gateway in Azure cannot put a malformed tick on the topic ([Ingress function](#ingress-function-revision-1)). Authentication stays with the gateway and App Service authentication; it is tested against API Management in Azure.
 
 ## Context and Problem Statement
 
@@ -68,9 +70,13 @@ Adapter ──(MI token, app role Prices.Publish)──► APIM Consumption
 | Call to backend | `authentication-managed-identity` obtains a token for the ingress function's app registration; `traceparent` forwarded |
 | Throttling | Not enforced per caller in the gateway: `rate-limit-by-key` is unavailable on Consumption and `rate-limit` requires subscription keys (a shared secret, rejected by [0005](0005-identity-and-access.md)). Producers are internal and trusted; back-pressure comes from the ingress function's concurrency limit and Service Bus. Revisit if an external producer is added (move to Basic v2 or issue subscription keys for that producer only). |
 
-### Ingress function ("thin")
+<a id="ingress-function-revision-1"></a>
 
-- One HTTP-triggered function in `func-signallog-ingress` ([0006](0006-compute-hosting.md)): reads the body, sets `MessageId = id`, copies `traceparent`, sends to `price-ticks`, returns `202 Accepted`. No business logic, no database access.
+### Ingress function ("thin", revision 1)
+
+- One HTTP-triggered function in `func-signallog-ingress` ([0006](0006-compute-hosting.md)) on `POST /v1/ticks`, the route of the gateway: checks the media type (`application/cloudevents+json`, else `415`) and the body against the schema of the active version, the same file `validate-content` uses (`contracts/schemas/price-tick/v1.json`, embedded in the build; else `400` with the schema errors); then sends the body unchanged to `price-ticks` with `MessageId = id`, `Subject = type` and `traceparent` as an application property, and returns `202 Accepted`. No business logic, no database access.
+- Why the check is repeated behind the gateway: API Management has no local emulator, and its self-hosted gateway runs only with a Developer or Premium instance in Azure, which [0000](0000-cost-optimization-strategy.md) rules out. Without the check, the local path would put malformed ticks on the topic, and in Azure a misconfigured gateway or a call that bypasses it would too. One schema file serves both checks, so they cannot drift apart.
+- The function sends with `ServiceBusClient`: the isolated-worker Service Bus output binding cannot send a `ServiceBusMessage`, so it cannot set `MessageId`.
 - Protected by built-in App Service authentication (Entra ID): only tokens issued to APIM's managed identity are accepted. Consumption-tier APIM has no static outbound IP ([IP addresses](https://learn.microsoft.com/azure/api-management/api-management-howto-ip-addresses)), so IP restrictions are not used.
 
 ### Consequences
@@ -83,7 +89,7 @@ Adapter ──(MI token, app role Prices.Publish)──► APIM Consumption
 
 ### Confirmation
 
-- Contract test: an invalid payload is rejected with HTTP 400 and never appears in Service Bus.
+- Contract test: an invalid payload is rejected with HTTP 400 and never appears in Service Bus, both by the gateway in Azure and by the ingress function alone (unit tests and the integration tests against the Service Bus emulator).
 - A call without the `Prices.Publish` role is rejected with 401/403.
 - A direct call to the ingress function without APIM's token is rejected with 401.
 

@@ -32,6 +32,16 @@ A code-style rule (`IDE*`) is enforced on build only at the severity `warning` o
 | One file-scoped namespace per file (`namespace SignalLog.Contracts;`), matching the folder | Build (`IDE0161` for the namespace form, `IDE0130` for the match with the folder) |
 | Braces on every `if`, `else`, `for`, `foreach` and `while` body, also for one statement | Build (`IDE0011`) |
 | Methods, constructors and local functions have block bodies; properties, accessors, indexers and lambdas are expression-bodied | Build for methods, constructors and local functions (`IDE0022`, `IDE0021`, `IDE0061`); the rest: review |
+| A line is at most 120 characters. A URL in an XML comment (`<seealso href="..."/>`) is the one exception: it is never broken | Review (no .NET analyzer checks the length of a line) |
+| A blank line before the final `return` of a block that has other statements, so the result stands apart from the work | Review |
+| No blank lines between enum members | Review |
+| A comment at the end of a code line only when it is very short and the line stays within the limit; otherwise the comment goes on its own line above the code | Review |
+| When a declaration or a call does not fit on one line, every parameter, argument or attribute goes on its own line, indented one level, the first one on the line after the opening parenthesis. An attribute goes on its own line above a parameter when the two do not fit on one line | Review |
+| A ternary expression that does not fit on one line is written on three lines, with `?` and `:` at the start of the second and third line | Review |
+| An object or collection initializer that does not fit on one line has one member per line, between braces on their own lines | Review |
+| A long expression is split into named locals (`bodyContent`, `allErrors`, `isUtf8`) instead of being wrapped: the name says what the part is | Review |
+| A message or another long string is a named `const` local, built with constant string interpolation (`$"The app setting {ingressBaseAddress} must be ..."`), instead of a concatenation wrapped over several lines inside a call | Review |
+| An empty or literal collection is a collection expression: `detail.Errors ?? []`, not `new Dictionary<string, string>()` | Review (`dotnet_style_prefer_collection_expression` is a suggestion in `.editorconfig`) |
 | One type per file, named like the file, with no exceptions: a class, record, interface, struct, enum or delegate gets its own file. A nested type, such as a test double inside a test class, is a member of its type and stays in its file | Build (`SA1402`, `SA1649` of StyleCop.Analyzers; `stylecop.json` lists the kinds of type that count, because by default `SA1402` lets a delegate, enum, struct or interface share a file with a class)[^stylecop-sa1402][^stylecop-sa1649] |
 
 ```csharp
@@ -41,6 +51,21 @@ using SignalLog.Contracts;
 
 namespace SignalLog.Adapters.Core;
 ```
+
+```csharp
+return ActivityContext.TryParse(traceParent, null, out ActivityContext context)
+    ? context.TraceId.ToHexString()
+    : traceParent;
+```
+
+```csharp
+public async Task<IActionResult> RunAsync(
+    [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = IngressRoutes.TicksV1)]
+    HttpRequest request,
+    CancellationToken cancellationToken)
+```
+
+The layout rules marked *Review* came from the owner's review of the Ingress story (AB#60); the editor does not apply them, so the review checks them in each changed file.
 
 ## 3. Guard clauses
 
@@ -88,7 +113,7 @@ The naming rules in `.editorconfig` have the severity `warning`, so a wrong name
 | Parameters and locals | camelCase | `cancellationToken`, `traceParent` |
 | Private instance fields | `_` + camelCase | `_timeProvider` |
 | Private static fields that are not read-only | `s_` + camelCase | (none in the code yet) |
-| Constants and static read-only fields, public or private | PascalCase | `ScheduleSetting`, `HourlyWeight`, `LogRun` |
+| Constants and static read-only fields, public or private | PascalCase | `ReplayAdapterSchedule`, `HourlyWeight`, `LogRun` |
 | Methods that return a task | `Async` suffix | `GetTicksAsync`, `PublishAsync` |
 
 | Rule | Enforced by |
@@ -96,6 +121,7 @@ The naming rules in `.editorconfig` have the severity `warning`, so a wrong name
 | The styles in the table | Build (`IDE1006`) |
 | No underscores in identifiers outside test projects | Build (`CA1707`; turned off for `tests/**` in `.editorconfig`) |
 | `Async` suffix | Build (`IDE1006`, naming rule `async_methods_should_end_in_async`); off for `tests/**`, where a test method is named by the behaviour it proves |
+| A method name starts with a verb that says what the method does: `ExtractTraceId`, `ToReadableJson`, not `TraceIdOf` | Review |
 
 ## 6. Classes, records and members
 
@@ -103,7 +129,9 @@ The naming rules in `.editorconfig` have the severity `warning`, so a wrong name
 |---|---|
 | Classes are `sealed` unless they are designed for inheritance | Build for internal classes (`CA1852`); review for public classes |
 | Data without behaviour is a `sealed record`; contract types use `required` `init` properties so that a missing field is a compile error | Review |
-| A primary constructor when the class only stores its arguments (`RecordingHandler(HttpStatusCode status)` in the tests); an explicit constructor with guard clauses when it must check them | Review |
+| A primary constructor when the class only stores its arguments (`RecordingHandler(HttpStatusCode status)` in the tests), including a class that gets its services from dependency injection: each parameter is copied into a `private readonly` field in the field initializer (`private readonly ITickSender _sender = sender;`). An explicit constructor with guard clauses when it must check them | Review |
+| A fact about how the class is created (for example "Created by the Functions host for each invocation") goes in `<remarks>`, not in `<summary>`, which says what the class is for | Review |
+| Members are ordered: in a class with a primary constructor, the fields initialized from its parameters first, because they are its constructor; then constants and static fields, other fields, constructors, public members, and private helpers at the end of the class | Review |
 | Fields that are assigned only in the constructor are `readonly` | Build (`IDE0044`, severity `warning`) |
 | A member that uses no instance state is `static` | Build (`CA1822`) |
 | Local functions that capture nothing are `static` | Build (`IDE0062`, severity `warning`) |
@@ -123,13 +151,15 @@ decimal price = instrument.BasePrice * (decimal)(1.0 + (instrument.Range * noise
 return Math.Round(price / instrument.TickSize, MidpointRounding.ToEven) * instrument.TickSize;
 ```
 
-## 8. Magic numbers
+## 8. Magic numbers and strings
 
 A magic number is a number literal whose meaning the code does not say. Every such number is a named constant. The constant has an XML comment that says what the number means and what its unit is, and a link to the page of the project documentation that explains the principle or pattern behind the number. The reader of the code then knows what the number is, and the reader of the documentation can find where it is used.
 
 | Rule | Enforced by |
 |---|---|
 | A number literal with a meaning (a weight, a limit, a size, a salt, a multiplier) is a named constant: `const` when the type allows it, `static readonly` otherwise | Review (no built-in .NET analyzer checks this; a literal in an expression builds and formats clean) |
+| A value that someone running the system may need to change (a time-out, a connection lifetime, a schedule, an address) is a **setting** in an options class, with a documented default in a named field: `IngressOptions.PooledConnectionLifetime`, default `DefaultPooledConnectionLifetime`, 2 minutes, the interval the .NET guidelines for `HttpClient` give as an example.[^ms-httpclient-guidelines] A value fixed by a formula, an algorithm or a specification (a hash prime, a shift, the 2 in an average) is a **constant**: changing it would break the code, not tune it | Review |
+| A number is written in decimal, with `_` between groups of three digits: `1_099_511_628_211UL`. When the source publishes the number in hexadecimal, the hexadecimal form follows in a short comment on the same line (`// 0x100000001B3`), so the reader can compare it with the source | Review |
 | The constant has a `<summary>` that says what the number means and its unit (or "no unit"), and a `<seealso href="..."/>` to the section of the project documentation (an ADR, a standard or a domain page) that explains it. Private constants too | Review (CS1591 covers only public members, and only when documentation files are generated) |
 | If no page explains the number yet, the change that adds the constant also adds the explanation to the documentation | Review |
 | Not magic numbers: `0`, `1` and `-1` used as start, end, step or identity value; test data in tests; a value assigned to a named, documented property in an object initializer, such as `TickSize = 0.005m` in the replay options | — |
@@ -142,6 +172,25 @@ A magic number is a number literal whose meaning the code does not say. Every su
 /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#two-layers"/>
 private const double HourlyWeight = 0.6;
 ```
+
+A string literal with a meaning outside the line it is on (a configuration key, an environment variable, a route, a resource name, a log event) is a constant too, and it is kept in **one place**: a `static class` that groups the constants of one kind, as .NET does in `System.Net.Mime.MediaTypeNames`. The other code and the comments refer to the constant, not to a copy of the literal.
+
+| Kind of string | Where it lives | Example |
+|---|---|---|
+| Configuration key or section of a Functions app. The constant holds the key with a colon between sections; as an app setting or environment variable the key has a double underscore instead (`Ingress__BaseAddress`)[^ms-configuration-providers] | `AppSettings` in the app project | `AppSettings.ServiceBus`, `AppSettings.ReplayAdapterSchedule` |
+| Event id and event name of a log message | `LogEvents` in the project that logs | `LogEvents.TickSentId`, `LogEvents.TickSent` |
+| Environment variable read by the code, and its known values. Azure Functions Core Tools set `AZURE_FUNCTIONS_ENVIRONMENT` to `Development` when they run an app locally[^ms-functions-app-settings] | `EnvironmentVariables` in SignalLog.Observability | `EnvironmentVariables.AzureFunctionsEnvironment`, `EnvironmentVariables.DevelopmentEnvironment` |
+| HTTP route shared by a server and its clients | `IngressRoutes` in SignalLog.Contracts | `IngressRoutes.TicksV1` |
+| Media type or attribute name of the message contract | `CloudEventMediaTypes` and `CloudEventAttributes` in SignalLog.Contracts | `CloudEventMediaTypes.StructuredJson`, `CloudEventAttributes.TraceParent` |
+| Name of an embedded resource | `EmbeddedResources` in the project that embeds it; the `LogicalName` in the project file changes with it | `EmbeddedResources.PriceTickSchemaV1` |
+
+| Rule | Enforced by |
+|---|---|
+| Before a new constant is declared, look for one in .NET or in a referenced library, and use it: `MediaTypeNames.Application.Json`, `Encoding.UTF8.WebName` (a read-only property, not a constant, for `"utf-8"`) | Review |
+| A string literal used in more than one place, or one that names something outside the code (a setting, a variable, a route, a resource), is a constant in the class for its kind. A literal that two projects need lives in the lowest project both reference, for example SignalLog.Contracts | Review |
+| A name made from another name uses `nameof` or constant string interpolation, so a rename cannot leave the two apart: `nameof(ReplayAdapter) + "Schedule"`, `$"%{AppSettings.ReplayAdapterSchedule}%"` | Review |
+| A group of related settings is read through the options pattern, which Microsoft Learn calls the preferred way to read related configuration values: an options class bound to its section with `AddOptions<T>().BindConfiguration(...)` and checked with `Validate`[^ms-options-pattern] | Review |
+| An XML comment refers to such a constant with `<see cref="..."/>`, not by repeating its value | Review |
 
 The code on `main` does not follow this rule everywhere yet: the replay generator still has unnamed multipliers in its hash functions, and its constants have no XML comments. A separate story fixes this.
 
@@ -184,6 +233,7 @@ private static partial Regex AdapterSourcePattern();
 | Log through `LoggerMessage` delegates (or the `[LoggerMessage]` source generator) with a named `EventId`, not through `LogInformation` and its siblings | Build (`CA1848`, `CA1873`) |
 | The message template is a constant with named placeholders in PascalCase (`{Count}`, `{TraceId}`), never an interpolated string | Build (`CA2254`) |
 | A unit of work that crosses a process runs in an `Activity` from the component's `ActivitySource`, so its trace context travels with the events (ADR 0007) | Review |
+| Escape sequences for the console (a window title, a colour) are built only with `TerminalSequences` in SignalLog.Observability, whose constants name each part of a virtual terminal sequence,[^ms-console-vt-sequences] and are written only in a local run (`LocalConsole.IsEnabled`); never as literals such as `"\u001b[1m"` | Review |
 
 ```csharp
 private static readonly Action<ILogger, int, string, Exception?> LogRun = LoggerMessage.Define<int, string>(
@@ -208,6 +258,7 @@ Microsoft Learn recommends the `[LoggerMessage]` source generator for new code: 
 |---|---|
 | Every public type and member has an XML `<summary>`.[^ms-xmldoc-recommended-tags] It says what the member is for and refers to the ADR, NFR or business rule behind it | Build for the presence of the comment (`CS1591`; `GenerateDocumentationFile` is on; off for `tests/**`); its content: review |
 | A code comment explains **why** or names a source (an ADR, an RFC, a paper), not what the next line does | Review |
+| The external source of a fact, a number or an algorithm is cited by its key from `docs/references/sources.toml` in square brackets: `FNV-1a [rfc-9923]`. Code holds no external URLs; the principle behind a constant is a `<seealso href>` to an explicit anchor of the project site ([references standard, section 11](references.md#11-code-and-configuration)) | `check_references.py` for a key or a site anchor that does not exist; an external URL: review |
 | Units and examples are part of the comment where they help: "Price in `Currency` per `Unit`", "for example `NDEX.TFM.2026-12`" | Review |
 
 ## 15. Tests
@@ -311,3 +362,8 @@ A rule whose probe is clean stays a review rule until someone decides to raise i
 [^ms-high-performance-logging]: [Microsoft Learn, High-performance logging in .NET](../references/index.md#ms-high-performance-logging).
 [^ms-xmldoc-recommended-tags]: [Microsoft Learn, Recommended XML tags](../references/index.md#ms-xmldoc-recommended-tags): at a minimum, types and members have a `<summary>`.
 [^ms-ide0320]: [Microsoft Learn, IDE0320](../references/index.md#ms-ide0320), example.
+[^ms-options-pattern]: [Microsoft Learn, Options pattern in .NET](../references/index.md#ms-options-pattern), section "Bind hierarchical configuration".
+[^ms-configuration-providers]: [Microsoft Learn, Configuration providers in .NET](../references/index.md#ms-configuration-providers), section "Environment variable configuration provider".
+[^ms-functions-app-settings]: [Microsoft Learn, App settings reference for Azure Functions](../references/index.md#ms-functions-app-settings), `AZURE_FUNCTIONS_ENVIRONMENT`.
+[^ms-console-vt-sequences]: [Microsoft Learn, Console Virtual Terminal Sequences](../references/index.md#ms-console-vt-sequences), sections "Text Formatting" and "Window Title".
+[^ms-httpclient-guidelines]: [Microsoft Learn, Guidelines for using HttpClient](../references/index.md#ms-httpclient-guidelines), section "Recommended use".

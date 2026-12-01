@@ -1,0 +1,144 @@
+using System.Diagnostics;
+using System.Text.Json;
+
+using Azure.Messaging.ServiceBus;
+
+using SignalLog.Contracts;
+using SignalLog.Ingress.Core;
+
+namespace SignalLog.Ingress.IntegrationTests;
+
+// The ingress against a real broker: the topology of ADR 0009 and duplicate detection on MessageId. Other messages
+// on the subscriptions (a running adapter, earlier runs) are only peeked, never received, and stay for their consumer.
+public sealed class IngressServiceBusTests : IClassFixture<ServiceBusFixture>
+{
+    private const string TraceParent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    // Messages per peek; the emulator holds a few hundred at most, so a few round trips read a subscription
+    private const int PeekBatchSize = 100;
+
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(20);
+
+    private readonly ServiceBusFixture _fixture;
+
+    public IngressServiceBusTests(ServiceBusFixture fixture)
+    {
+        _fixture = fixture;
+    }
+
+    [Theory]
+    [InlineData("persist")]
+    [InlineData("live-push")]
+    public async Task An_accepted_tick_reaches_the_subscription_unchanged(string subscription)
+    {
+        ServiceBusClient client = _fixture.RequireClient();
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using ServiceBusSender sender = client.CreateSender(TickMessages.Topic);
+        await using ServiceBusReceiver receiver = client.CreateReceiver(TickMessages.Topic, subscription);
+        CloudEvent<PriceTickData> tick = NewEvent();
+        byte[] body = JsonSerializer.SerializeToUtf8Bytes(tick, ContractJson.Options);
+
+        TickIngressHandler ingress = new(new ServiceBusTickSender(sender));
+
+        IngressResult result = await ingress.HandleAsync(CloudEventMediaTypes.StructuredJson, body, cancellationToken);
+
+        Assert.Equal(IngressOutcome.Accepted, result.Outcome);
+        ServiceBusReceivedMessage message = Assert.Single(await PeekAsync(receiver, tick.Id, Wait, cancellationToken));
+        Assert.Equal(body, message.Body.ToArray());
+        Assert.Equal(CloudEventMediaTypes.StructuredJson, message.ContentType);
+        Assert.Equal(PriceTickEvents.EventType, message.Subject);
+        Assert.Equal(TraceParent, message.ApplicationProperties[TickMessages.TraceParentProperty]);
+    }
+
+    [Fact]
+    public async Task A_tick_sent_twice_is_delivered_once()
+    {
+        ServiceBusClient client = _fixture.RequireClient();
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using ServiceBusSender sender = client.CreateSender(TickMessages.Topic);
+        await using ServiceBusReceiver receiver = client.CreateReceiver(TickMessages.Topic, "persist");
+        TickIngressHandler ingress = new(new ServiceBusTickSender(sender));
+        CloudEvent<PriceTickData> tick = NewEvent();
+        byte[] body = JsonSerializer.SerializeToUtf8Bytes(tick, ContractJson.Options);
+
+        // The adapter retries the same event after a failed answer; the topic keeps one copy within the window
+        IngressResult first = await ingress.HandleAsync(CloudEventMediaTypes.StructuredJson, body, cancellationToken);
+        IngressResult second = await ingress.HandleAsync(CloudEventMediaTypes.StructuredJson, body, cancellationToken);
+        Assert.Equal(IngressOutcome.Accepted, first.Outcome);
+        Assert.Equal(IngressOutcome.Accepted, second.Outcome);
+
+        Assert.NotEmpty(await PeekAsync(receiver, tick.Id, Wait, cancellationToken));
+        await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken);
+        Assert.Single(await PeekAsync(receiver, tick.Id, TimeSpan.Zero, cancellationToken));
+    }
+
+    [Fact]
+    public async Task An_invalid_tick_never_reaches_the_topic()
+    {
+        ServiceBusClient client = _fixture.RequireClient();
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using ServiceBusSender sender = client.CreateSender(TickMessages.Topic);
+        await using ServiceBusReceiver receiver = client.CreateReceiver(TickMessages.Topic, "persist");
+        CloudEvent<PriceTickData> tick = NewEvent() with { Source = "replay" };
+        byte[] body = JsonSerializer.SerializeToUtf8Bytes(tick, ContractJson.Options);
+
+        TickIngressHandler ingress = new(new ServiceBusTickSender(sender));
+
+        IngressResult result = await ingress.HandleAsync(CloudEventMediaTypes.StructuredJson, body, cancellationToken);
+
+        Assert.Equal(IngressOutcome.Invalid, result.Outcome);
+        Assert.Empty(await PeekAsync(receiver, tick.Id, TimeSpan.FromSeconds(5), cancellationToken));
+    }
+
+    // Peeks the whole subscription until a message with this id shows up or the wait ends. Peeking neither locks nor
+    // counts a delivery, so other messages (a running adapter, earlier runs) are left as they are for their consumer.
+    private static async Task<IReadOnlyList<ServiceBusReceivedMessage>> PeekAsync(
+        ServiceBusReceiver receiver,
+        string messageId,
+        TimeSpan wait,
+        CancellationToken cancellationToken)
+    {
+        long start = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            List<ServiceBusReceivedMessage> found = [];
+            long sequence = 0;
+            while (true)
+            {
+                IReadOnlyList<ServiceBusReceivedMessage> batch =
+                    await receiver.PeekMessagesAsync(PeekBatchSize, sequence, cancellationToken);
+                if (batch.Count == 0)
+                {
+                    break;
+                }
+
+                found.AddRange(batch.Where(m => m.MessageId == messageId));
+                sequence = batch[^1].SequenceNumber + 1;
+            }
+
+            if (found.Count > 0 || Stopwatch.GetElapsedTime(start) >= wait)
+            {
+                return found;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken);
+        }
+    }
+
+    // A new UUIDv7 per test, so runs never collide in the duplicate detection window
+    private static CloudEvent<PriceTickData> NewEvent()
+    {
+        TimeProvider time = TimeProvider.System;
+        PriceTickData data = new()
+        {
+            InstrumentId = "NDEX.TFM.2027-01",
+            Price = 31.425m,
+            Currency = "EUR",
+            Unit = "MWh",
+            PriceType = PriceType.Last,
+            SourceKind = SourceKind.Replay,
+            EventTimeUtc = time.GetUtcNow(),
+        };
+
+        return PriceTickEvents.Create(data, "/adapters/replay", TraceParent, time);
+    }
+}

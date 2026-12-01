@@ -1,3 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Shared OpenTelemetry setup for every host (ADR 0007). -->
+  <!-- Shared observability for every host (ADR 0007): OpenTelemetry setup later; for now the local console helpers. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\SignalLog.Common\SignalLog.Common.csproj" />
+  </ItemGroup>
 </Project>

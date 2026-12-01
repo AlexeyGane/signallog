@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Integration tests of the ingress against a real Service Bus: the emulator of eng/local, or a namespace in Azure.
+       Skipped when the environment variable EnvironmentVariables.ServiceBusTestConnection (SIGNALLOG_SERVICEBUS_CONNECTION) is not set, so CI without a broker reports them as skipped. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Messaging.ServiceBus" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SignalLog.Ingress.Core\SignalLog.Ingress.Core.csproj" />
+    <ProjectReference Include="..\..\src\SignalLog.Observability\SignalLog.Observability.csproj" />
+  </ItemGroup>
+</Project>

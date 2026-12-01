@@ -5,7 +5,7 @@
 | Status | Active; applies to a page once it is migrated (section 1) |
 | Owner | Solution Architect |
 | Implements | [ADR 0021](../adr/0021-citation-and-reference-model.md) (citation and reference model) |
-| Related | [Documentation standard](documentation.md), [Concepts and their sources](concepts-and-sources.md), [Glossary](../domain/glossary.md), [ADR conventions](../adr/README.md#conventions), [C# coding standard](coding.md#8-magic-numbers) |
+| Related | [Documentation standard](documentation.md), [Concepts and their sources](concepts-and-sources.md), [Glossary](../domain/glossary.md), [ADR conventions](../adr/README.md#conventions), [C# coding standard](coding.md#8-magic-numbers-and-strings) |
 
 This standard describes **how** pages and code refer to terms, concepts, facts and external sources. The decision **that** every external source is described once in a bibliography and cited by key is recorded in ADR 0021; this page is the operating procedure and changes through a normal pull request.
 
@@ -159,7 +159,7 @@ A migrated page has no "Sources" section with full citations. In an ADR, *More I
 - `<seealso href>` points only to an explicit anchor (section 12), never to an anchor generated from a heading such as `#6-two-layers`.
 - Code does not hold external URLs: the path is code → documentation → source. Machine identifiers such as `$schema` and `dataschema` are not citations.
 - Documentation links to code by file on `main` and the symbol name in backticks, not by line numbers. A historical state is linked by a permanent link with the commit SHA.
-- A constant taken from a specification keeps the name the specification uses; its `<summary>` gives the key of the source ([C# coding standard, section 8](coding.md#8-magic-numbers)).
+- A constant taken from a specification keeps the name the specification uses; its `<summary>` gives the key of the source ([C# coding standard, section 8](coding.md#8-magic-numbers-and-strings)).
 
 ## 12. Anchors
 

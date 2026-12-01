@@ -116,6 +116,13 @@
                         }
                         @{
                             Type               = 'User Story'
+                            Title              = 'Ingress forwards a price tick to Service Bus'
+                            Area               = 'Ingestion'
+                            Tags               = 'ADR-0010; ADR-0009; ADR-0012'
+                            AcceptanceCriteria = 'The HTTP-triggered function IngestTick in func-signallog-ingress accepts POST /v1/ticks (no api prefix, the route API Management uses, ADR 0010); a body with a media type other than application/cloudevents+json gets 415; a body that does not match contracts/schemas/price-tick/v1.json, the schema the gateway''s validate-content uses, or whose type is not signallog.price.tick.v1, gets 400 with the validation errors, and nothing is sent; a valid tick is sent unchanged, byte for byte, to the Service Bus topic price-ticks with MessageId = id, ContentType application/cloudevents+json, Subject = type and the traceparent as an application property, and gets 202 Accepted (ADR 0009, ADR 0012); the function sends through ServiceBusClient registered with Microsoft.Extensions.Azure, because the isolated-worker output binding cannot set MessageId; the logic lives in SignalLog.Ingress.Core; unit tests in tests/SignalLog.Ingress.Tests touch no infrastructure (Service Bus is replaced by a fake) and run in CI; integration tests in tests/SignalLog.Ingress.IntegrationTests run against the Service Bus emulator, show that a sent tick reaches the subscriptions persist and live-push and that a duplicate within the detection window is dropped, and are skipped when no emulator connection is configured; local.settings.example.json files for the ingress and the adapter hold the emulator settings, and eng/local/README.md explains how to run the adapter and the ingress together; ADR 0010 says that the ingress checks the contract with the same schema as the gateway and has no business logic or database access; the adapter, the ingress and the emulator work together on the owner''s machine.'
+                        }
+                        @{
+                            Type               = 'User Story'
                             Title              = 'Ingestion persists a price tick idempotently'
                             Area               = 'Ingestion'
                             Tags               = 'ADR-0008; ADR-0009'

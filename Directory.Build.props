@@ -30,6 +30,13 @@
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
+  <PropertyGroup Label="Generated code">
+    <!-- Source generators ([LoggerMessage], the Functions worker, System.Text.Json) also write their output to
+         obj/<configuration>/<framework>/generated, so it can be read and searched like other files. Only a copy:
+         the compiler uses the in-memory version, and obj is neither compiled again nor tracked by git. -->
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+  </PropertyGroup>
+
   <ItemGroup Label="Architecture fitness functions (ADR 0012, ADR 0017)">
     <!-- The analyzer package itself is a GlobalPackageReference in Directory.Packages.props. -->
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" Visible="false" />

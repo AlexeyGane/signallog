@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The ingress logic behind API Management (ADR 0010): checks a tick against the same JSON Schema as the gateway
+       and sends it unchanged to the Service Bus topic price-ticks (ADR 0009). The function app only adapts HTTP. -->
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Messaging.ServiceBus" />
+    <PackageReference Include="JsonSchema.Net" />
+  </ItemGroup>
+
+  <!-- The LogicalName is EmbeddedResources.PriceTickSchemaV1 in the code; change both together. -->
+  <ItemGroup Label="The PriceTick v1 schema, the one validate-content uses in the gateway (ADR 0010, ADR 0012)">
+    <EmbeddedResource Include="..\..\contracts\schemas\price-tick\v1.json" LogicalName="SignalLog.Ingress.Core.price-tick-v1.json" Link="contracts\schemas\price-tick\v1.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SignalLog.Contracts\SignalLog.Contracts.csproj" />
+  </ItemGroup>
+</Project>
