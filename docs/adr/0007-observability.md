@@ -30,6 +30,7 @@ A price tick crosses six hops: adapter → API Management → ingress function �
 
 **Chosen option:** Option 1. Logging goes through the standard `ILogger` abstraction; OpenTelemetry collects logs, traces and metrics. Serilog is not required: in a Functions isolated host it adds a second logging pipeline to configure, and its main benefits (structured logging, enrichment) are covered by `ILogger` message templates and OTel resource attributes. This is a deliberate change from the original ADR and can be reversed if a Serilog-specific sink is needed.
 
+<a id="distributed-trace"></a>
 ### Signals
 
 | Signal | Source | Use |

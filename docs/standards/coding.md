@@ -159,8 +159,9 @@ A magic number is a number literal whose meaning the code does not say. Every su
 |---|---|
 | A number literal with a meaning (a weight, a limit, a size, a salt, a multiplier) is a named constant: `const` when the type allows it, `static readonly` otherwise | Review (no built-in .NET analyzer checks this; a literal in an expression builds and formats clean) |
 | A value that someone running the system may need to change (a time-out, a connection lifetime, a schedule, an address) is a **setting** in an options class, with a documented default in a named field: `IngressOptions.PooledConnectionLifetime`, default `DefaultPooledConnectionLifetime`, 2 minutes, the interval the .NET guidelines for `HttpClient` give as an example.[^ms-httpclient-guidelines] A value fixed by a formula, an algorithm or a specification (a hash prime, a shift, the 2 in an average) is a **constant**: changing it would break the code, not tune it | Review |
-| A number is written in decimal, with `_` between groups of three digits: `1_099_511_628_211UL`. When the source publishes the number in hexadecimal, the hexadecimal form follows in a short comment on the same line (`// 0x100000001B3`), so the reader can compare it with the source | Review |
+| A bit pattern that a source publishes in hexadecimal, such as a hash prime or a mixing multiplier, is written in hexadecimal exactly as the source writes it, so the reader can compare it with the source digit by digit; its decimal value follows in a short comment on the same line: `0x100000001B3; // 1_099_511_628_211UL`. Every other number is written in decimal, with `_` between groups of three digits when it has more than four | Review |
 | The constant has a `<summary>` that says what the number means and its unit (or "no unit"), and a `<seealso href="..."/>` to the section of the project documentation (an ADR, a standard or a domain page) that explains it. Private constants too | Review (CS1591 covers only public members, and only when documentation files are generated) |
+| A constant taken from a specification, a paper or a reference implementation cites its source by key in its `<summary>`, with the section or table where that helps: `[rfc-9923] (section 2.1, table 1)`. The key is in `docs/references/sources.toml`, and a page of the site cites it too, so the reader of the code and the reader of the documentation reach the same source | Review (`check_references.py` fails the build on a key that is not in the bibliography) |
 | If no page explains the number yet, the change that adds the constant also adds the explanation to the documentation | Review |
 | Not magic numbers: `0`, `1` and `-1` used as start, end, step or identity value; test data in tests; a value assigned to a named, documented property in an object initializer, such as `TickSize = 0.005m` in the replay options | — |
 
@@ -192,15 +193,13 @@ A string literal with a meaning outside the line it is on (a configuration key, 
 | A group of related settings is read through the options pattern, which Microsoft Learn calls the preferred way to read related configuration values: an options class bound to its section with `AddOptions<T>().BindConfiguration(...)` and checked with `Validate`[^ms-options-pattern] | Review |
 | An XML comment refers to such a constant with `<see cref="..."/>`, not by repeating its value | Review |
 
-The code on `main` does not follow this rule everywhere yet: the replay generator still has unnamed multipliers in its hash functions, and its constants have no XML comments. A separate story fixes this.
-
 ## 9. Time and identifiers
 
 | Rule | Enforced by |
 |---|---|
 | The current time comes from an injected `TimeProvider` (`GetUtcNow()`); `DateTime.Now`, `DateTime.UtcNow`, `DateTime.Today`, `DateTimeOffset.Now` and `DateTimeOffset.UtcNow` are banned (ADR 0017). Tests use `FakeTimeProvider` with a fixed, real calendar date[^ms-timeprovider] | Build (`RS0030`, an error in `.editorconfig`) |
 | Event ids are UUID version 7: `Guid.CreateVersion7(timeProvider.GetUtcNow())`, which creates a version 7 GUID under RFC 9562 from the given time;[^ms-guid-createversion7] `Guid.NewGuid()` is banned (ADR 0012) | Build (`RS0030`) |
-| Bytes of a GUID in RFC 9562 order: `ToByteArray(bigEndian: true)`; the parameterless `ToByteArray()` is banned | Build (`RS0030`) |
+| Bytes of a GUID in RFC 9562 order, most significant byte first:[^rfc-9562] `ToByteArray(bigEndian: true)`; the parameterless `ToByteArray()` is banned | Build (`RS0030`) |
 
 The banned list is `BannedSymbols.txt`; each entry carries its reason and ADR, which the build error repeats. `eng/Test-BannedApi.ps1` is the [fitness function](concepts-and-sources.md#fitness-function) that proves the analyzer is active: it builds a probe project that calls every banned API and fails unless each of those lines fails with `RS0030`.
 
@@ -367,3 +366,4 @@ A rule whose probe is clean stays a review rule until someone decides to raise i
 [^ms-functions-app-settings]: [Microsoft Learn, App settings reference for Azure Functions](../references/index.md#ms-functions-app-settings), `AZURE_FUNCTIONS_ENVIRONMENT`.
 [^ms-console-vt-sequences]: [Microsoft Learn, Console Virtual Terminal Sequences](../references/index.md#ms-console-vt-sequences), sections "Text Formatting" and "Window Title".
 [^ms-httpclient-guidelines]: [Microsoft Learn, Guidelines for using HttpClient](../references/index.md#ms-httpclient-guidelines), section "Recommended use".
+[^rfc-9562]: [RFC 9562](../references/index.md#rfc-9562), section 4: each field is encoded with the most significant byte first.

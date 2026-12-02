@@ -13,15 +13,15 @@ public static class Fnv1a
     /// of 0) of the 32-character ASCII string <c>chongo &lt;Landon Curt Noll&gt; /\../\</c> [rfc-9923] (section 2.2,
     /// table 2).
     /// </summary>
-    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#instrument-key"/>
-    public const ulong OffsetBasis = 14_695_981_039_346_656_037UL; // 0xCBF29CE484222325
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#fnv-constants"/>
+    public const ulong OffsetBasis = 0xCBF29CE484222325; // 14_695_981_039_346_656_037UL
 
     /// <summary>
     /// The 64-bit FNV prime, the multiplier of each step (no unit): 2^40 + 2^8 + 179 (0xB3), the prime that the
     /// FNV rules give for 64 bits [rfc-9923] (section 2.1, table 1).
     /// </summary>
-    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#instrument-key"/>
-    public const ulong Prime = 1_099_511_628_211UL; // 0x100000001B3
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#fnv-constants"/>
+    public const ulong Prime = 0x100000001B3; // 1_099_511_628_211UL
 
     /// <summary>The hash of <paramref name="text"/>; the empty string hashes to <see cref="OffsetBasis"/>.</summary>
     public static ulong Hash64(string text)

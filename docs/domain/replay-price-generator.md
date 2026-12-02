@@ -72,34 +72,68 @@ Every knot `k` needs a random value `r(k)` in `[-1, 1)` with three properties:
 
 A random number generator such as `System.Random` is a **stream**: the 7,513th value needs the 7,512 before it. The generator uses a **hash function** instead, which mixes its input so thoroughly that the output looks random.
 
+<a id="constants"></a>
+The algorithms below use a few fixed constants. They are not tuning values: changing one changes every replayed price. The code writes the 64-bit patterns in hexadecimal, as their sources publish them, so they can be compared with the source digit by digit, and gives the decimal value in a comment.
+
+| Constant | Hexadecimal | Decimal | What it is | Used in |
+|---|---|---|---|---|
+| `GoldenGamma` | 0x9E3779B97F4A7C15 | 11 400 714 819 323 198 485 | 2⁶⁴ / φ₁ rounded down, φ₁ ≈ 1.6180 the golden ratio[^jdk8-splittablerandom-gamma] | SplitMix64 (4.1), knot keys (4.3) |
+| `MixMultiplier1` | 0xBF58476D1CE4E5B9 | 13 787 848 793 156 543 929 | First multiplier of Stafford's Mix13 | SplitMix64 (4.1) |
+| `MixMultiplier2` | 0x94D049BB133111EB | 10 723 151 780 598 845 931 | Second multiplier of Mix13 | SplitMix64 (4.1) |
+| `MixShift1` | — | 30 | First shift of Mix13, in bits | SplitMix64 (4.1) |
+| `MixShift2` | — | 27 | Second shift of Mix13, in bits | SplitMix64 (4.1) |
+| `MixShift3` | — | 31 | Last shift of Mix13, in bits | SplitMix64 (4.1) |
+| `DiscardedBits` | — | 11 | 64 − 53: the low bits a `double` cannot hold | 64 bits to [-1, 1) (4.2) |
+| `UnitIntervalStep` | — | 2⁻⁵³ | The step between neighbouring values in [0, 1) | 64 bits to [-1, 1) (4.2) |
+| `Fnv1a.OffsetBasis` | 0xCBF29CE484222325 | 14 695 981 039 346 656 037 | Starting value of the 64-bit FNV-1a hash | Instrument key (4.3) |
+| `Fnv1a.Prime` | 0x100000001B3 | 1 099 511 628 211 | 64-bit FNV prime, 2⁴⁰ + 2⁸ + 0xB3 | Instrument key (4.3) |
+| `DailySalt` | 0xD1B54A32D192ED03 | 15 111 065 706 836 454 659 | 2⁶⁴ / φ₃ rounded down, φ₃ ≈ 1.2207 | Key of the daily layer, so that it does not repeat the hourly layer (4.3) |
+
+Counts of bits are small numbers that no source writes in hexadecimal, so the code and the table give them in decimal. The weights of the two layers, 0.6 and 0.4, are in [section 6](#two-layers).
+
+<a id="generalized-golden-ratios"></a>
+**Generalized golden ratios.** φ₁ and φ₃ belong to a family that Martin Roberts uses to build quasirandom sequences, which cover a space as evenly as possible. For a dimension d, φ_d is the only positive root of xᵈ⁺¹ = x + 1. In dimension 1 the equation is x² = x + 1, and its root φ₁ ≈ 1.6180 is the golden ratio. Roberts writes that the Dutch architect and Benedictine monk Hans van der Laan called the family *harmonious numbers* in 1928. Van der Laan discovered φ₂ that year as the base of his system of architectural proportions and called it the *plastic number*.[^padovan-2002] In one dimension Roberts places the n-th point at the fractional part of s + n·α, and α = 1/φ gives the lowest discrepancy; in d dimensions α has the components 1/φ_d, 1/φ_d², …, 1/φ_dᵈ.[^roberts-2018-family] The first three members:
+
+| d | Equation | φ_d | 2⁶⁴ / φ_d, rounded down |
+|---|---|---|---|
+| 1 | x² = x + 1 | φ₁ ≈ 1.6180, the golden ratio | 0x9E3779B97F4A7C15 (`GoldenGamma`) |
+| 2 | x³ = x + 1 | φ₂ ≈ 1.3247, the plastic constant | 0xC13FA9A902A6328F (not used) |
+| 3 | x⁴ = x + 1 | φ₃ ≈ 1.2207 | 0xD1B54A32D192ED03 (`DailySalt`) |
+
+The generator uses none of the geometry: it takes only the bits of the scaled number, which are odd and have no regular pattern, so they bring no correlation of their own. As d grows, φ_d approaches 1, because the root of xᵈ⁺¹ = x + 1 gets closer to 1. The last column was computed for this page.
+
+<a id="mix13"></a>
+**Shifts and multipliers of Mix13.** Austin Appleby's MurmurHash3 finalizer mixes 64 bits with "two multiplies, three shifts and three exclusive-ors"; he chose its five numbers with simulated annealing driven by random inputs. David Stafford kept the structure and searched again, this time with low-entropy inputs such as counting numbers, because real keys look like that. He published the 14 best mixers as Mix01 to Mix14;[^stafford-2011-search] on his low-entropy keys Mix13 has the lowest maximum and mean error of the 14. Java's `SplittableRandom` adopted it as "Stafford variant 13",[^jdk8-splittablerandom] and SplitMix64 is known with it since. No single number has a meaning of its own: the five together are the combination that won the search. What every such combination needs is that the multipliers are odd, so each multiplication can be reversed (4.1), and that the shifts are close to half of the 64 bits, so each round brings the high half down into the low half.
+
+<a id="fnv-constants"></a>
+**FNV-1a constants.** The 64-bit FNV prime is the smallest prime p of the form 2⁴⁰ + 2⁸ + b with three conditions: 0 < b < 2⁸, b has four or five one bits, and p mod (2⁴⁰ − 2²⁴ − 1) > 2²⁴ + 2⁸ + 2⁷. Such primes "tend to have better dispersion properties". For 64 bits b = 0xB3, with five one bits.[^rfc-9923-prime] For 64 bits the third condition is simpler than it looks: p is larger than the modulus, so the remainder is p − (2⁴⁰ − 2²⁴ − 1) = 2²⁴ + 2⁸ + 1 + b, and the condition becomes b ≥ 128, the top bit of b set. Of the eight b below 2⁸ that make p prime, four have four or five one bits (0x2F, 0x57, 0xB3, 0xC3), and two of these are at least 128; 0xB3 is the smaller. These counts were computed for this page. The offset basis is the 64-bit FNV-0 hash, that is FNV-1 started from 0, of the ASCII string `chongo <Landon Curt Noll> /\../\`; the RFC notes that almost any offset basis would do as long as it is not zero.[^rfc-9923-basis]
+
 <a id="splitmix64"></a>
 ### 4.1 SplitMix64
 
-SplitMix64 is the finalizer of the generator by Steele, Lea and Flood.[^steele-2014] It takes a 64-bit value and mixes its bits:
+SplitMix64 is the generator by Steele, Lea and Flood;[^steele-2014] the code uses its step as Java's `SplittableRandom` implements it.[^jdk8-splittablerandom] It takes a 64-bit value, adds a constant and mixes the bits with the finalizer that David Stafford published as Mix13:[^stafford-2011]
 
 ```text
-z = x + 0x9E3779B97F4A7C15
-z = (z XOR (z >> 30)) · 0xBF58476D1CE4E5B9
-z = (z XOR (z >> 27)) · 0x94D049BB133111EB
-return z XOR (z >> 31)
+z = x + GoldenGamma
+z = (z XOR (z >> MixShift1)) · MixMultiplier1
+z = (z XOR (z >> MixShift2)) · MixMultiplier2
+return z XOR (z >> MixShift3)
 ```
 
-All arithmetic is modulo 2^64: the bits above the 64th are dropped, which in C# is `unchecked` `ulong` arithmetic. Two properties matter:
+All arithmetic is modulo 2⁶⁴: the bits above the 64th are dropped, which in C# is `unchecked` `ulong` arithmetic. Two properties matter:
 
-- **Every step is a bijection.** Adding a constant is reversible; multiplying by an odd constant is reversible modulo 2^64 (an odd number has a multiplicative inverse); `z XOR (z >> s)` is reversible, because the top `s` bits are unchanged and reveal the next ones. So the function permutes all 2^64 values and never maps two inputs to one output.
+- **Every step is a bijection.** Adding a constant is reversible; multiplying by an odd constant is reversible modulo 2⁶⁴ (an odd number has a multiplicative inverse); `z XOR (z >> s)` is reversible, because the top `s` bits are unchanged and reveal the next ones. So the function permutes all 2⁶⁴ values and never maps two inputs to one output.
 - **Avalanche.** Shifts with XOR move high bits into low bits, multiplications move low bits into high bits. After three rounds, flipping one input bit flips about half of the output bits, so knots 7,513 and 7,514, which differ in one bit, produce unrelated values.
-
-The first constant is 2^64 divided by the golden ratio φ ≈ 1.618, a common choice because its bits have no regular pattern.
 
 <a id="uniform"></a>
 ### 4.2 From 64 bits to a value in [-1, 1)
 
 ```text
-u = (bits >> 11) · 2^-53        53 high bits → a double in [0, 1)
+u = (bits >> 11) · 2⁻⁵³        53 high bits → a double in [0, 1)
 r = 2u - 1                      → [-1, 1)
 ```
 
-A `double` has a 53-bit significand, so every one of the 2^53 values is represented exactly and all are equally likely.
+A `double` has a 53-bit significand, so every one of the 2⁵³ values is represented exactly and all are equally likely. The shift by 11 = 64 - 53 keeps the high bits; `SplittableRandom` computes its `nextDouble` the same way, with the step 2⁻⁵³.[^jdk8-splittablerandom-double]
 
 <a id="instrument-key"></a>
 ### 4.3 A key per instrument and seed
@@ -108,28 +142,29 @@ If TTF and Brent shared one noise, their lines would move in step. Each instrume
 
 ```text
 key = SplitMix64(seed XOR FNV-1a(instrumentId))
-r(k) = SplitMix64(key XOR (k · 0x9E3779B97F4A7C15))     mapped to [-1, 1) as in 4.2
+r(k) = SplitMix64(key XOR (k · GoldenGamma))     mapped to [-1, 1) as in 4.2
 ```
 
 **FNV-1a** (Fowler–Noll–Vo) XORs each input byte into the hash and multiplies by the FNV prime.[^rfc-9923] The generator uses the 64-bit offset basis and prime, but feeds the instrument id one UTF-16 code unit at a time instead of one byte; instrument ids are ASCII ([ADR 0014](../adr/0014-instrument-domain-model.md)), so this is a stable, deterministic variant, not the byte-exact FNV-1a value:
 
 ```text
 h = 0xCBF29CE484222325                  offset basis
-for each character c:  h = (h XOR c) · 0x100000001B3     modulo 2^64
+for each character c:  h = (h XOR c) · 0x100000001B3     modulo 2⁶⁴
 ```
 
-The **seed** (default 20261111) selects a whole family of paths: another seed gives other prices for the same instruments and times. The daily layer XORs the key with a constant ("salt") so that its knots do not reuse the hourly values.
+The **seed** (default 20261111) selects a whole family of paths: another seed gives other prices for the same instruments and times. The daily layer XORs the key with a constant ("salt") so that its knots do not reuse the hourly values. The salt is 0xD1B54A32D192ED03: 2⁶⁴ divided by φ₃ ≈ 1.2207, rounded down. Like the golden gamma, the number is odd and its bits have no regular pattern. Any such constant would do; this one only has to differ from the hourly key, and it can be derived and explained rather than picked at random.
 
 ### 4.4 Why not System.Random or string.GetHashCode
 
 - `new Random(seed)` is a stream (no direct access), and its sequence for a seed is not promised to stay the same: Microsoft's documentation notes that the same seed "may produce different sequences of random numbers if run on different versions of .NET".[^ms-dotnet-random] A runtime upgrade could then change every replayed price without a change in SignalLog.
 - `string.GetHashCode()` is randomized per process in .NET: "two subsequent runs of the same program may return different hash codes".[^ms-dotnet-string-gethashcode] Each function run would get another key, and the price would jump to a random place in the band every minute. FNV-1a, written out in the code, gives the same 64 bits everywhere.
 
+<a id="cosine-interpolation"></a>
 ## 5. Cosine interpolation
 
 Between two knots the layer moves from value `a` to value `b`. **Linear interpolation**, `a + (b - a) · f`, joins the knots with straight segments and makes a corner at each knot: the price would change direction exactly on the hour.
 
-**Cosine interpolation** replaces the fraction `f` with a smooth weight:
+**Cosine interpolation** replaces the fraction `f` with a smooth weight:[^bourke-1999]
 
 ```text
 w(f) = (1 - cos(π · f)) / 2
@@ -245,7 +280,17 @@ The next replay stories address these: [reference data](glossary.md#reference-da
 - [ADR 0011](../adr/0011-market-data-sourcing-and-licensing.md) and [Market data sources](market-data-sources.md): why replay is the default source.
 
 [^perlin-1985]: [Perlin 1985](../references/index.md#perlin-1985): procedural noise from random values at lattice points joined by smooth interpolation.
-[^steele-2014]: [Steele, Lea, Flood 2014](../references/index.md#steele-2014): SplitMix64 and its mixing function.
+[^steele-2014]: [Steele, Lea, Flood 2014](../references/index.md#steele-2014): the SplitMix generator.
+[^jdk8-splittablerandom]: [SplittableRandom, JDK 8](../references/index.md#jdk8-splittablerandom): `mix64`, "Stafford variant 13".
+[^stafford-2011]: [Stafford 2011](../references/index.md#stafford-2011): the table of mixers, Mix13 (shifts 30, 27, 31; multipliers 0xBF58476D1CE4E5B9 and 0x94D049BB133111EB).
+[^padovan-2002]: [Padovan 2002](../references/index.md#padovan-2002), abstract: the plastic number, discovered by van der Laan in 1928.
+[^stafford-2011-search]: [Stafford 2011](../references/index.md#stafford-2011): the search on low-entropy inputs and the table of error results for Mix01 to Mix14.
+[^rfc-9923-prime]: [RFC 9923](../references/index.md#rfc-9923), section 2.1, table 1.
+[^rfc-9923-basis]: [RFC 9923](../references/index.md#rfc-9923), section 2.2, table 2.
+[^jdk8-splittablerandom-gamma]: [SplittableRandom, JDK 8](../references/index.md#jdk8-splittablerandom): `GOLDEN_GAMMA = 0x9e3779b97f4a7c15`, "the golden ratio scaled to 64bits".
+[^jdk8-splittablerandom-double]: [SplittableRandom, JDK 8](../references/index.md#jdk8-splittablerandom): `nextDouble` and `DOUBLE_UNIT = 0x1.0p-53`.
+[^roberts-2018-family]: [Roberts 2018](../references/index.md#roberts-2018): the definitions of φ_d and of the R_d sequence; φ₂ ≈ 1.324717957244746, "often called the plastic constant", φ₃ ≈ 1.22074408460575947536.
+[^bourke-1999]: [Bourke 1999](../references/index.md#bourke-1999), cosine interpolation: `mu2 = (1-cos(mu*PI))/2`.
 [^rfc-9923]: [RFC 9923](../references/index.md#rfc-9923), section 2 (FNV-1a) and section 5, tables 1 and 2 (64-bit FNV prime 0x100000001B3 and offset basis 0xCBF29CE484222325).
 [^ms-dotnet-random]: [Random class](../references/index.md#ms-dotnet-random), the passage on generating the same sequence from a seed.
 [^ms-dotnet-string-gethashcode]: [String.GetHashCode](../references/index.md#ms-dotnet-string-gethashcode), Remarks.

@@ -11,7 +11,7 @@ public sealed record PriceTickData
     /// <summary>Price in <see cref="Currency"/> per <see cref="Unit"/>; a decimal, never a double (ADR 0012).</summary>
     public required decimal Price { get; init; }
 
-    /// <summary>ISO 4217 code, for example EUR.</summary>
+    /// <summary>Three-letter ISO 4217 currency code [iso-4217], for example EUR.</summary>
     public required string Currency { get; init; }
 
     /// <summary>Quantity unit of the price, for example MWh.</summary>

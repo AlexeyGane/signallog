@@ -22,8 +22,12 @@ Tier 1 is a primary source, tier 2 vendor technical documentation, tier 3 news u
   `fix-latest-exchange` · tier 1 · living · checked 2026-11-25 · cited in [Glossary](../domain/glossary.md)
 - <a id="iso-10383"></a>*ISO 10383 — Market Identifier Codes*. ISO 20022 Registration Authority (SWIFT). [https://www.iso20022.org/market-identifier-codes](https://www.iso20022.org/market-identifier-codes)  
   `iso-10383` · tier 1 · living · checked 2026-11-20 · cited in [Glossary](../domain/glossary.md), [Market data sources](../domain/market-data-sources.md)
+- <a id="iso-4217"></a>*ISO 4217 Currency codes*. ISO. [https://www.iso.org/iso-4217-currency-codes.html](https://www.iso.org/iso-4217-currency-codes.html)  
+  `iso-4217` · tier 1 · living · checked 2026-12-02 · current edition ISO 4217:2015; maintenance agency SIX Interbank Clearing for the Swiss Association for Standardization (SNV) · cited in [Glossary](../domain/glossary.md)
 - <a id="iso-iec-25010-2023"></a>*ISO/IEC 25010:2023 Systems and software engineering — Systems and software Quality Requirements and Evaluation (SQuaRE) — Product quality model*. ISO/IEC, 2023-11. [https://www.iso.org/standard/78176.html](https://www.iso.org/standard/78176.html)  
   `iso-iec-25010-2023` · tier 1 · pinned · checked 2026-11-25 · the catalogue page says the model has nine characteristics but does not name them; the foreword of the free preview names the 2023 changes · cited in [Requirements](../requirements/README.md)
+- <a id="rfc-9562"></a>K. Davis, B. Peabody, P. Leach. *Universally Unique IDentifiers (UUIDs)*. IETF (Standards Track), RFC 9562, 2024-05. [https://www.rfc-editor.org/rfc/rfc9562](https://www.rfc-editor.org/rfc/rfc9562)  
+  `rfc-9562` · tier 1 · pinned · checked 2026-12-02 · obsoletes RFC 4122 · cited in [C# coding standard](../standards/coding.md)
 - <a id="rfc-9923"></a>L. Noll, K. Vo, D. Eastlake 3rd, T. Hansen. *The FNV Non-Cryptographic Hash Algorithm*. RFC Editor (Independent Submission, Informational), RFC 9923, 2026-02. [https://www.rfc-editor.org/rfc/rfc9923](https://www.rfc-editor.org/rfc/rfc9923)  
   `rfc-9923` · tier 1 · pinned · published from draft-eastlake-fnv, which earlier pages cited as revision 31 · cited in [Replay price generator](../domain/replay-price-generator.md)
 - <a id="semver-2-0-0"></a>Tom Preston-Werner. *Semantic Versioning 2.0.0*. [https://semver.org/spec/v2.0.0.html](https://semver.org/spec/v2.0.0.html)  
@@ -32,6 +36,8 @@ Tier 1 is a primary source, tier 2 vendor technical documentation, tier 3 news u
   `uk-si-2002-262` · tier 1 · pinned · cited in [Time and delivery](../domain/time-and-delivery.md)
 - <a id="us-15-usc-260a"></a>*15 U.S. Code § 260a — Advancement of time or changeover dates*. Legal Information Institute, Cornell Law School. [https://www.law.cornell.edu/uscode/text/15/260a](https://www.law.cornell.edu/uscode/text/15/260a)  
   `us-15-usc-260a` · tier 1 · living · checked 2026-11-20 · cited in [Glossary](../domain/glossary.md), [Time and delivery](../domain/time-and-delivery.md)
+- <a id="w3c-trace-context"></a>*Trace Context*. W3C Recommendation, 2021-11-23. [https://www.w3.org/TR/trace-context/](https://www.w3.org/TR/trace-context/)  
+  `w3c-trace-context` · tier 1 · pinned · checked 2026-12-02 · Level 1, REC-trace-context-1-20211123 · cited in [Non-functional requirements](../requirements/nfr.md)
 
 ## Books, papers and reports
 
@@ -59,6 +65,8 @@ Tier 1 is a primary source, tier 2 vendor technical documentation, tier 3 news u
   `iesg-2006-04-19-references` · tier 1 · pinned · cited in [0021 — Citation and reference model: one bibliography, shortened footnotes](../adr/0021-citation-and-reference-model.md)
 - <a id="nist-sp-811"></a>Ambler Thompson, Barry N. Taylor. *Guide for the Use of the International System of Units (SI)*. National Institute of Standards and Technology (NIST), Special Publication 811, 2008. [https://www.nist.gov/pml/special-publication-811](https://www.nist.gov/pml/special-publication-811)  
   `nist-sp-811` · tier 1 · pinned · the page says the guide is not yet updated for the SI changes of 2019-05-20 · cited in [Glossary](../domain/glossary.md)
+- <a id="padovan-2002"></a>Richard Padovan. *Dom Hans van der Laan and the Plastic Number*. Nexus IV: Architecture and Mathematics. Kim Williams Books, 2002. [https://emis.muni.cz/journals/NNJ/conferences/N2002-Padovan.html](https://emis.muni.cz/journals/NNJ/conferences/N2002-Padovan.html)  
+  `padovan-2002` · tier 2 · pinned · checked 2026-12-02 · the page has the abstract; the full text is in the book · cited in [Replay price generator](../domain/replay-price-generator.md)
 - <a id="perlin-1985"></a>Ken Perlin. *An Image Synthesizer*. ACM SIGGRAPH Computer Graphics 19(3), pp. 287–296. 1985-07. [doi:10.1145/325165.325247](https://doi.org/10.1145/325165.325247).  
   `perlin-1985` · tier 1 · pinned · proceedings of SIGGRAPH 1985 · cited in [Replay price generator](../domain/replay-price-generator.md)
 - <a id="steele-2014"></a>Guy L. Steele Jr., Doug Lea, Christine H. Flood. *Fast Splittable Pseudorandom Number Generators*. Proceedings of the 2014 ACM International Conference on Object Oriented Programming Systems Languages & Applications (OOPSLA 2014), pp. 453–472. 2014-10-15. [doi:10.1145/2660193.2660195](https://doi.org/10.1145/2660193.2660195).  
@@ -72,6 +80,8 @@ Tier 1 is a primary source, tier 2 vendor technical documentation, tier 3 news u
 
 - <a id="b2bits-impact-multicast"></a>*ICE iMpact MD Handler Multicast Feed Configuration*. B2BITS. [https://b2bits.atlassian.net/wiki/spaces/B2BITS/pages/6080809/ICE+iMpact+MD+Handler+Multicast+Feed+Configuration](https://b2bits.atlassian.net/wiki/spaces/B2BITS/pages/6080809/ICE+iMpact+MD+Handler+Multicast+Feed+Configuration)  
   `b2bits-impact-multicast` · tier 2 · living · checked 2026-11-20 · cited in [Market data sources](../domain/market-data-sources.md)
+- <a id="bourke-1999"></a>Paul Bourke. *Interpolation methods*. 1999-12. [https://paulbourke.net/miscellaneous/interpolation/](https://paulbourke.net/miscellaneous/interpolation/)  
+  `bourke-1999` · tier 2 · pinned · checked 2026-12-02 · cited in [Replay price generator](../domain/replay-price-generator.md)
 - <a id="cme-mdp3-market-data"></a>*CME MDP 3.0 Market Data*. CME Group Client Systems Wiki. [https://cmegroupclientsite.atlassian.net/wiki/spaces/EPICSANDBOX/pages/457219613](https://cmegroupclientsite.atlassian.net/wiki/spaces/EPICSANDBOX/pages/457219613)  
   `cme-mdp3-market-data` · tier 1 · living · checked 2026-11-20 · cited in [Market data sources](../domain/market-data-sources.md)
 - <a id="cme-mdp3-message-schema"></a>*MDP 3.0 - Message Schema*. CME Group Client Systems Wiki. [https://cmegroupclientsite.atlassian.net/wiki/spaces/EPICSANDBOX/pages/457225459](https://cmegroupclientsite.atlassian.net/wiki/spaces/EPICSANDBOX/pages/457225459)  
@@ -122,6 +132,8 @@ Tier 1 is a primary source, tier 2 vendor technical documentation, tier 3 news u
   `ice-tfm-spec` · tier 1 · living · checked 2026-11-20 · cited in [Tenors and delivery periods](../domain/tenors-and-delivery-periods.md)
 - <a id="ice-tfn"></a>*ICE Futures Europe Dutch TTF Natural Gas Futures*. Intercontinental Exchange (ICE). [https://www.ice.com/products/82843860/ICE-Futures-Europe-Dutch-TTF-Natural-Gas-Futures](https://www.ice.com/products/82843860/ICE-Futures-Europe-Dutch-TTF-Natural-Gas-Futures)  
   `ice-tfn` · tier 1 · living · checked 2026-11-20 · cited in [Market data sources](../domain/market-data-sources.md)
+- <a id="jdk8-splittablerandom"></a>Guy Steele, Doug Lea. *java.util.SplittableRandom (JDK 8 source)*. JSR 166 repository, State University of New York at Oswego. [https://gee.cs.oswego.edu/dl/jsr166/src/jdk8/java/util/SplittableRandom.java](https://gee.cs.oswego.edu/dl/jsr166/src/jdk8/java/util/SplittableRandom.java)  
+  `jdk8-splittablerandom` · tier 1 · pinned · checked 2026-12-02 · the reference implementation of SplitMix by its authors; mix64 is "Stafford variant 13" · cited in [Replay price generator](../domain/replay-price-generator.md)
 - <a id="montel-15-minute-sdac"></a>*Transition to 15-Minute Power Day-Ahead Auctions*. Montel. [https://support.montel.energy/transition-to-15-minute-sdac](https://support.montel.energy/transition-to-15-minute-sdac)  
   `montel-15-minute-sdac` · tier 2 · living · checked 2026-11-20 · cited in [Market conventions](../domain/market-conventions.md)
 - <a id="ms-azure-waf"></a>*Azure Well-Architected Framework*. Microsoft Learn. [https://learn.microsoft.com/azure/well-architected/](https://learn.microsoft.com/azure/well-architected/)  
@@ -229,5 +241,9 @@ Tier 1 is a primary source, tier 2 vendor technical documentation, tier 3 news u
   `gh-2026-10-28-workflow-lockfiles` · tier 1 · pinned · cited in [Non-functional requirements](../requirements/nfr.md)
 - <a id="pope-2008"></a>Tim Pope. *A Note About Git Commit Messages*. tbaggery, 2008-04-19. [https://tbaggery.com/2008/04/19/a-note-about-git-commit-messages.html](https://tbaggery.com/2008/04/19/a-note-about-git-commit-messages.html)  
   `pope-2008` · tier 2 · pinned · cited in [Change workflow](../standards/change-workflow.md)
+- <a id="roberts-2018"></a>Martin Roberts. *The Unreasonable Effectiveness of Quasirandom Sequences*. Extreme Learning, 2018-04-25. [https://extremelearning.com.au/unreasonable-effectiveness-of-quasirandom-sequences/](https://extremelearning.com.au/unreasonable-effectiveness-of-quasirandom-sequences/)  
+  `roberts-2018` · tier 2 · living · checked 2026-12-02 · updated 2020-04-23 · cited in [Replay price generator](../domain/replay-price-generator.md)
 - <a id="spglobal-2023-02-20-ttf-london"></a>Stuart Elliott. *ICE launches new TTF gas futures, options market in London as planned*. S&P Global Commodity Insights, 2023-02-20. [https://www.spglobal.com/energy/en/news-research/latest-news/natural-gas/022023-ice-launches-new-ttf-gas-futures-options-market-in-london-as-planned](https://www.spglobal.com/energy/en/news-research/latest-news/natural-gas/022023-ice-launches-new-ttf-gas-futures-options-market-in-london-as-planned)  
   `spglobal-2023-02-20-ttf-london` · tier 3 · pinned · cited in [Market data sources](../domain/market-data-sources.md)
+- <a id="stafford-2011"></a>David Stafford. *Better Bit Mixing - Improving on MurmurHash3's 64-bit Finalizer*. zimbry.blogspot.com, 2011-09-28. [https://zimbry.blogspot.com/2011/09/better-bit-mixing-improving-on.html](https://zimbry.blogspot.com/2011/09/better-bit-mixing-improving-on.html)  
+  `stafford-2011` · tier 2 · pinned · checked 2026-12-02 · cited in [Replay price generator](../domain/replay-price-generator.md)

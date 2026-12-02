@@ -1124,3 +1124,104 @@ url       = "https://learn.microsoft.com/dotnet/fundamentals/networking/http/htt
 accessed  = "2026-12-01"
 tier      = 1
 stability = "living"
+
+# --- Replay generator and contract constants (AB#53) ---
+
+[[source]]
+id        = "jdk8-splittablerandom"
+type      = "software"
+title     = "java.util.SplittableRandom (JDK 8 source)"
+author    = ["Guy Steele", "Doug Lea"]
+publisher = "JSR 166 repository, State University of New York at Oswego"
+url       = "https://gee.cs.oswego.edu/dl/jsr166/src/jdk8/java/util/SplittableRandom.java"
+accessed  = "2026-12-02"
+tier      = 1
+stability = "pinned"
+note      = "the reference implementation of SplitMix by its authors; mix64 is \"Stafford variant 13\""
+
+[[source]]
+id        = "stafford-2011"
+type      = "post-weblog"
+title     = "Better Bit Mixing - Improving on MurmurHash3's 64-bit Finalizer"
+author    = ["David Stafford"]
+publisher = "zimbry.blogspot.com"
+issued    = "2011-09-28"
+url       = "https://zimbry.blogspot.com/2011/09/better-bit-mixing-improving-on.html"
+accessed  = "2026-12-02"
+tier      = 2
+stability = "pinned"
+
+[[source]]
+id        = "roberts-2018"
+type      = "post-weblog"
+title     = "The Unreasonable Effectiveness of Quasirandom Sequences"
+author    = ["Martin Roberts"]
+publisher = "Extreme Learning"
+issued    = "2018-04-25"
+url       = "https://extremelearning.com.au/unreasonable-effectiveness-of-quasirandom-sequences/"
+accessed  = "2026-12-02"
+tier      = 2
+stability = "living"
+note      = "updated 2020-04-23"
+
+[[source]]
+id        = "bourke-1999"
+type      = "webpage"
+title     = "Interpolation methods"
+author    = ["Paul Bourke"]
+issued    = "1999-12"
+url       = "https://paulbourke.net/miscellaneous/interpolation/"
+accessed  = "2026-12-02"
+tier      = 2
+stability = "pinned"
+
+[[source]]
+id        = "rfc-9562"
+type      = "standard"
+title     = "Universally Unique IDentifiers (UUIDs)"
+author    = ["K. Davis", "B. Peabody", "P. Leach"]
+publisher = "IETF (Standards Track)"
+number    = "RFC 9562"
+issued    = "2024-05"
+url       = "https://www.rfc-editor.org/rfc/rfc9562"
+accessed  = "2026-12-02"
+tier      = 1
+stability = "pinned"
+note      = "obsoletes RFC 4122"
+
+[[source]]
+id        = "w3c-trace-context"
+type      = "standard"
+title     = "Trace Context"
+publisher = "W3C Recommendation"
+issued    = "2021-11-23"
+url       = "https://www.w3.org/TR/trace-context/"
+accessed  = "2026-12-02"
+tier      = 1
+stability = "pinned"
+note      = "Level 1, REC-trace-context-1-20211123"
+
+[[source]]
+id        = "iso-4217"
+type      = "standard"
+title     = "ISO 4217 Currency codes"
+publisher = "ISO"
+url       = "https://www.iso.org/iso-4217-currency-codes.html"
+accessed  = "2026-12-02"
+tier      = 1
+stability = "living"
+note      = "current edition ISO 4217:2015; maintenance agency SIX Interbank Clearing for the Swiss Association for Standardization (SNV)"
+
+[[source]]
+id        = "padovan-2002"
+type      = "paper-conference"
+title     = "Dom Hans van der Laan and the Plastic Number"
+author    = ["Richard Padovan"]
+container-title = "Nexus IV: Architecture and Mathematics"
+publisher = "Kim Williams Books"
+issued    = "2002"
+url       = "https://emis.muni.cz/journals/NNJ/conferences/N2002-Padovan.html"
+accessed  = "2026-12-02"
+tier      = 2
+stability = "pinned"
+note      = "the page has the abstract; the full text is in the book"

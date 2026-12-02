@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Microsoft.Extensions.Time.Testing;
 
 using SignalLog.Adapters.Core;
@@ -18,6 +20,23 @@ public sealed class ReplaySourceTests
         IReadOnlyList<PriceTickData> second = await new ReplaySource(new ReplayOptions(), new FakeTimeProvider(Now)).GetTicksAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(first, second);
+    }
+
+    // Prices of the default options before the constants were named (AB#53): a change of a constant changes them
+    [Theory]
+    [InlineData(0, 0, "82.725")]
+    [InlineData(0, 1, "88.045")]
+    [InlineData(0, 2, "84.015")]
+    [InlineData(1, 0, "92.42")]
+    [InlineData(1, 1, "91.23")]
+    [InlineData(1, 2, "88.58")]
+    public void Known_prices_stay_the_same(int instrument, int days, string expected)
+    {
+        ReplayInstrument replayInstrument = Options.Instruments[instrument];
+
+        decimal price = ReplaySource.PriceAt(replayInstrument, Options.Seed, Now.AddDays(days));
+
+        Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), price);
     }
 
     [Fact]
