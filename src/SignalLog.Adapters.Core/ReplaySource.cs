@@ -16,9 +16,79 @@ namespace SignalLog.Adapters.Core;
 /// </remarks>
 public sealed class ReplaySource : IMarketDataSource
 {
+    /// <summary>
+    /// Weight of the hourly noise layer in the replay price, as a share of the whole noise (no unit). The daily layer
+    /// has the rest (<see cref="DailyWeight"/>), so the two weights add up to 1 and the noise stays in [-1, 1].
+    /// </summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#two-layers"/>
     private const double HourlyWeight = 0.6;
+
+    /// <summary>Weight of the daily noise layer, the rest of <see cref="HourlyWeight"/> (no unit).</summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#two-layers"/>
     private const double DailyWeight = 0.4;
-    private const ulong DailySalt = 0xD1B54A32D192ED03UL;
+
+    /// <summary>
+    /// Salt XORed into the key of the daily layer, so that its knots do not reuse the values of the hourly layer
+    /// (no unit): 2^64 divided by φ₃ ≈ 1.2207, rounded down. φ₃ is the third generalized golden ratio, the positive
+    /// root of x⁴ = x + 1; the first, φ₁ = φ, is the golden ratio of <see cref="GoldenGamma"/>, the second, φ₂, the
+    /// plastic constant [roberts-2018]. Like <see cref="GoldenGamma"/>, an odd number whose bits have no regular
+    /// pattern; only that property is used here.
+    /// </summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#instrument-key"/>
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#generalized-golden-ratios"/>
+    private const ulong DailySalt = 0xD1B54A32D192ED03; // 15_111_065_706_836_454_659UL
+
+    /// <summary>
+    /// The golden gamma of SplitMix64 (no unit): the golden ratio φ = φ₁ ≈ 1.618, the positive root of x² = x + 1,
+    /// scaled to 64 bits, 2^64 / φ rounded down, an odd number [jdk8-splittablerandom]. SplitMix64 adds it before
+    /// mixing; the generator also multiplies the knot by it, so that neighbouring knots start far apart.
+    /// </summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#splitmix64"/>
+    private const ulong GoldenGamma = 0x9E3779B97F4A7C15; // 11_400_714_819_323_198_485UL
+
+    /// <summary>First multiplier of the Mix13 finalizer, an odd number (no unit) [stafford-2011].</summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#mix13"/>
+    private const ulong MixMultiplier1 = 0xBF58476D1CE4E5B9; // 13_787_848_793_156_543_929UL
+
+    /// <summary>Second multiplier of the Mix13 finalizer, an odd number (no unit) [stafford-2011].</summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#mix13"/>
+    private const ulong MixMultiplier2 = 0x94D049BB133111EB; // 10_723_151_780_598_845_931UL
+
+    /// <summary>First shift of the Mix13 finalizer, in bits [stafford-2011].</summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#mix13"/>
+    private const int MixShift1 = 30;
+
+    /// <summary>Second shift of the Mix13 finalizer, in bits [stafford-2011].</summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#mix13"/>
+    private const int MixShift2 = 27;
+
+    /// <summary>Last shift of the Mix13 finalizer, in bits [stafford-2011].</summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#mix13"/>
+    private const int MixShift3 = 31;
+
+    /// <summary>
+    /// Bits in the significand of a <see cref="double"/>, 52 stored and 1 implicit: the number of random bits a
+    /// value in [0, 1) can hold exactly [jdk8-splittablerandom].
+    /// </summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#uniform"/>
+    private const int SignificandBits = 53;
+
+    /// <summary>
+    /// Low bits of the 64-bit value that a <see cref="double"/> cannot hold, 64 - 53, in bits: the shift keeps the
+    /// high <see cref="SignificandBits"/> bits [jdk8-splittablerandom].
+    /// </summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#uniform"/>
+    private const int DiscardedBits = 11;
+
+    /// <summary>
+    /// 2^-53, the step between neighbouring values in [0, 1) when the top <see cref="SignificandBits"/> bits of a
+    /// 64-bit value are scaled, so every k / 2^53 is equally likely [jdk8-splittablerandom].
+    /// </summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#uniform"/>
+    private const double UnitIntervalStep = 1.0 / (1UL << SignificandBits);
+
+    /// <summary>The start of replay time, 2026-01-01 00:00 UTC: knots are counted from it.</summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#knots"/>
     private static readonly DateTimeOffset Epoch = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private readonly ReplayOptions _options;
@@ -70,8 +140,11 @@ public sealed class ReplaySource : IMarketDataSource
 
         ulong key = SplitMix64(unchecked((ulong)seed) ^ Fnv1a.Hash64(instrument.InstrumentId));
         double minutes = (time - Epoch).TotalMinutes;
-        double noise = (HourlyWeight * Smooth(key, minutes / 60.0)) + (DailyWeight * Smooth(key ^ DailySalt, minutes / 1440.0));
+        double hourly = Smooth(key, minutes / TimeSpan.MinutesPerHour);
+        double daily = Smooth(key ^ DailySalt, minutes / TimeSpan.MinutesPerDay);
+        double noise = (HourlyWeight * hourly) + (DailyWeight * daily);
         decimal price = instrument.BasePrice * (decimal)(1.0 + (instrument.Range * noise));
+
         return Math.Round(price / instrument.TickSize, MidpointRounding.ToEven) * instrument.TickSize;
     }
 
@@ -83,26 +156,46 @@ public sealed class ReplaySource : IMarketDataSource
         long k = (long)knot;
         double a = Uniform(key, k);
         double b = Uniform(key, k + 1);
-        double weight = (1.0 - Math.Cos(Math.PI * fraction)) / 2.0;
-        return a + ((b - a) * weight);
+
+        return a + ((b - a) * CosineWeight(fraction));
     }
 
-    // A value in [-1, 1) determined by key and knot
+    /// <summary>
+    /// The weight of cosine interpolation, (1 - cos(π · f)) / 2 [bourke-1999]: 0 at f = 0 and 1 at f = 1, with zero
+    /// slope at both ends, so the curve has no corner at a knot. The 1 and the 2 move cos(π · f), which falls from 1
+    /// to -1, into a weight that rises from 0 to 1.
+    /// </summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#cosine-interpolation"/>
+    private static double CosineWeight(double fraction)
+    {
+        return (1.0 - Math.Cos(Math.PI * fraction)) / 2.0;
+    }
+
+    // A value in [-1, 1) determined by key and knot: the top 53 bits scaled to [0, 1), then stretched to [-1, 1)
     private static double Uniform(ulong key, long knot)
     {
-        ulong bits = SplitMix64(key ^ unchecked((ulong)knot * 0x9E3779B97F4A7C15UL));
-        return ((bits >> 11) * (1.0 / (1UL << 53)) * 2.0) - 1.0;
+        ulong bits = SplitMix64(key ^ unchecked((ulong)knot * GoldenGamma));
+        double unit = (bits >> DiscardedBits) * UnitIntervalStep;
+
+        return (unit * 2.0) - 1.0;
     }
 
-    // SplitMix64 finalizer (Steele, Lea, Flood 2014)
+    /// <summary>
+    /// SplitMix64, the generator of Steele, Lea and Flood [steele-2014] as Java's <c>SplittableRandom</c> implements
+    /// it [jdk8-splittablerandom]: it adds <see cref="GoldenGamma"/> and mixes the bits with Stafford's Mix13
+    /// finalizer [stafford-2011]. Every step is a bijection modulo 2^64, and one flipped input bit flips about half
+    /// of the output bits.
+    /// </summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#splitmix64"/>
     private static ulong SplitMix64(ulong value)
     {
         unchecked
         {
-            ulong z = value + 0x9E3779B97F4A7C15UL;
-            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
-            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
-            return z ^ (z >> 31);
+            ulong z = value + GoldenGamma;
+            z = (z ^ (z >> MixShift1)) * MixMultiplier1;
+            z = (z ^ (z >> MixShift2)) * MixMultiplier2;
+
+            return z ^ (z >> MixShift3);
         }
     }
 }

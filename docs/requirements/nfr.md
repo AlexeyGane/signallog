@@ -122,7 +122,7 @@ The catalogue of quality requirements referenced by the [ADRs](../adr/README.md)
 #### NFR-OPS-01 — End-to-end tracing
 
 - **Scenario:** an operator investigates one tick.
-- **Target:** in normal operation, ≥ 99 % of stored ticks carry a valid W3C `traceparent` that was propagated from the adapter through the gateway, Service Bus and ingestion (CloudEvents distributed tracing extension). During calibration, with sampling off, ≥ 99 % of stored ticks also have a complete end-to-end trace in Application Insights. Split into two measures because trace sampling ([ADR 0007](../adr/0007-observability.md)) makes full trace retention impossible in normal operation ([ADR 0018](../adr/0018-latency-and-freshness-targets.md)). **Proposed** percentage.
+- **Target:** in normal operation, ≥ 99 % of stored ticks carry a valid W3C `traceparent`[^w3c-trace-context] that was propagated from the adapter through the gateway, Service Bus and ingestion (CloudEvents distributed tracing extension). During calibration, with sampling off, ≥ 99 % of stored ticks also have a complete end-to-end trace in Application Insights. Split into two measures because trace sampling ([ADR 0007](../adr/0007-observability.md)) makes full trace retention impossible in normal operation ([ADR 0018](../adr/0018-latency-and-freshness-targets.md)). **Proposed** percentage.
 - **Verification:** query over stored documents for the `traceparent` field; Application Insights query joining stored `eventId` with traces during the 24-hour calibration run.
 - **Status:** Proposed.
 
@@ -289,3 +289,4 @@ The catalogue of quality requirements referenced by the [ADRs](../adr/README.md)
 [^gh-actions-secure-use]: [GitHub, Secure use reference](../references/index.md#gh-actions-secure-use).
 [^gh-2026-10-14-workflow-lockfiles]: [GitHub Changelog, 2026-10-14](../references/index.md#gh-2026-10-14-workflow-lockfiles).
 [^gh-2026-10-28-workflow-lockfiles]: [GitHub Changelog, 2026-10-28](../references/index.md#gh-2026-10-28-workflow-lockfiles).
+[^w3c-trace-context]: [W3C Trace Context](../references/index.md#w3c-trace-context), section 3.2: `traceparent` with a version, a 32-digit trace id and a 16-digit parent id, neither all zeros.

@@ -9,7 +9,7 @@ public sealed record ReplayInstrument
     /// <summary>Centre of the band, in <see cref="Currency"/> per <see cref="Unit"/>.</summary>
     public required decimal BasePrice { get; init; }
 
-    /// <summary>ISO 4217 code.</summary>
+    /// <summary>Three-letter ISO 4217 currency code [iso-4217], for example EUR.</summary>
     public required string Currency { get; init; }
 
     /// <summary>Quantity unit, for example MWh or bbl.</summary>

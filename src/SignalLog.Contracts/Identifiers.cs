@@ -10,6 +10,33 @@ namespace SignalLog.Contracts;
 /// </summary>
 public static partial class Identifiers
 {
+    /// <summary>
+    /// Length of the version and its dash at the start of a <c>traceparent</c>, <c>00-</c>, in characters: the version
+    /// is two lowercase hexadecimal digits [w3c-trace-context] (section 3.2.2.1).
+    /// </summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/adr/0007-observability/#distributed-trace"/>
+    private const int TraceIdOffset = 3;
+
+    /// <summary>
+    /// Length of the trace id, in characters: 16 bytes as 32 lowercase hexadecimal digits [w3c-trace-context]
+    /// (section 3.2.2.3).
+    /// </summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/adr/0007-observability/#distributed-trace"/>
+    private const int TraceIdLength = 32;
+
+    /// <summary>
+    /// Position of the parent id, in characters: after the version, the trace id and the dash between them.
+    /// </summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/adr/0007-observability/#distributed-trace"/>
+    private const int ParentIdOffset = TraceIdOffset + TraceIdLength + 1;
+
+    /// <summary>
+    /// Length of the parent id, in characters: 8 bytes as 16 lowercase hexadecimal digits [w3c-trace-context]
+    /// (section 3.2.2.4).
+    /// </summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/adr/0007-observability/#distributed-trace"/>
+    private const int ParentIdLength = 16;
+
     /// <summary>True for <c>{venueMic}.{productCode}.{deliveryPeriodId}</c> with a period kind from ADR 0014.</summary>
     public static bool IsInstrumentId(string? value)
     {
@@ -22,7 +49,9 @@ public static partial class Identifiers
         return value is not null && AdapterSourcePattern().IsMatch(value);
     }
 
-    /// <summary>True for a version-00 <c>traceparent</c> whose trace id and parent id are not all zeros.</summary>
+    /// <summary>
+    /// True for a version-00 <c>traceparent</c> [w3c-trace-context] whose trace id and parent id are not all zeros.
+    /// </summary>
     public static bool IsTraceParent(string? value)
     {
         if (value is null || !TraceParentPattern().IsMatch(value))
@@ -30,8 +59,11 @@ public static partial class Identifiers
             return false;
         }
 
-        // "00-" + trace id (32 hex) + "-" + parent id (16 hex) + "-" + flags; all-zero ids are invalid (W3C)
-        return value.AsSpan(3, 32).ContainsAnyExcept('0') && value.AsSpan(36, 16).ContainsAnyExcept('0');
+        // An all-zero trace id or parent id is invalid [w3c-trace-context] (sections 3.2.2.3 and 3.2.2.4)
+        bool hasTraceId = value.AsSpan(TraceIdOffset, TraceIdLength).ContainsAnyExcept('0');
+        bool hasParentId = value.AsSpan(ParentIdOffset, ParentIdLength).ContainsAnyExcept('0');
+
+        return hasTraceId && hasParentId;
     }
 
     [GeneratedRegex(@"^[A-Z0-9]{4}\.[A-Z0-9]{1,12}\.[0-9]{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01])(-(WE|BOW|BOM))?)?|-W(0[1-9]|[1-4][0-9]|5[0-3])(-WD)?|-Q[1-4]|-(SUM|WIN|GY))?\z", RegexOptions.CultureInvariant)]
