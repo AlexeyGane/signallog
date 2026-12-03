@@ -397,6 +397,13 @@
                             Tags               = 'ADR-0004'
                             AcceptanceCriteria = 'IDE0320 (a lambda or an anonymous method that captures nothing is static) fails the build: Directory.Build.props adds IDE0320 to WarningsAsErrors with a comment that names dotnet/roslyn#76222, the bug that keeps IDE0320 at the severity Hidden; .editorconfig keeps csharp_prefer_static_anonymous_function = true:warning with a comment that the workaround needs the explicit severity.<br><br>Appendix A of the coding standard has the probes: the build fails on a lambda that captures nothing, and it does not without the explicit severity; the probe also runs on the owner''s Windows machine. The rule says Build, and the entries for IDE0003 and IDE0049 give the reason that they stay with dotnet format (Microsoft Learn: they only surface in the IDE).<br><br>The analyzer time of IDE0320 from -p:ReportAnalyzer=true is recorded; there are no current violations; the solution check and CI pass.'
                         }
+                        @{
+                            Type               = 'User Story'
+                            Title              = 'Log through the LoggerMessage source generator'
+                            Area               = 'Platform'
+                            Tags               = 'ADR-0004; ADR-0007'
+                            AcceptanceCriteria = 'ReplayAdapter logs through a static partial method marked [LoggerMessage] instead of the LoggerMessage.Define delegate, the only use of LoggerMessage.Define in src; the message, event id and level stay the same.<br><br>BannedSymbols.txt bans the overloads of LoggerMessage.Define without LogDefineOptions with a message that points to [LoggerMessage]; the overloads with LogDefineOptions stay allowed, because the source generator emits them and the banned-API analyzer also checks generated code (banning the whole type breaks the build of every [LoggerMessage] method). The banned-API probe (eng/Test-BannedApi.ps1) has a banned call and the allowed ones; Appendix A of the coding standard records the probes.<br><br>Section 12 of the coding standard requires the [LoggerMessage] source generator, cites Microsoft Learn (High-performance logging in .NET) by footnote to the bibliography, its example uses [LoggerMessage] and its Enforced by entry says Build; the sentence added in AB#50 about the recommendation is replaced.<br><br>The solution check and CI pass; the strict site build and check_references.py report no errors.'
+                        }
                     )
                 }
                 @{

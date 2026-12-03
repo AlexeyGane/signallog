@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Architecture fitness function for ADR 0012 and ADR 0017.
+    Architecture fitness function for ADR 0012, ADR 0017 and section 12 of the coding standard (logging).
 
 .DESCRIPTION
     Builds tests/Fitness/BannedApiProbe, which deliberately calls banned APIs, and checks that:

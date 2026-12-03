@@ -1,6 +1,8 @@
+using Microsoft.Extensions.Logging;
+
 namespace SignalLog.Fitness.BannedApiProbe;
 
-internal static class Probe
+internal static partial class Probe
 {
     internal static void Identifiers()
     {
@@ -19,4 +21,15 @@ internal static class Probe
         _ = DateTimeOffset.UtcNow; // BANNED ADR 0017
         _ = TimeProvider.System.GetUtcNow();
     }
+
+    internal static void Logging()
+    {
+        EventId id = new(1, "Probe");
+        _ = LoggerMessage.Define<int>(LogLevel.Information, id, "Probe {Count}"); // BANNED coding standard, section 12
+        // The overload with LogDefineOptions stays allowed: the [LoggerMessage] source generator emits it
+        _ = LoggerMessage.Define<int>(LogLevel.Information, id, "Probe {Count}", new LogDefineOptions());
+    }
+
+    [LoggerMessage(EventId = 2, Level = LogLevel.Information, Message = "Probe {Count}")]
+    internal static partial void LogProbe(ILogger logger, int count);
 }

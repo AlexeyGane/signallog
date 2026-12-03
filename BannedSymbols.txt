@@ -11,3 +11,13 @@ P:System.DateTime.UtcNow;Use TimeProvider.GetUtcNow() — ADR 0017
 P:System.DateTime.Today;Use TimeProvider and the venue timezone — ADR 0017
 P:System.DateTimeOffset.Now;Use TimeProvider.GetUtcNow() — ADR 0017
 P:System.DateTimeOffset.UtcNow;Use TimeProvider.GetUtcNow() — ADR 0017
+
+// Coding standard, section 12 — logging. Only the overloads without LogDefineOptions are banned: the [LoggerMessage]
+// source generator emits the overloads with LogDefineOptions, and the analyzer also checks generated code.
+M:Microsoft.Extensions.Logging.LoggerMessage.Define(Microsoft.Extensions.Logging.LogLevel,Microsoft.Extensions.Logging.EventId,System.String);Log through a static partial method marked [LoggerMessage], the source generator — coding standard, section 12
+M:Microsoft.Extensions.Logging.LoggerMessage.Define``1(Microsoft.Extensions.Logging.LogLevel,Microsoft.Extensions.Logging.EventId,System.String);Log through a static partial method marked [LoggerMessage], the source generator — coding standard, section 12
+M:Microsoft.Extensions.Logging.LoggerMessage.Define``2(Microsoft.Extensions.Logging.LogLevel,Microsoft.Extensions.Logging.EventId,System.String);Log through a static partial method marked [LoggerMessage], the source generator — coding standard, section 12
+M:Microsoft.Extensions.Logging.LoggerMessage.Define``3(Microsoft.Extensions.Logging.LogLevel,Microsoft.Extensions.Logging.EventId,System.String);Log through a static partial method marked [LoggerMessage], the source generator — coding standard, section 12
+M:Microsoft.Extensions.Logging.LoggerMessage.Define``4(Microsoft.Extensions.Logging.LogLevel,Microsoft.Extensions.Logging.EventId,System.String);Log through a static partial method marked [LoggerMessage], the source generator — coding standard, section 12
+M:Microsoft.Extensions.Logging.LoggerMessage.Define``5(Microsoft.Extensions.Logging.LogLevel,Microsoft.Extensions.Logging.EventId,System.String);Log through a static partial method marked [LoggerMessage], the source generator — coding standard, section 12
+M:Microsoft.Extensions.Logging.LoggerMessage.Define``6(Microsoft.Extensions.Logging.LogLevel,Microsoft.Extensions.Logging.EventId,System.String);Log through a static partial method marked [LoggerMessage], the source generator — coding standard, section 12
