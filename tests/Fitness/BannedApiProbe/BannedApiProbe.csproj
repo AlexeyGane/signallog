@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Architecture fitness function for ADR 0012 and ADR 0017.
+    Architecture fitness function for ADR 0012, ADR 0017 and section 12 of the coding standard (logging).
     This project MUST NOT compile and is deliberately left out of SignalLog.slnx.
     CI builds it and asserts that every line marked "BANNED" in Probe.cs fails with RS0030,
     and that no other line does.
@@ -10,4 +10,8 @@
     <!-- The namespace of Probe.cs; IDE0130 checks that it matches the folder (coding standard, section 2) -->
     <RootNamespace>SignalLog.Fitness.BannedApiProbe</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- LoggerMessage and the [LoggerMessage] source generator, from the shared framework: no package version to keep -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
 </Project>

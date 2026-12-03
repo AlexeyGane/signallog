@@ -13,7 +13,7 @@ namespace SignalLog.Adapters;
 /// app setting <c>AzureWebJobs.ReplayAdapter.Disabled</c> on Linux (ADR 0013).
 /// </summary>
 /// <remarks>Created by the Functions host for each invocation.</remarks>
-public sealed class ReplayAdapter(
+public sealed partial class ReplayAdapter(
     ReplaySource source,
     ITickPublisher publisher,
     TimeProvider timeProvider,
@@ -24,11 +24,6 @@ public sealed class ReplayAdapter(
 
     // The Functions host replaces %name% with the value of that app setting (binding expression)
     private const string Schedule = $"%{AppSettings.ReplayAdapterSchedule}%";
-
-    private static readonly Action<ILogger, int, string, Exception?> LogRun = LoggerMessage.Define<int, string>(
-        LogLevel.Information,
-        new EventId(LogEvents.ReplayRunId, LogEvents.ReplayRun),
-        "Replay adapter published {Count} price ticks in trace {TraceId}");
 
     /// <summary>
     /// Runs on the schedule of <see cref="AppSettings.ReplayAdapterSchedule"/>; the demo works around the clock
@@ -42,6 +37,13 @@ public sealed class ReplayAdapter(
         AdapterRunResult result = await _runner.RunAsync(cancellationToken).ConfigureAwait(false);
         // Locally the trace id is coloured by its value, the same colour as in the ingress window
         string traceId = LocalConsole.Highlight(result.TraceId);
-        LogRun(_logger, result.Published, traceId, null);
+        LogRun(_logger, result.Published, traceId);
     }
+
+    [LoggerMessage(
+        EventId = LogEvents.ReplayRunId,
+        EventName = LogEvents.ReplayRun,
+        Level = LogLevel.Information,
+        Message = "Replay adapter published {Count} price ticks in trace {TraceId}")]
+    private static partial void LogRun(ILogger logger, int count, string traceId);
 }

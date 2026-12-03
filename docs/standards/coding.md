@@ -19,7 +19,7 @@ A rule is enforced by one of three things. The difference matters: a rule that o
 | **Format** | `dotnet format SignalLog.slnx --verify-no-changes`, which fails when a file would change[^ms-dotnet-format] | Whitespace (indentation, braces on their own lines, trailing spaces, blank lines between `using` groups), the order of `using` directives, and the code-style rules `IDE0049` and `IDE0003`, which the build cannot report: they only surface in the IDE, even with code-style analysis on build[^ms-ide0049][^ms-ide0003-ide0009] |
 | **Review** | The owner reading the pull request, file by file ([change workflow, section 5](change-workflow.md#5-review-gate-a-resolved-thread-per-file)) | Everything else, including every `.editorconfig` preference at severity `silent` or `suggestion`: the editor may show it, nothing blocks it[^ms-dotnet-code-analysis-options] |
 
-Both Build and Format run in the `build` job of `ci.yml`, which every pull request must pass, and on the owner's machine before every commit (`Invoke-SolutionCheck`). The *Enforced by* entries below were checked with .NET SDK 10.0.402, on 2026-11-15, on 2026-11-19 after rules were moved from the review to the build, on 2026-11-22 after the review of that change, and on 2026-11-25 for `IDE0320`: each rule was broken on purpose in a probe file and the build or `dotnet format` was run; [Appendix A](#appendix-a-how-the-enforcement-was-checked) lists every probe and its result.
+Both Build and Format run in the `build` job of `ci.yml`, which every pull request must pass, and on the owner's machine before every commit (`Invoke-SolutionCheck`). The *Enforced by* entries below were checked with .NET SDK 10.0.402, on 2026-11-15, on 2026-11-19 after rules were moved from the review to the build, on 2026-11-22 after the review of that change, on 2026-11-25 for `IDE0320`, and on 2026-12-03 with .NET SDK 10.0.404 for the ban of `LoggerMessage.Define`: each rule was broken on purpose in a probe file and the build or `dotnet format` was run; [Appendix A](#appendix-a-how-the-enforcement-was-checked) lists every probe and its result.
 
 A code-style rule (`IDE*`) is enforced on build only at the severity `warning` or `error`.[^ms-ide0055] Here the severity is the suffix of the rule's option in `.editorconfig`, for example `csharp_style_namespace_declarations = file_scoped:warning`. Microsoft Learn also shows the form `dotnet_diagnostic.IDE0040.severity = warning`,[^ms-dotnet-code-analysis-enable] but in the probes a line `dotnet_diagnostic.IDE0161.severity = warning` alone did not make the rule fail the build, so this standard uses the option suffix.
 
@@ -201,7 +201,7 @@ A string literal with a meaning outside the line it is on (a configuration key, 
 | Event ids are UUID version 7: `Guid.CreateVersion7(timeProvider.GetUtcNow())`, which creates a version 7 GUID under RFC 9562 from the given time;[^ms-guid-createversion7] `Guid.NewGuid()` is banned (ADR 0012) | Build (`RS0030`) |
 | Bytes of a GUID in RFC 9562 order, most significant byte first:[^rfc-9562] `ToByteArray(bigEndian: true)`; the parameterless `ToByteArray()` is banned | Build (`RS0030`) |
 
-The banned list is `BannedSymbols.txt`; each entry carries its reason and ADR, which the build error repeats. `eng/Test-BannedApi.ps1` is the [fitness function](concepts-and-sources.md#fitness-function) that proves the analyzer is active: it builds a probe project that calls every banned API and fails unless each of those lines fails with `RS0030`.
+The banned list is `BannedSymbols.txt`; each entry carries its reason and the ADR or the section of this standard behind it, which the build error repeats. `eng/Test-BannedApi.ps1` is the [fitness function](concepts-and-sources.md#fitness-function) that proves the analyzer is active: it builds a probe project that calls every banned API and fails unless each of those lines fails with `RS0030`.
 
 ## 10. Regular expressions
 
@@ -229,19 +229,22 @@ private static partial Regex AdapterSourcePattern();
 
 | Rule | Enforced by |
 |---|---|
-| Log through `LoggerMessage` delegates (or the `[LoggerMessage]` source generator) with a named `EventId`, not through `LogInformation` and its siblings | Build (`CA1848`, `CA1873`) |
+| Log through a `static partial` method marked `[LoggerMessage]`, the logging source generator, with an event id and name from the project's `LogEvents` class; not through `LogInformation` and its siblings | Build (`CA1848`, `CA1873`) |
+| `LoggerMessage.Define` is not called by hand: Microsoft Learn recommends the source generator, which parses the template at compile time, avoids boxing and checks the log level before it evaluates the arguments[^ms-high-performance-logging] | Build (`RS0030`: `BannedSymbols.txt` bans the overloads without `LogDefineOptions`). The overloads with `LogDefineOptions` stay allowed, because the source generator emits them and the banned-API analyzer also checks generated code; a call of those by hand: review |
 | The message template is a constant with named placeholders in PascalCase (`{Count}`, `{TraceId}`), never an interpolated string | Build (`CA2254`) |
 | A unit of work that crosses a process runs in an `Activity` from the component's `ActivitySource`, so its trace context travels with the events (ADR 0007) | Review |
 | Escape sequences for the console (a window title, a colour) are built only with `TerminalSequences` in SignalLog.Observability, whose constants name each part of a virtual terminal sequence,[^ms-console-vt-sequences] and are written only in a local run (`LocalConsole.IsEnabled`); never as literals such as `"\u001b[1m"` | Review |
 
 ```csharp
-private static readonly Action<ILogger, int, string, Exception?> LogRun = LoggerMessage.Define<int, string>(
-    LogLevel.Information,
-    new EventId(1, "ReplayRun"),
-    "Replay adapter published {Count} price ticks in trace {TraceId}");
+[LoggerMessage(
+    EventId = LogEvents.ReplayRunId,
+    EventName = LogEvents.ReplayRun,
+    Level = LogLevel.Information,
+    Message = "Replay adapter published {Count} price ticks in trace {TraceId}")]
+private static partial void LogRun(ILogger logger, int count, string traceId);
 ```
 
-Microsoft Learn recommends the `[LoggerMessage]` source generator for new code: it avoids boxing and parses the template at compile time. `LoggerMessage.Define`, which the example uses, stays supported for existing code.[^ms-high-performance-logging]
+The class that declares the method is `partial`. The generated code is written to `obj` (`EmitCompilerGeneratedFiles` in `Directory.Build.props`); Visual Studio shows it under **Dependencies** > **Analyzers** > **Microsoft.Extensions.Logging.Generators**.
 
 ## 13. Errors
 
@@ -284,7 +287,7 @@ There is no suppression in the code today, and a new one is an exception that th
 
 ## Appendix A. How the enforcement was checked
 
-On 2026-11-15, 2026-11-19, 2026-11-22 and 2026-11-25, with .NET SDK 10.0.402, each rule below was broken on purpose in a probe file added to a copy of the repository (`src/SignalLog.Adapters.Core`, `src/SignalLog.Adapters` for logging, `tests/SignalLog.Adapters.Tests` for the xUnit rules), and the project was built in Release or checked with `dotnet format --verify-no-changes`. *Clean* means the build or the format check passed: only the review catches that rule.
+On 2026-11-15, 2026-11-19, 2026-11-22 and 2026-11-25 with .NET SDK 10.0.402, and on 2026-12-03 with .NET SDK 10.0.404 (the `latestPatch` roll-forward of `global.json`), each rule below was broken on purpose in a probe file added to a copy of the repository (`src/SignalLog.Adapters.Core`, `src/SignalLog.Adapters` for logging, `tests/SignalLog.Adapters.Tests` for the xUnit rules), and the project was built in Release or checked with `dotnet format --verify-no-changes`. *Clean* means the build or the format check passed: only the review catches that rule.
 
 | Probe | Build | `dotnet format` |
 |---|---|---|
@@ -308,6 +311,9 @@ On 2026-11-15, 2026-11-19, 2026-11-22 and 2026-11-25, with .NET SDK 10.0.402, ea
 | The same lambda without `WarningsAsErrors` (2026-11-22, before the workaround) | clean | clean |
 | The same lambda with `WarningsAsErrors`, and the option `true`, `true:suggestion` or `true:silent` instead of `true:warning` | clean | — |
 | `Guid.NewGuid()`, `DateTime.UtcNow` | error `RS0030` | — |
+| `LoggerMessage.Define<int>(level, id, "Probe {Count}")` (2026-12-03, in `tests/Fitness/BannedApiProbe`) | error `RS0030` | — |
+| The same call with `new LogDefineOptions()`, and a `static partial` method with `[LoggerMessage]` | clean | — |
+| `T:Microsoft.Extensions.Logging.LoggerMessage` in `BannedSymbols.txt`, the whole type (2026-12-03) | error `RS0030` in the code the `[LoggerMessage]` source generator writes, so the type is not banned whole | — |
 | An ignored return value without `_ =` in `src` | error `IDE0058` | — |
 | Dereferencing a `string?` | error `CS8602` | — |
 | A method named `Do_it` in `src` | error `CA1707` | — |
