@@ -18,12 +18,12 @@ public static class LogEvents
     /// <summary>Id of <see cref="TickUnsupportedMediaType"/>.</summary>
     public const int TickUnsupportedMediaTypeId = 3;
 
-    /// <summary>A request with another media type was refused with 415 (Warning).</summary>
+    /// <summary>A request with another media type was refused with HTTP 415 (Warning).</summary>
     public const string TickUnsupportedMediaType = nameof(TickUnsupportedMediaType);
 
     /// <summary>Id of <see cref="TickInvalid"/>.</summary>
     public const int TickInvalidId = 4;
 
-    /// <summary>A tick that breaks the schema was refused with 400 (Warning).</summary>
+    /// <summary>A tick that breaks the schema was refused with HTTP 400 (Warning).</summary>
     public const string TickInvalid = nameof(TickInvalid);
 }

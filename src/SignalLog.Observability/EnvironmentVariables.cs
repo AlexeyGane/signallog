@@ -17,4 +17,10 @@ public static class EnvironmentVariables
     /// eng/local; without it they skip.
     /// </summary>
     public const string ServiceBusTestConnection = "SIGNALLOG_SERVICEBUS_CONNECTION";
+
+    /// <summary>
+    /// The connection string of the Cosmos DB account that the integration tests use, for example the emulator of
+    /// eng/local; without it they skip.
+    /// </summary>
+    public const string CosmosTestConnection = "SIGNALLOG_COSMOS_CONNECTION";
 }

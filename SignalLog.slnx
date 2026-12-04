@@ -12,8 +12,10 @@
     <Project Path="src/SignalLog.Api/SignalLog.Api.csproj" />
     <Project Path="src/SignalLog.Common/SignalLog.Common.csproj" />
     <Project Path="src/SignalLog.Contracts/SignalLog.Contracts.csproj" />
+    <Project Path="src/SignalLog.Contracts.Validation/SignalLog.Contracts.Validation.csproj" />
     <Project Path="src/SignalLog.Domain/SignalLog.Domain.csproj" />
     <Project Path="src/SignalLog.Ingestion/SignalLog.Ingestion.csproj" />
+    <Project Path="src/SignalLog.Ingestion.Core/SignalLog.Ingestion.Core.csproj" />
     <Project Path="src/SignalLog.Ingress/SignalLog.Ingress.csproj" />
     <Project Path="src/SignalLog.Ingress.Core/SignalLog.Ingress.Core.csproj" />
     <Project Path="src/SignalLog.Observability/SignalLog.Observability.csproj" />
@@ -23,6 +25,9 @@
     <Project Path="tests/SignalLog.Adapters.Tests/SignalLog.Adapters.Tests.csproj" />
     <Project Path="tests/SignalLog.Common.Tests/SignalLog.Common.Tests.csproj" />
     <Project Path="tests/SignalLog.Contracts.Tests/SignalLog.Contracts.Tests.csproj" />
+    <Project Path="tests/SignalLog.Contracts.Validation.Tests/SignalLog.Contracts.Validation.Tests.csproj" />
+    <Project Path="tests/SignalLog.Ingestion.IntegrationTests/SignalLog.Ingestion.IntegrationTests.csproj" />
+    <Project Path="tests/SignalLog.Ingestion.Tests/SignalLog.Ingestion.Tests.csproj" />
     <Project Path="tests/SignalLog.Ingress.IntegrationTests/SignalLog.Ingress.IntegrationTests.csproj" />
     <Project Path="tests/SignalLog.Ingress.Tests/SignalLog.Ingress.Tests.csproj" />
   </Folder>

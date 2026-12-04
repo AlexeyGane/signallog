@@ -5,7 +5,10 @@
     "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
     "ServiceBus__ConnectionString": "Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;",
     "Logging__LogLevel__SignalLog.Ingress": "Information",
-    "AzureFunctionsJobHost__logging__logLevel__Function.IngestTick.User": "Information"
+    "Logging__LogLevel__Azure.Messaging.ServiceBus": "Warning",
+    "Logging__LogLevel__Microsoft.AspNetCore": "Warning",
+    "AzureFunctionsJobHost__logging__logLevel__Function.IngestTick.User": "Information",
+    "AzureFunctionsJobHost__logging__logLevel__Function.IngestTick": "Warning"
   },
   "Host": {
     "LocalHttpPort": 7071

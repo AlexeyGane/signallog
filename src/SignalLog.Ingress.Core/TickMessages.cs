@@ -1,6 +1,7 @@
 using Azure.Messaging.ServiceBus;
 
 using SignalLog.Contracts;
+using SignalLog.Contracts.Validation;
 
 namespace SignalLog.Ingress.Core;
 
@@ -8,7 +9,7 @@ namespace SignalLog.Ingress.Core;
 public static class TickMessages
 {
     /// <summary>The topic every price tick goes to (ADR 0009).</summary>
-    public const string Topic = "price-ticks";
+    public const string Topic = ServiceBusEntities.PriceTicksTopic;
 
     /// <summary>
     /// The application property that carries the W3C trace context to the consumers, named like the CloudEvents

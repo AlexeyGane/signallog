@@ -26,8 +26,8 @@ public sealed class IngressServiceBusTests : IClassFixture<ServiceBusFixture>
     }
 
     [Theory]
-    [InlineData("persist")]
-    [InlineData("live-push")]
+    [InlineData(ServiceBusEntities.PersistSubscription)]
+    [InlineData(ServiceBusEntities.LivePushSubscription)]
     public async Task An_accepted_tick_reaches_the_subscription_unchanged(string subscription)
     {
         ServiceBusClient client = _fixture.RequireClient();
@@ -55,7 +55,8 @@ public sealed class IngressServiceBusTests : IClassFixture<ServiceBusFixture>
         ServiceBusClient client = _fixture.RequireClient();
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         await using ServiceBusSender sender = client.CreateSender(TickMessages.Topic);
-        await using ServiceBusReceiver receiver = client.CreateReceiver(TickMessages.Topic, "persist");
+        await using ServiceBusReceiver receiver =
+            client.CreateReceiver(TickMessages.Topic, ServiceBusEntities.PersistSubscription);
         TickIngressHandler ingress = new(new ServiceBusTickSender(sender));
         CloudEvent<PriceTickData> tick = NewEvent();
         byte[] body = JsonSerializer.SerializeToUtf8Bytes(tick, ContractJson.Options);
@@ -77,7 +78,8 @@ public sealed class IngressServiceBusTests : IClassFixture<ServiceBusFixture>
         ServiceBusClient client = _fixture.RequireClient();
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         await using ServiceBusSender sender = client.CreateSender(TickMessages.Topic);
-        await using ServiceBusReceiver receiver = client.CreateReceiver(TickMessages.Topic, "persist");
+        await using ServiceBusReceiver receiver =
+            client.CreateReceiver(TickMessages.Topic, ServiceBusEntities.PersistSubscription);
         CloudEvent<PriceTickData> tick = NewEvent() with { Source = "replay" };
         byte[] body = JsonSerializer.SerializeToUtf8Bytes(tick, ContractJson.Options);
 

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
@@ -8,6 +7,7 @@ using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
 
 using SignalLog.Contracts;
+using SignalLog.Contracts.Validation;
 using SignalLog.Ingress.Core;
 using SignalLog.Observability;
 
@@ -23,7 +23,7 @@ public sealed partial class IngestTick(TickIngressHandler ingressHandler, ILogge
     private readonly TickIngressHandler _ingressHandler = ingressHandler;
     private readonly ILogger<IngestTick> _logger = logger;
 
-    // The key of the schema errors in the 400 answer, and its title, which names the event type of the schema
+    // The key of the schema errors in the HTTP 400 answer, and its title, which names the event type of the schema
     private const string ProblemErrorsKey = "body";
     private const string InvalidTickTitle = $"The tick does not match the {PriceTickEvents.EventType} schema.";
 
@@ -35,9 +35,9 @@ public sealed partial class IngestTick(TickIngressHandler ingressHandler, ILogge
     };
 
     /// <summary>
-    /// 202 when the tick is on the topic, 415 for another media type, 400 with the schema errors for an invalid
-    /// body. Anonymous at the function level: in Azure, App Service authentication admits only the gateway's token
-    /// (ADR 0010); locally there is no gateway.
+    /// HTTP 202 when the tick is on the topic, HTTP 415 for another media type, HTTP 400 with the schema errors for
+    /// an invalid body. Anonymous at the function level: in Azure, App Service authentication admits only the
+    /// gateway's token (ADR 0010); locally there is no gateway.
     /// </summary>
     [Function(nameof(IngestTick))]
     public async Task<IActionResult> RunAsync(
@@ -61,7 +61,7 @@ public sealed partial class IngestTick(TickIngressHandler ingressHandler, ILogge
                 AcceptedTick tick = result.Tick!;
                 if (_logger.IsEnabled(LogLevel.Information))
                 {
-                    string traceId = LocalConsole.Highlight(ExtractTraceId(tick.TraceParent));
+                    string traceId = LocalConsole.Highlight(TraceParents.ExtractTraceId(tick.TraceParent));
                     LogSent(_logger, tick.Id, tick.Type, traceId);
                 }
 
@@ -71,7 +71,7 @@ public sealed partial class IngestTick(TickIngressHandler ingressHandler, ILogge
                     LogBody(_logger, tick.Id, json);
                 }
 
-                // A status code, not AcceptedResult: 202 has no body, and an ObjectResult with no value logs
+                // A status code, not AcceptedResult: HTTP 202 has no body, and an ObjectResult with no value logs
                 // "writing value of type 'null'"
                 return new StatusCodeResult(StatusCodes.Status202Accepted);
 
@@ -131,16 +131,8 @@ public sealed partial class IngestTick(TickIngressHandler ingressHandler, ILogge
     {
         using JsonDocument document = JsonDocument.Parse(tick.Body);
         string json = JsonSerializer.Serialize(document.RootElement, IndentedJson);
-        string traceId = ExtractTraceId(tick.TraceParent);
+        string traceId = TraceParents.ExtractTraceId(tick.TraceParent);
 
         return Environment.NewLine + json.Replace(traceId, LocalConsole.Highlight(traceId), StringComparison.Ordinal);
-    }
-
-    // The trace id, the part the adapter logs, so a tick can be found in both windows (and later in a trace view)
-    private static string ExtractTraceId(string traceParent)
-    {
-        return ActivityContext.TryParse(traceParent, null, out ActivityContext context)
-            ? context.TraceId.ToHexString()
-            : traceParent;
     }
 }

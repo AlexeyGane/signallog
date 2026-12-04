@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Integration tests of the ingestion store against a real Cosmos DB: the emulator of eng/local, or an account in
+       Azure. Skipped when the environment variable EnvironmentVariables.CosmosTestConnection
+       (SIGNALLOG_COSMOS_CONNECTION) is not set, so CI without a database reports them as skipped. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Azure.Cosmos" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Newtonsoft.Json" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SignalLog.Ingestion.Core\SignalLog.Ingestion.Core.csproj" />
+    <ProjectReference Include="..\..\src\SignalLog.Observability\SignalLog.Observability.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,133 @@
+using System.Net;
+
+using Microsoft.Azure.Cosmos;
+
+using SignalLog.Contracts;
+
+namespace SignalLog.Ingestion.Core;
+
+/// <summary>
+/// The operational store in Cosmos DB (ADR 0008): the history in <see cref="CosmosResources.PriceTicks"/> and the
+/// newest prices in <see cref="CosmosResources.LatestPrices"/>.
+/// </summary>
+public sealed class CosmosTickStore : ITickStore
+{
+    // Optimistic concurrency on latest-prices: a writer that lost the race reads again; more than a few losses in a
+    // row mean something else is wrong, and the exception lets Service Bus deliver the message again
+    private const int MaxLatestPriceAttempts = 5;
+
+    private readonly Container _priceTicks;
+    private readonly Container _latestPrices;
+
+    /// <summary>Creates the store over the containers of the database <paramref name="databaseName"/>.</summary>
+    public CosmosTickStore(CosmosClient client, string databaseName)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+
+        _priceTicks = client.GetContainer(databaseName, CosmosResources.PriceTicks);
+        _latestPrices = client.GetContainer(databaseName, CosmosResources.LatestPrices);
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> AddAsync(PriceTickDocument tick, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(tick);
+
+        try
+        {
+            _ = await _priceTicks
+                .CreateItemAsync(tick, new PartitionKey(tick.Pk), WithoutContent(), cancellationToken)
+                .ConfigureAwait(false);
+
+            return true;
+        }
+        catch (CosmosException exception) when (exception.StatusCode == HttpStatusCode.Conflict)
+        {
+            // The id is the event id: HTTP 409 means this tick is already stored, which is success (ADR 0008)
+            return false;
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> UpdateLatestAsync(CloudEvent<PriceTickData> tick, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(tick);
+
+        string instrumentId = tick.Data.InstrumentId;
+        PartitionKey partitionKey = new(instrumentId);
+
+        for (int attempt = 1; attempt <= MaxLatestPriceAttempts; attempt++)
+        {
+            ItemResponse<LatestPriceDocument>? current =
+                await ReadLatestAsync(instrumentId, cancellationToken).ConfigureAwait(false);
+            LatestPriceDocument? updated = LatestPrices.Apply(current?.Resource, tick);
+            if (updated is null)
+            {
+                return false;
+            }
+
+            try
+            {
+                if (current is null)
+                {
+                    _ = await _latestPrices
+                        .CreateItemAsync(updated, partitionKey, WithoutContent(), cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                else
+                {
+                    ItemRequestOptions onlyIfUnchanged = new()
+                    {
+                        IfMatchEtag = current.ETag,
+                        EnableContentResponseOnWrite = false,
+                    };
+
+                    _ = await _latestPrices
+                        .ReplaceItemAsync(updated, instrumentId, partitionKey, onlyIfUnchanged, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
+                return true;
+            }
+            catch (CosmosException exception) when (IsLostRace(exception.StatusCode))
+            {
+                // Another delivery changed or created the document since the read: read it again and decide again
+            }
+        }
+
+        string message = $"The latest prices of {instrumentId} changed in each of {MaxLatestPriceAttempts} attempts.";
+        throw new InvalidOperationException(message);
+    }
+
+    private async Task<ItemResponse<LatestPriceDocument>?> ReadLatestAsync(
+        string instrumentId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _latestPrices.ReadItemAsync<LatestPriceDocument>(
+                instrumentId,
+                new PartitionKey(instrumentId),
+                null,
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (CosmosException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
+    // The store never reads a written document back, so the service need not send it; the ETag and the request charge
+    // still come in the headers [ms-cosmos-dotnet-best-practices]. A new object per call: the SDK owns it meanwhile.
+    private static ItemRequestOptions WithoutContent()
+    {
+        return new ItemRequestOptions { EnableContentResponseOnWrite = false };
+    }
+
+    // HTTP 409 when another writer created the document first, HTTP 412 when it replaced it after our read
+    private static bool IsLostRace(HttpStatusCode statusCode)
+    {
+        return statusCode is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed;
+    }
+}
