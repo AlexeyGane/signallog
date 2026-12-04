@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-11-05 |
+| Status | Accepted 2026-11-05; revision 1, 2026-12-04 (property names) |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
 | Related | [0008](0008-data-storage.md), [0009](0009-event-driven-ingestion.md), [0010](0010-api-management-ingestion-gateway.md), [0014](0014-instrument-domain-model.md), [0017](0017-time-and-timezones.md), [0019](0019-market-status-events.md) |
@@ -56,6 +56,7 @@ Producers (adapters) and consumers (ingestion, live push, alerts) are deployed i
 - **Identifier representation rule.** Outside process memory, the identifier is always transported and stored as its canonical lowercase string form (`xxxxxxxx-xxxx-7xxx-yxxx-xxxxxxxxxxxx`): in CloudEvents, Service Bus `MessageId`, Cosmos DB `id`, logs and URLs. Binary serialization via `Guid.ToByteArray()` is forbidden, because .NET writes the first three fields little-endian (Windows/COM layout), which differs from the RFC 9562 byte order used by Java, Python, PostgreSQL and Go and breaks the time ordering of UUIDv7. Where bytes are genuinely required (extracting the timestamp, binary interop), use the RFC order explicitly: `ToByteArray(bigEndian: true)`, `TryWriteBytes(span, bigEndian: true, out _)` and `new Guid(bytes, bigEndian: true)` (.NET 8+). Enforced at compile time (see *Enforcement* below).
 - `time` is when the adapter produced the event; `data.eventTimeUtc` is the venue's timestamp ([0017](0017-time-and-timezones.md)).
 - `traceparent` follows the CloudEvents distributed-tracing extension ([0007](0007-observability.md)).
+- **Property names** (revision 1). A message whose JSON object repeats a property name is invalid. RFC 8259 says the names within an object should be unique and leaves a repeated name to the parser: some keep the last value, others the first or report an error[^rfc-8259]. The ingress forwards the body byte for byte, so a repeated `id` could become one event id in SignalLog and another in a consumer with another parser. The contract check of the ingress and the ingestion and the shared serializer options refuse a repeated name (`AllowDuplicateProperties = false`, .NET 10[^ms-dotnet10-duplicate-properties]). Names match exactly, as in the schema: `Id` is an unknown field, not the `id`.
 - Prices are `decimal` in .NET, serialized as JSON numbers; never `double`.
 - The instrument identifier format is illustrative; the authoritative format is defined in [0014](0014-instrument-domain-model.md).
 - **Event types.** `signallog.price.tick.v1` (above) and `signallog.market.status.v1` ([0019](0019-market-status-events.md)). Every type follows the envelope rules in this ADR and has its own JSON Schema; a new type is added by its own ADR.
@@ -90,6 +91,7 @@ M:System.Guid.NewGuid;Event ids are UUIDv7. Use Guid.CreateVersion7() — ADR 00
 ### Confirmation
 
 - CI contract tests: every producer's sample output validates against the schema; every consumer passes a test against v1 samples including unknown extra fields.
+- Contract tests: a body that repeats a property name is refused by the contract check and by the serializer options; a name in another case is read as an unknown field.
 - Unit test: the timestamp extracted from a generated `id` (RFC byte order) equals the creation time within 1 ms; a build containing a parameterless `Guid.ToByteArray()` or a `Guid.NewGuid()` call fails with `RS0030` (verified by a deliberately failing sample project in CI, or once manually when the rule is introduced).
 
 ## Pros and Cons of the Options
@@ -115,3 +117,6 @@ Sources (checked 2026-11-04):
 - RFC 9562, Universally Unique IDentifiers (UUIDv7 layout and byte order): https://www.rfc-editor.org/rfc/rfc9562
 - `Guid.CreateVersion7` (.NET 9 and later): https://learn.microsoft.com/dotnet/api/system.guid.createversion7
 - BannedApiAnalyzers (`RS0030`, `BannedSymbols.txt`): https://github.com/dotnet/roslyn-analyzers/blob/main/src/Microsoft.CodeAnalysis.BannedApiAnalyzers/BannedApiAnalyzers.Help.md
+
+[^rfc-8259]: [IETF, RFC 8259, The JavaScript Object Notation (JSON) Data Interchange Format](../references/index.md#rfc-8259), section 4, Objects.
+[^ms-dotnet10-duplicate-properties]: [Microsoft Learn, What's new in .NET libraries for .NET 10](../references/index.md#ms-dotnet10-duplicate-properties), section Option to disallow duplicate JSON properties.

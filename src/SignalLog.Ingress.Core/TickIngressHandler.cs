@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 
 using SignalLog.Contracts;
+using SignalLog.Contracts.Validation;
 
 namespace SignalLog.Ingress.Core;
 
@@ -21,7 +22,7 @@ public sealed class TickIngressHandler
     }
 
     /// <summary>
-    /// Checks the request and sends an accepted tick. A failed send throws, so the caller answers 500 and the
+    /// Checks the request and sends an accepted tick. A failed send throws, so the caller answers HTTP 500 and the
     /// adapter retries; duplicate detection on the topic absorbs the retry (ADR 0009).
     /// </summary>
     /// <param name="contentType">

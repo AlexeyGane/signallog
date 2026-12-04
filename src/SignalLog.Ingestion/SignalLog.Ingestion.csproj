@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- func-signallog-ingestion: Service Bus subscriptions "persist" (Cosmos DB upsert) and "live-push" (SignalR) (ADR 0006, ADR 0008, ADR 0015). -->
+  <!-- func-signallog-ingestion: Service Bus subscriptions "persist" (Cosmos DB, ADR 0008) and, later, "live-push"
+       (SignalR, ADR 0015) (ADR 0006). The logic lives in SignalLog.Ingestion.Core. -->
 
   <PropertyGroup>
     <AzureFunctionsVersion>v4</AzureFunctionsVersion>
@@ -7,13 +8,15 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Azure.Identity" />
     <PackageReference Include="Microsoft.Azure.Functions.Worker" />
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.ServiceBus" />
     <PackageReference Include="Microsoft.Azure.Functions.Worker.Sdk" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\SignalLog.Contracts\SignalLog.Contracts.csproj" />
-    <ProjectReference Include="..\SignalLog.Domain\SignalLog.Domain.csproj" />
+    <ProjectReference Include="..\SignalLog.Ingestion.Core\SignalLog.Ingestion.Core.csproj" />
     <ProjectReference Include="..\SignalLog.Observability\SignalLog.Observability.csproj" />
   </ItemGroup>
 

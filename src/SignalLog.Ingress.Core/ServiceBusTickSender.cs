@@ -1,5 +1,7 @@
 using Azure.Messaging.ServiceBus;
 
+using SignalLog.Contracts.Validation;
+
 namespace SignalLog.Ingress.Core;
 
 /// <summary>Sends accepted ticks to the topic <c>price-ticks</c> with one long-lived sender.</summary>

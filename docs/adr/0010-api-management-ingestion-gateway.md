@@ -74,7 +74,7 @@ Adapter ──(MI token, app role Prices.Publish)──► APIM Consumption
 
 ### Ingress function ("thin", revision 1)
 
-- One HTTP-triggered function in `func-signallog-ingress` ([0006](0006-compute-hosting.md)) on `POST /v1/ticks`, the route of the gateway: checks the media type (`application/cloudevents+json`, else `415`) and the body against the schema of the active version, the same file `validate-content` uses (`contracts/schemas/price-tick/v1.json`, embedded in the build; else `400` with the schema errors); then sends the body unchanged to `price-ticks` with `MessageId = id`, `Subject = type` and `traceparent` as an application property, and returns `202 Accepted`. No business logic, no database access.
+- One HTTP-triggered function in `func-signallog-ingress` ([0006](0006-compute-hosting.md)) on `POST /v1/ticks`, the route of the gateway: checks the media type (`application/cloudevents+json`, else HTTP 415) and the body against the schema of the active version, the same file `validate-content` uses (`contracts/schemas/price-tick/v1.json`, embedded in the build; else HTTP 400 with the schema errors); then sends the body unchanged to `price-ticks` with `MessageId = id`, `Subject = type` and `traceparent` as an application property, and returns HTTP 202 Accepted. No business logic, no database access.
 - Why the check is repeated behind the gateway: API Management has no local emulator, and its self-hosted gateway runs only with a Developer or Premium instance in Azure, which [0000](0000-cost-optimization-strategy.md) rules out. Without the check, the local path would put malformed ticks on the topic, and in Azure a misconfigured gateway or a call that bypasses it would too. One schema file serves both checks, so they cannot drift apart.
 - The function sends with `ServiceBusClient`: the isolated-worker Service Bus output binding cannot send a `ServiceBusMessage`, so it cannot set `MessageId`.
 - Protected by built-in App Service authentication (Entra ID): only tokens issued to APIM's managed identity are accepted. Consumption-tier APIM has no static outbound IP ([IP addresses](https://learn.microsoft.com/azure/api-management/api-management-howto-ip-addresses)), so IP restrictions are not used.
@@ -90,7 +90,7 @@ Adapter ──(MI token, app role Prices.Publish)──► APIM Consumption
 ### Confirmation
 
 - Contract test: an invalid payload is rejected with HTTP 400 and never appears in Service Bus, both by the gateway in Azure and by the ingress function alone (unit tests and the integration tests against the Service Bus emulator).
-- A call without the `Prices.Publish` role is rejected with 401/403.
+- A call without the `Prices.Publish` role is rejected with HTTP 401 or HTTP 403.
 - A direct call to the ingress function without APIM's token is rejected with 401.
 
 ## Pros and Cons of the Options

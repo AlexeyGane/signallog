@@ -1225,3 +1225,164 @@ accessed  = "2026-12-02"
 tier      = 2
 stability = "pinned"
 note      = "the page has the abstract; the full text is in the book"
+
+# --- Ingestion store (Ingestion story) ---
+
+[[source]]
+id        = "ms-cosmos-rest-auth"
+type      = "webpage"
+title     = "Access control in the Azure Cosmos DB SQL API"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/rest/api/cosmos-db/access-control-on-cosmosdb-resources"
+accessed  = "2026-12-03"
+tier      = 1
+stability = "living"
+note      = "the payload of a master key signature and a worked example with its expected output"
+
+[[source]]
+id        = "ms-cosmos-emulator"
+type      = "webpage"
+title     = "What is the Azure Cosmos DB emulator?"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/emulator"
+accessed  = "2026-12-03"
+tier      = 1
+stability = "living"
+note      = "section Authentication: the well-known key and connection string of the emulator"
+
+[[source]]
+id        = "ms-cosmos-optimistic-concurrency"
+type      = "webpage"
+title     = "Transactions and optimistic concurrency control"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/database-transactions-optimistic-concurrency"
+accessed  = "2026-12-03"
+tier      = 1
+stability = "living"
+note      = "an if-match header with a stale _etag is rejected with HTTP 412 Precondition Failed"
+
+[[source]]
+id        = "ms-cosmos-modeling-data"
+type      = "webpage"
+title     = "Data modeling in Azure Cosmos DB for NoSQL"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/modeling-data"
+accessed  = "2026-12-03"
+tier      = 1
+stability = "living"
+note      = "section Numbers in JSON: numbers beyond IEEE 754 binary64 should be stored as strings"
+
+[[source]]
+id        = "ms-cosmos-index-policy"
+type      = "webpage"
+title     = "Indexing policies in Azure Cosmos DB"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/index-policy"
+accessed  = "2026-12-04"
+tier      = 1
+stability = "living"
+note      = "excluding paths from the index lowers the request charge and latency of writes"
+
+[[source]]
+id        = "ms-cosmos-dotnet-best-practices"
+type      = "webpage"
+title     = "Best practices for Azure Cosmos DB .NET SDK"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/best-practice-dotnet"
+accessed  = "2026-12-04"
+tier      = 1
+stability = "living"
+note      = "section Best practices for write-heavy workloads: EnableContentResponseOnWrite = false"
+
+[[source]]
+id        = "ms-functions-cosmos-trigger"
+type      = "webpage"
+title     = "Azure Cosmos DB trigger for Azure Functions 2.x and higher"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/functions-bindings-cosmosdb-v2-trigger"
+accessed  = "2026-12-04"
+tier      = 1
+stability = "living"
+note      = "configuration: feedPollDelay (5000 ms by default), maxItemsPerInvocation, the leases container"
+
+[[source]]
+id        = "ms-cosmos-change-feed"
+type      = "webpage"
+title     = "Change feed in Azure Cosmos DB"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/change-feed"
+accessed  = "2026-12-04"
+tier      = 1
+stability = "living"
+note      = "the order of changes is guaranteed per partition key value"
+
+[[source]]
+id        = "ms-cosmos-partial-update"
+type      = "webpage"
+title     = "Partial document update in Azure Cosmos DB"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/partial-document-update"
+accessed  = "2026-12-04"
+tier      = 1
+stability = "living"
+note      = "conditional update with a filter predicate; a failed precondition writes nothing"
+
+[[source]]
+id        = "ms-cosmos-trigger-troubleshoot"
+type      = "webpage"
+title     = "Diagnose and troubleshoot issues with the Azure Functions trigger for Azure Cosmos DB for NoSQL"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/troubleshoot-changefeed-functions"
+accessed  = "2026-12-04"
+tier      = 1
+stability = "living"
+note      = "the trigger does not retry a batch after an unhandled exception unless a retry policy is set"
+
+[[source]]
+id        = "ms-materialized-view"
+type      = "webpage"
+title     = "Materialized View pattern"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/architecture/patterns/materialized-view"
+accessed  = "2026-12-04"
+tier      = 1
+stability = "living"
+note      = "a read model built from the data of another store"
+
+# --- Contract strictness and dead-letter size (AB#5) ---
+
+[[source]]
+id        = "rfc-8259"
+type      = "standard"
+title     = "The JavaScript Object Notation (JSON) Data Interchange Format"
+author    = ["T. Bray"]
+publisher = "IETF (Standards Track)"
+number    = "RFC 8259"
+issued    = "2017-12"
+url       = "https://www.rfc-editor.org/rfc/rfc8259"
+accessed  = "2026-12-04"
+tier      = 1
+stability = "pinned"
+note      = "section 4: the names within an object should be unique; parsers differ on a repeated name"
+
+[[source]]
+id        = "ms-dotnet10-duplicate-properties"
+type      = "webpage"
+title     = "What's new in .NET libraries for .NET 10"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/dotnet/core/whats-new/dotnet-10/libraries"
+accessed  = "2026-12-04"
+tier      = 1
+stability = "living"
+note      = "section Option to disallow duplicate JSON properties: AllowDuplicateProperties"
+
+[[source]]
+id        = "ms-service-bus-quotas"
+type      = "webpage"
+title     = "Service Bus quotas"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/service-bus-messaging/service-bus-quotas"
+accessed  = "2026-12-04"
+tier      = 1
+stability = "living"
+note      = "messaging quotas: a message property holds at most 32 KB, all properties of a message at most 64 KB"

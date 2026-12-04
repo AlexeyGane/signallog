@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The ingestion logic (ADR 0008): checks a tick from the subscription persist against the contract and stores it
+       idempotently in Cosmos DB, the history in price-ticks and the newest price in latest-prices. The function app
+       only adapts Service Bus. -->
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="Microsoft.Azure.Cosmos" />
+    <!-- The Cosmos DB SDK needs a direct reference, also with System.Text.Json (Microsoft Learn, SDK best practices) -->
+    <PackageReference Include="Newtonsoft.Json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SignalLog.Contracts\SignalLog.Contracts.csproj" />
+    <ProjectReference Include="..\SignalLog.Contracts.Validation\SignalLog.Contracts.Validation.csproj" />
+  </ItemGroup>
+</Project>

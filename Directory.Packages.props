@@ -18,13 +18,18 @@
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Http.AspNetCore" Version="2.1.1" />
     <!-- Timer trigger of the adapters (ADR 0006) -->
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Timer" Version="4.3.1" />
+    <!-- Service Bus trigger of the ingestion, with message settlement through ServiceBusMessageActions (ADR 0008) -->
+    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.ServiceBus" Version="5.24.0" />
   </ItemGroup>
 
-  <ItemGroup Label="Azure SDK (ADR 0009: the ingress sends to Service Bus; ADR 0005: managed identity in Azure)">
+  <ItemGroup Label="Azure SDK (ADR 0009: the ingress sends to Service Bus; ADR 0008: Cosmos DB; ADR 0005: managed identity)">
     <!-- The isolated-worker Service Bus output binding cannot set MessageId, so the ingress uses the client (ADR 0010) -->
     <PackageVersion Include="Azure.Messaging.ServiceBus" Version="7.21.0" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
     <PackageVersion Include="Microsoft.Extensions.Azure" Version="1.14.1" />
+    <!-- The ingestion stores ticks in Cosmos DB (ADR 0008); the SDK needs Newtonsoft.Json as a direct reference -->
+    <PackageVersion Include="Microsoft.Azure.Cosmos" Version="3.64.0" />
+    <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
 
   <ItemGroup Label="Blazor WebAssembly (ADR 0015)">

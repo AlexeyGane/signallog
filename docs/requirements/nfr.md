@@ -104,7 +104,7 @@ The catalogue of quality requirements referenced by the [ADRs](../adr/README.md)
 #### NFR-REL-01 — No tick loss
 
 - **Scenario:** the ingestion consumer is unavailable or fails while producers keep publishing.
-- **Target:** 0 accepted ticks lost. A tick is *accepted* once the ingress returns 202; after that it is either stored or in the dead-letter queue, where it raises an alert.
+- **Target:** 0 accepted ticks lost. A tick is *accepted* once the ingress returns HTTP 202; after that it is either stored or in the dead-letter queue, where it raises an alert.
 - **Verification:** chaos test from [ADR 0009](../adr/0009-event-driven-ingestion.md): stop the ingestion function for 30 minutes, restart it, reconcile published and stored counts; alert on dead-letter count > 0.
 - **Status:** Agreed.
 

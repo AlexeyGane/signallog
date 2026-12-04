@@ -1,0 +1,19 @@
+namespace SignalLog.Ingestion;
+
+/// <summary>
+/// Names of the app settings of func-signallog-ingestion, in one place. Configuration keys separate sections with a
+/// colon (<c>Cosmos:ConnectionString</c>); as app settings and environment variables they use a double underscore
+/// (<c>Cosmos__ConnectionString</c>) [ms-configuration-providers].
+/// </summary>
+public static class AppSettings
+{
+    /// <summary>
+    /// The connection of the Service Bus trigger: the setting itself holds a connection string locally (the emulator);
+    /// in Azure <c>ServiceBus__fullyQualifiedNamespace</c> names the namespace, and the system-assigned managed
+    /// identity signs in (ADR 0005).
+    /// </summary>
+    public const string ServiceBus = "ServiceBus";
+
+    /// <summary>The Cosmos DB account and database, bound to <see cref="CosmosOptions"/>.</summary>
+    public const string Cosmos = "Cosmos";
+}

@@ -1,0 +1,39 @@
+{
+  "database": {
+    "id": "signallog",
+    "throughput": 1000
+  },
+  "containers": [
+    {
+      "id": "price-ticks",
+      "partitionKeyPath": "/pk",
+      "defaultTtl": 7776000,
+      "indexingPolicy": {
+        "indexingMode": "consistent",
+        "automatic": true,
+        "includedPaths": [
+          { "path": "/instrumentId/?" },
+          { "path": "/priceType/?" },
+          { "path": "/eventTimeUtc/?" }
+        ],
+        "excludedPaths": [
+          { "path": "/*" }
+        ]
+      }
+    },
+    {
+      "id": "latest-prices",
+      "partitionKeyPath": "/instrumentId",
+      "indexingPolicy": {
+        "indexingMode": "consistent",
+        "automatic": true,
+        "includedPaths": [
+          { "path": "/instrumentId/?" }
+        ],
+        "excludedPaths": [
+          { "path": "/*" }
+        ]
+      }
+    }
+  ]
+}
