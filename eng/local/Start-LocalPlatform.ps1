@@ -4,7 +4,8 @@
 .DESCRIPTION
     - Service Bus emulator and its SQL Server in Docker (docker-compose.yml, servicebus-config.json): topic price-ticks
       with the subscriptions persist and live-push (ADR 0009). The emulator keeps no messages over a restart.
-    - Cosmos DB emulator, native on Windows: started when it does not answer on https://localhost:8081.
+    - Cosmos DB emulator, native on Windows: started when it does not answer on https://localhost:8081. The database
+      and containers of ADR 0008 are then created from cosmos-config.json when they do not exist.
     - Azurite from Visual Studio: started when nothing listens on port 10000.
     Running the script accepts the licence terms of the Service Bus emulator and SQL Server for Linux (decision of the
     owner, 2026-11-28): on the first run it prints the links to the terms and writes .env next to docker-compose.yml
@@ -102,6 +103,14 @@ else {
     if (Wait-Until { Test-Http $cosmosProbe } 180) { Write-Ok 'started; https://localhost:8081' }
     else { throw 'The Cosmos DB emulator did not answer in 180 seconds. Start it from the Start menu and run the script again.' }
 }
+
+Write-Step 'Cosmos DB database and containers (cosmos-config.json)'
+# The well-known key of the emulator, the same on every machine [cosmos-emulator]; the apps never create resources
+$cosmosKey = 'C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw=='
+Import-Module -Name (Join-Path -Path $here -ChildPath 'SignalLog.Cosmos.psm1') -Force
+$cosmosConfig = Join-Path -Path $here -ChildPath 'cosmos-config.json'
+Initialize-CosmosResource -Endpoint 'https://localhost:8081/' -Key $cosmosKey -ConfigPath $cosmosConfig |
+    ForEach-Object { if ($_ -like '*: created') { Write-Ok $_ } else { Write-Skip $_ } }
 
 Write-Step 'Azurite (Visual Studio)'
 if (Get-NetTCPConnection -LocalPort 10000 -State Listen -ErrorAction SilentlyContinue) { Write-Skip 'already listening on port 10000' }

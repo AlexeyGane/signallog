@@ -1,6 +1,7 @@
 using Azure.Messaging.ServiceBus;
 
 using SignalLog.Contracts;
+using SignalLog.Contracts.Validation;
 using SignalLog.Ingress.Core;
 
 namespace SignalLog.Ingress.Tests;

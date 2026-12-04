@@ -34,7 +34,7 @@ A code-style rule (`IDE*`) is enforced on build only at the severity `warning` o
 | Methods, constructors and local functions have block bodies; properties, accessors, indexers and lambdas are expression-bodied | Build for methods, constructors and local functions (`IDE0022`, `IDE0021`, `IDE0061`); the rest: review |
 | A line is at most 120 characters. A URL in an XML comment (`<seealso href="..."/>`) is the one exception: it is never broken | Review (no .NET analyzer checks the length of a line) |
 | A blank line before the final `return` of a block that has other statements, so the result stands apart from the work | Review |
-| No blank lines between enum members | Review |
+| Members of an enum or of a class of constants are separated by a blank line when they have documentation comments, so that each comment stays with its member; members without comments have no blank lines between them | Review |
 | A comment at the end of a code line only when it is very short and the line stays within the limit; otherwise the comment goes on its own line above the code | Review |
 | When a declaration or a call does not fit on one line, every parameter, argument or attribute goes on its own line, indented one level, the first one on the line after the opening parenthesis. An attribute goes on its own line above a parameter when the two do not fit on one line | Review |
 | A ternary expression that does not fit on one line is written on three lines, with `?` and `:` at the start of the second and third line | Review |

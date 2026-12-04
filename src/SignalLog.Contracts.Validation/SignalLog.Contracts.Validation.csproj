@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The contract check that the ingress (ADR 0010) and the ingestion (ADR 0008) share: a tick against the same
+       JSON Schema as the gateway. Separate from SignalLog.Contracts, so the adapters do not get JsonSchema.Net. -->
+
+  <ItemGroup>
+    <PackageReference Include="JsonSchema.Net" />
+  </ItemGroup>
+
+  <!-- The LogicalName is EmbeddedResources.PriceTickSchemaV1 in the code; change both together. -->
+  <ItemGroup Label="The PriceTick v1 schema, the one validate-content uses in the gateway (ADR 0010, ADR 0012)">
+    <EmbeddedResource Include="..\..\contracts\schemas\price-tick\v1.json" LogicalName="SignalLog.Contracts.Validation.price-tick-v1.json" Link="contracts\schemas\price-tick\v1.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SignalLog.Contracts\SignalLog.Contracts.csproj" />
+  </ItemGroup>
+
+  <!-- The tests set a small error limit: no body breaks the v1 schema in PriceTickContract.MaxReportedErrors places -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="SignalLog.Contracts.Validation.Tests" />
+  </ItemGroup>
+</Project>

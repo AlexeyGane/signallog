@@ -1,3 +1,5 @@
+using SignalLog.Contracts.Validation;
+
 namespace SignalLog.Ingress.Core;
 
 /// <summary>The outcome of one request: the tick that was sent, or why the request was refused.</summary>

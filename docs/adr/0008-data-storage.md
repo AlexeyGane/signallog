@@ -2,12 +2,14 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (revision of original ADR-009, Accepted) |
+| Status | Proposed (revision of original ADR-009, Accepted); revision 1, 2026-12-03 |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
 | Supersedes | ADR-009 Data Storage Platform Selection (decision kept, rationale and data model corrected) |
 | Related | [0000](0000-cost-optimization-strategy.md), [0006](0006-compute-hosting.md), [0009](0009-event-driven-ingestion.md), [0014](0014-instrument-domain-model.md), [0015](0015-ui-and-real-time-push.md) |
 | Traces to | NFR-COST-01, NFR-DATA-01 (idempotent writes), NFR-DATA-02 (history retention), C4 L2 container: Operational Store |
+
+**Revision 1** (2026-12-03): the decision is unchanged. The ingestion story implements `price-ticks` and `latest-prices` and records what the first version left open: a `latest-prices` document holds one price per price type, which tick counts as newer, what happens to a message that does not match the contract, how numbers are stored, what each container indexes and how the containers are created ([Ingestion store](#ingestion-store-revision-1)). It also records how the store grows to a real exchange feed ([Scale path](#scale-path-revision-1)).
 
 ## Context and Problem Statement
 
@@ -63,6 +65,48 @@ The ingestion processor writes price ticks continuously during trading hours; th
 - **Idempotency:** the document id is the message's `eventId`; redelivered messages produce the same id, so `CreateItem` conflicts (409) are treated as success, and `latest-prices` is updated only if the incoming `eventTimeUtc` is newer (optimistic concurrency with ETag).
 - **History beyond 90 days:** daily OHLC bars are computed from the change feed into a `daily-bars` container (no TTL). Raw ticks older than 90 days are not kept.
 
+### Ingestion store (revision 1)
+
+The function `PersistTick` reads the subscription `persist` of the topic `price-ticks` ([0009](0009-event-driven-ingestion.md)) and writes each tick twice: once to the history and once to the latest prices.
+
+**`latest-prices` holds one price per price type.** A tick carries one of `LAST`, `SETTLE`, `BID` and `ASK` ([0012](0012-message-contract-and-versioning.md)). These change on their own: a settlement price arrives once a day, while the last trade moves all session. One price per instrument would let a settlement overwrite the last trade, so the document of an instrument keeps a map from price type to the latest price of that type, with its event time, source kind, event id and order key:
+
+```json
+{
+  "id": "NDEX.TFM.2027-01",
+  "instrumentId": "NDEX.TFM.2027-01",
+  "prices": {
+    "LAST":   { "price": 31.425, "currency": "EUR", "unit": "MWh", "eventTimeUtc": "2026-11-29T09:15:02.123Z", "sourceKind": "REPLAY", "eventId": "019a...", "orderKey": "2026-11-29T09:15:02.1230000Z|019a..." },
+    "SETTLE": { "price": 31.1,   "currency": "EUR", "unit": "MWh", "eventTimeUtc": "2026-11-28T16:30:00Z",     "sourceKind": "REPLAY", "eventId": "0199...", "orderKey": "2026-11-28T16:30:00.0000000Z|0199..." }
+  }
+}
+```
+
+**Which tick is newer.** A tick replaces the price of its type when its `eventTimeUtc` is later. At the same time, the tick with the larger event id wins; event ids are UUIDv7 and compare as text, so the result is the same whatever order the deliveries arrive in. A tick that is not newer changes nothing, and its message still completes.
+
+Both rules are one comparison of the **order key**: the UTC time with seven fractional digits and `Z`, a `|`, and the event id, for example `2026-11-29T09:15:02.1230000Z|019a...`. Both parts have a fixed width, so the keys compare as ordinal strings exactly as the time and then the id would. The timestamp as JSON writes it cannot be compared as text: `...:02Z` sorts after `...:02.123Z`, because `Z` comes after `.`. The key is stored with each latest price, so a condition in Cosmos DB itself can apply the same rule (see [Scale path](#scale-path-revision-1)).
+
+**Concurrency.** The update reads the document, applies the tick and writes it back with the `_etag` it read in `if-match`; a write that loses the race gets 412, and the first create of a document gets 409 when another delivery created it first[^ms-cosmos-optimistic-concurrency]. Either way the update reads again and retries, at most five times; then the message is abandoned and Service Bus delivers it again.
+
+**Order of the writes.** The tick goes to `price-ticks` first, then to `latest-prices`. A 409 on `price-ticks` means the tick is already stored, and the latest price is still updated, so a delivery that failed between the two writes is completed by its redelivery.
+
+**Messages that do not match the contract.** The function checks every message against the same schema as the ingress ([0010](0010-api-management-ingestion-gateway.md)); the check lives in `SignalLog.Contracts.Validation`, shared by both. A message that fails it can never succeed, so it goes to the dead-letter queue at once with the schema errors as the reason, instead of after ten deliveries. The description is bounded: the check lists at most 20 errors, without the summary lines of `properties`, and the description is cut at 4,096 characters, because a message property holds at most 32 KB and a longer one would make the dead-lettering itself fail[^ms-service-bus-quotas]. Any other failure, such as Cosmos DB being unavailable, leaves the message to be delivered again until `MaxDeliveryCount` moves it to the dead-letter queue ([0009](0009-event-driven-ingestion.md)).
+
+**Numbers.** Prices are `decimal` in the code and JSON numbers in the documents. Cosmos DB keeps numbers as IEEE 754 binary64 and advises storing numbers beyond that range as strings[^ms-cosmos-modeling-data]; prices have far fewer than 15 significant digits, so they stay numbers and remain usable in queries and in the change feed for the daily bars.
+
+**Indexing.** By default Cosmos DB indexes every path of every document, and a write pays for each indexed path; excluding the paths that no query filters on lowers the request charge and latency of writes[^ms-cosmos-index-policy]. `price-ticks` indexes `/instrumentId/?`, `/priceType/?` and `/eventTimeUtc/?`, the filters of the history queries; `latest-prices` is read by id and indexes only `/instrumentId/?`; every other path is excluded. A write also does not ask for the document back (`EnableContentResponseOnWrite = false`): the store never reads it, and the ETag and request charge still come in the headers[^ms-cosmos-dotnet-best-practices].
+
+**Creating the containers.** The apps never create databases or containers. In Azure they come from the infrastructure code ([0016](0016-environments-and-infrastructure-as-code.md)); locally `eng/local/Start-LocalPlatform.ps1` creates them in the emulator from `eng/local/cosmos-config.json` through the REST API, signed with the emulator's well-known key[^ms-cosmos-rest-auth][^ms-cosmos-emulator]. The integration tests create their own database, `signallog-tests`, so they never touch the data of the local app.
+
+### Scale path (revision 1)
+
+SignalLog may read a real exchange feed, so the store is designed now for a tick rate far above the replay adapter's, and changed when a load test shows the need. The order key and the narrow indexes above are part of that design, because they shape the stored data and are cheapest to set before data exists. The rest is a separate story, "Ingestion handles a high tick rate":
+
+- **One write per tick on the hot path.** `PersistTick` only adds the tick to `price-ticks`. It receives messages in batches and writes them with the bulk mode of the SDK.
+- **`latest-prices` becomes a projection.** A second function with the Cosmos DB trigger reads the change feed of `price-ticks` in batches[^ms-functions-cosmos-trigger]; the change feed keeps the order of the writes within a partition key value, here one instrument and month[^ms-cosmos-change-feed]. In each batch it keeps only the newest tick per instrument and price type, and writes it with a conditional patch whose filter compares the order keys, so the service refuses an older tick with 412[^ms-cosmos-partial-update]. The writes to `latest-prices` then follow the number of instruments, not the number of ticks, and `latest-prices` can be rebuilt from the history at any time. This is the materialized view pattern[^ms-materialized-view].
+- **Costs of the projection.** A `leases` container holds the checkpoints and the ownership of the feed ranges and is created like the others; `latest-prices` lags by up to the polling delay of the trigger, 5 seconds by default; the trigger does not retry a failed batch by default[^ms-cosmos-trigger-troubleshoot], so the function needs a retry policy, which is safe because the conditional patch is idempotent. Live prices reach the screen through `live-push` ([0015](0015-ui-and-real-time-push.md)), not through `latest-prices`.
+- **Confirmation** below gains the measured numbers: request units per tick, the tick rate that 1000 RU/s carries, and the latency to storage at that rate.
+
 ### Consequences
 
 - Good, because continuous ingestion costs nothing and throughput is predictable.
@@ -95,3 +139,16 @@ The ingestion processor writes price ticks continuously during trading hours; th
 - Hierarchical partition keys and the 20 GB logical partition limit: https://learn.microsoft.com/azure/cosmos-db/hierarchical-partition-keys
 - Azure SQL free offer: https://learn.microsoft.com/azure/azure-sql/database/free-offer
 - Alternative considered for `price-ticks`: hierarchical partition key `[/instrumentId, /month]`. Kept as an option if cross-month queries per instrument become frequent.
+
+[^ms-cosmos-optimistic-concurrency]: [Microsoft Learn, Transactions and optimistic concurrency control](../references/index.md#ms-cosmos-optimistic-concurrency): a stale `if-match` is rejected with 412.
+[^ms-cosmos-modeling-data]: [Microsoft Learn, Data modeling in Azure Cosmos DB for NoSQL](../references/index.md#ms-cosmos-modeling-data), section Numbers in JSON.
+[^ms-cosmos-rest-auth]: [Microsoft Learn, Access control in the Azure Cosmos DB SQL API](../references/index.md#ms-cosmos-rest-auth): how a request is signed with a master key.
+[^ms-cosmos-emulator]: [Microsoft Learn, What is the Azure Cosmos DB emulator?](../references/index.md#ms-cosmos-emulator), section Authentication: the well-known key.
+[^ms-cosmos-index-policy]: [Microsoft Learn, Indexing policies in Azure Cosmos DB](../references/index.md#ms-cosmos-index-policy), section Including and excluding property paths.
+[^ms-cosmos-dotnet-best-practices]: [Microsoft Learn, Best practices for Azure Cosmos DB .NET SDK](../references/index.md#ms-cosmos-dotnet-best-practices), section Best practices for write-heavy workloads.
+[^ms-functions-cosmos-trigger]: [Microsoft Learn, Azure Cosmos DB trigger for Azure Functions 2.x and higher](../references/index.md#ms-functions-cosmos-trigger): `feedPollDelay`, `maxItemsPerInvocation` and the leases container.
+[^ms-cosmos-change-feed]: [Microsoft Learn, Change feed in Azure Cosmos DB](../references/index.md#ms-cosmos-change-feed), section Sort order of items in change feed.
+[^ms-cosmos-partial-update]: [Microsoft Learn, Partial document update in Azure Cosmos DB](../references/index.md#ms-cosmos-partial-update), section Supported modes: conditional update.
+[^ms-cosmos-trigger-troubleshoot]: [Microsoft Learn, Diagnose and troubleshoot issues with the Azure Functions trigger for Azure Cosmos DB for NoSQL](../references/index.md#ms-cosmos-trigger-troubleshoot): an unhandled exception does not retry the batch.
+[^ms-service-bus-quotas]: [Microsoft Learn, Service Bus quotas](../references/index.md#ms-service-bus-quotas), section Messaging quotas: message property size.
+[^ms-materialized-view]: [Microsoft Learn, Materialized View pattern](../references/index.md#ms-materialized-view).

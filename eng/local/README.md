@@ -7,7 +7,7 @@ without an Azure subscription (ADR 0016, environment `local`).
 | --- | --- | --- |
 | Service Bus emulator, topic `price-ticks` with the subscriptions `persist` and `live-push` | Docker container `signallog-servicebus` | AMQP `localhost:5672`, health `http://localhost:5300/health` |
 | SQL Server for the Service Bus emulator | Docker container `signallog-servicebus-sql` | not published on the host |
-| Cosmos DB emulator | Windows application | `https://localhost:8081` |
+| Cosmos DB emulator, database `signallog` with the containers `price-ticks` and `latest-prices` | Windows application | `https://localhost:8081` |
 | Azurite (Blob, Queue, Table storage) | Visual Studio component | ports 10000, 10001, 10002 |
 
 ## Prerequisites
@@ -41,10 +41,31 @@ Use these values in `local.settings.json` of the functions and in the adapter se
 | Setting | Value |
 | --- | --- |
 | Service Bus | `Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;` |
-| Cosmos DB | `AccountEndpoint=https://localhost:8081/;AccountKey=<the well-known emulator key from the Data Explorer>` |
+| Cosmos DB | `AccountEndpoint=https://localhost:8081/;AccountKey=C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==;` |
 | Storage | `UseDevelopmentStorage=true` |
 
-These are the published emulator values; they are not secrets and work only on your machine.
+These are the published emulator values; they are not secrets and work only on your machine. The Cosmos DB key is
+the well-known key that every Windows emulator starts with, as published on Microsoft Learn
+(<https://learn.microsoft.com/azure/cosmos-db/emulator#authentication>), so it is written out in the example settings
+and in the start script.
+
+## Cosmos DB database and containers
+
+The apps never create Cosmos DB resources (ADR 0008). After the emulator answers, `Start-LocalPlatform.ps1` creates
+the database and containers that `cosmos-config.json` declares, through the REST API with the emulator key:
+
+| Resource | Partition key | Time to live |
+| --- | --- | --- |
+| database `signallog`, 1000 RU/s shared | | |
+| container `price-ticks` | `/pk` | 90 days |
+| container `latest-prices` | `/instrumentId` | none |
+
+Each container indexes only the paths that its queries filter on (`indexingPolicy` in `cosmos-config.json`), because a
+write pays for every indexed path (ADR 0008).
+
+A resource that already exists is left as it is, so the script can run any number of times. To change a container,
+for example after a change of `cosmos-config.json`, delete it or the whole database in the Data Explorer
+(`https://localhost:8081/_explorer/index.html`) and start the platform again.
 
 ## Run the adapter and the ingress
 
@@ -73,6 +94,29 @@ whole event as well, set both logging values in `src/SignalLog.Ingress/local.set
 `AzureFunctionsJobHost__logging__logLevel__Function.IngestTick.User` lets the host show them. `func start --verbose`
 alone adds host and SDK details, not the event.
 
+## Run the ingestion
+
+The ingestion function `PersistTick` reads the subscription `persist` and writes each tick to `price-ticks` and to
+`latest-prices` (ADR 0008).
+
+1. Start the platform and the adapter and the ingress as above.
+2. Copy `local.settings.example.json` to `local.settings.json` in `src/SignalLog.Ingestion`. The function app runs on
+   port 7073.
+3. Start it as a third startup project, or with `func start` in its folder.
+
+Each tick is logged as `Stored tick <event id> of <instrument> in trace <trace id>`, with the same trace id as the
+ingress and the adapter; a tick that is already stored is logged as `was already stored`. A message that does not
+match the contract goes to the dead-letter queue of `persist` with the schema errors as its reason. The documents are
+in the Data Explorer, database `signallog`.
+
+The example settings of both function apps keep only these lines in the window. The host's own lines for each call
+(`Executing`, `Trigger Details`, `Executed`) are at Information level under `Function.<name>`. The ingress also logs
+each send of the Service Bus client under `Azure.Messaging.ServiceBus` and the HTTP result under
+`Microsoft.AspNetCore`, and the ingestion logs the HTTP calls that settle a message under
+`System.Net.Http.HttpClient`. All of these are set to `Warning`, so warnings and errors still show. The more specific
+`Function.<name>.User` keeps the lines of the function itself, so a copy of the settings needs both lines. To see
+everything again, remove the `Warning` values from `local.settings.json`.
+
 ## Integration tests
 
 `tests/SignalLog.Ingress.IntegrationTests` sends ticks through the ingress code to the Service Bus emulator and
@@ -88,6 +132,16 @@ dotnet test --project tests/SignalLog.Ingress.IntegrationTests
 The tests only peek at the subscriptions and never receive, so a running adapter can stay on and its ticks stay for
 their consumer; the test ticks stay too, until their time to live of 1 hour ends. Unit tests
 (`tests/SignalLog.Ingress.Tests`) use a fake sender and need no infrastructure.
+
+`tests/SignalLog.Ingestion.IntegrationTests` writes ticks to the Cosmos DB emulator: a tick is stored once, only a newer
+tick replaces the latest price, and racing deliveries leave the newest one. The tests create and use their own
+database, `signallog-tests`, and a new instrument per test, so they never touch the data of the local app. They skip
+themselves unless `SIGNALLOG_COSMOS_CONNECTION` holds a connection string:
+
+```powershell
+$env:SIGNALLOG_COSMOS_CONNECTION = 'AccountEndpoint=https://localhost:8081/;AccountKey=C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==;'
+dotnet test --project tests/SignalLog.Ingestion.IntegrationTests
+```
 
 ## What to expect
 

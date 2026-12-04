@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 
 using SignalLog.Contracts;
+using SignalLog.Contracts.Validation;
 
 namespace SignalLog.Ingress.Core;
 

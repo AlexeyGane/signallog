@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
@@ -8,6 +7,7 @@ using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
 
 using SignalLog.Contracts;
+using SignalLog.Contracts.Validation;
 using SignalLog.Ingress.Core;
 using SignalLog.Observability;
 
@@ -61,7 +61,7 @@ public sealed partial class IngestTick(TickIngressHandler ingressHandler, ILogge
                 AcceptedTick tick = result.Tick!;
                 if (_logger.IsEnabled(LogLevel.Information))
                 {
-                    string traceId = LocalConsole.Highlight(ExtractTraceId(tick.TraceParent));
+                    string traceId = LocalConsole.Highlight(TraceParents.ExtractTraceId(tick.TraceParent));
                     LogSent(_logger, tick.Id, tick.Type, traceId);
                 }
 
@@ -131,16 +131,8 @@ public sealed partial class IngestTick(TickIngressHandler ingressHandler, ILogge
     {
         using JsonDocument document = JsonDocument.Parse(tick.Body);
         string json = JsonSerializer.Serialize(document.RootElement, IndentedJson);
-        string traceId = ExtractTraceId(tick.TraceParent);
+        string traceId = TraceParents.ExtractTraceId(tick.TraceParent);
 
         return Environment.NewLine + json.Replace(traceId, LocalConsole.Highlight(traceId), StringComparison.Ordinal);
-    }
-
-    // The trace id, the part the adapter logs, so a tick can be found in both windows (and later in a trace view)
-    private static string ExtractTraceId(string traceParent)
-    {
-        return ActivityContext.TryParse(traceParent, null, out ActivityContext context)
-            ? context.TraceId.ToHexString()
-            : traceParent;
     }
 }
