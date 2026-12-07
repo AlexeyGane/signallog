@@ -106,7 +106,7 @@ function Connect-AzureDevOps {
         try {
             $response = Invoke-RestMethod -Method Get -Headers $header `
                 -Uri "$OrgUrl/_apis/projects?api-version=$ApiVersion"
-            # A failed sign-in can come back as 203 with an HTML sign-in page instead of 401.
+            # A failed sign-in can come back as HTTP 203 with an HTML sign-in page instead of HTTP 401.
             if ($response -is [string]) {
                 throw 'Received an HTML sign-in page instead of JSON.'
             }

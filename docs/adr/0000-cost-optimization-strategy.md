@@ -54,7 +54,7 @@ Figures are planning estimates based on public pricing at the time of writing an
 
 ### Enforcement
 
-- Azure Cost Management budget on the subscription at USD 20 with alerts at 50%, 80% and 100% of the budget, plus a forecast alert at 100%.
+- Azure Cost Management budget on the subscription at USD 20 with alerts at 50%, 80% and 100% of the budget, plus a forecast alert at 100%. Defined in `infra/subscription/main.bicep` ([0016, subscription baseline](0016-environments-and-infrastructure-as-code.md#subscription-baseline-revision-1)); the alerts go to the subscription owner's address, which is given at deployment and not kept in the repository.
 - Separate budget alert for the demo period at USD 30, enabled only for the demo window.
 - Application Insights daily cap set so that observability cannot exceed its line ([0007](0007-observability.md)).
 - Cosmos DB database-level throughput fixed at 1000 RU/s (the free-tier allowance); autoscale above it is disallowed by IaC ([0008](0008-data-storage.md)).

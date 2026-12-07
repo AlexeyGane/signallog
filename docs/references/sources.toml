@@ -1386,3 +1386,60 @@ accessed  = "2026-12-04"
 tier      = 1
 stability = "living"
 note      = "messaging quotas: a message property holds at most 32 KB, all properties of a message at most 64 KB"
+
+# --- Subscription baseline (Azure environment baseline) ---
+
+[[source]]
+id        = "ms-deployment-stacks"
+type      = "webpage"
+title     = "Create and deploy Azure deployment stacks in Bicep"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-resource-manager/bicep/deployment-stacks"
+accessed  = "2026-12-04"
+tier      = 1
+stability = "living"
+note      = "a stack at subscription scope can deploy resource groups; detachAll keeps a resource that leaves the template"
+
+[[source]]
+id        = "ms-caf-resource-tagging"
+type      = "webpage"
+title     = "Define your tagging strategy"
+publisher = "Microsoft Learn (Cloud Adoption Framework)"
+url       = "https://learn.microsoft.com/azure/cloud-adoption-framework/ready/azure-best-practices/resource-tagging"
+accessed  = "2026-12-04"
+tier      = 1
+stability = "living"
+note      = "functional tags such as app, env and repo identify the application, environment and repository"
+
+[[source]]
+id        = "ms-budgets-template"
+type      = "webpage"
+title     = "Microsoft.Consumption budgets"
+publisher = "Microsoft Learn (Azure resource reference)"
+url       = "https://learn.microsoft.com/azure/templates/microsoft.consumption/budgets"
+accessed  = "2026-12-04"
+tier      = 1
+stability = "living"
+note      = "at subscription scope an alert needs an email address or action group; the start date is the first of a month"
+
+[[source]]
+id        = "ms-bicep-parameters-file-functions"
+type      = "webpage"
+title     = "Bicep functions for Bicep parameters files"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-resource-manager/bicep/bicep-functions-parameters-file"
+accessed  = "2026-12-04"
+tier      = 1
+stability = "living"
+note      = "readEnvironmentVariable reads the variable when the parameters file is compiled"
+
+[[source]]
+id        = "ms-resource-providers"
+type      = "webpage"
+title     = "Azure resource providers and types"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-resource-manager/management/resource-providers-and-types"
+accessed  = "2026-12-04"
+tier      = 1
+stability = "living"
+note      = "register a provider only when it is used; a template deployment registers the providers of its types"
