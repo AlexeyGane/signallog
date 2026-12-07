@@ -60,6 +60,27 @@ Describe 'Resolve-BudgetContactEmail' {
     }
 }
 
+Describe 'Get-BudgetStartDate' {
+    It 'returns the first day of the budget that exists' {
+        Mock -ModuleName SignalLog.Azure Invoke-AzCli { '2026-11-01T00:00:00Z' }
+
+        $start = Get-BudgetStartDate -SubscriptionId 'sub-id' -Name 'budget-signallog-monthly'
+
+        $start | Should -Be '2026-11-01T00:00:00Z'
+        Should -Invoke -ModuleName SignalLog.Azure Invoke-AzCli -Times 1 -Exactly -ParameterFilter {
+            ($Arguments[0..2] -join ' ') -eq 'rest --method get' -and
+            $Arguments[$Arguments.IndexOf('--url') + 1] -like '*/subscriptions/sub-id/*/Microsoft.Consumption/budgets?*' -and
+            $Arguments[$Arguments.IndexOf('--query') + 1] -like "*name=='budget-signallog-monthly'*"
+        }
+    }
+
+    It 'returns an empty string when there is no such budget' {
+        Mock -ModuleName SignalLog.Azure Invoke-AzCli { }
+
+        Get-BudgetStartDate -SubscriptionId 'sub-id' -Name 'budget-signallog-monthly' | Should -BeExactly ''
+    }
+}
+
 Describe 'Deploy-SubscriptionStack' {
     BeforeEach {
         Mock -ModuleName SignalLog.Azure Invoke-AzCli { }
@@ -109,6 +130,16 @@ Describe 'Subscription baseline template' {
         $template | Should -Match "name: 'actual-80', type: 'Actual', threshold: 80"
         $template | Should -Match "name: 'actual-100', type: 'Actual', threshold: 100"
         $template | Should -Match "name: 'forecast-100', type: 'Forecasted', threshold: 100"
+    }
+
+    It 'takes over the budget that the owner created by hand, under its name' {
+        $template | Should -Match "name: 'budget-\$\{workload\}-monthly'"
+    }
+
+    It 'keeps the first day of an existing budget and starts a new one this month' {
+        $template | Should -Match "var startDate = empty\(budgetStartDate\) \? currentMonthStart : budgetStartDate"
+        $template | Should -Match "param currentMonthStart string = '\$\{utcNow\('yyyy-MM'\)\}-01T00:00:00Z'"
+        $parameters | Should -Match "param budgetStartDate = readEnvironmentVariable\('SIGNALLOG_BUDGET_START', ''\)"
     }
 
     It 'deploys prod only, in Sweden Central, with a budget of USD 20' {

@@ -59,6 +59,26 @@ function Resolve-BudgetContactEmail {
     return $address
 }
 
+function Get-BudgetStartDate {
+    <#
+    .SYNOPSIS
+        The first day of the named budget of the subscription, or an empty string when there is no such budget.
+    .DESCRIPTION
+        A deployment passes it back unchanged, so running the deployment again in a later month never moves the start
+        of an existing budget. The list of budgets is read, rather than the budget itself, because a missing budget
+        is a normal answer here and not an error.
+    #>
+    param(
+        [Parameter(Mandatory)] [string] $SubscriptionId,
+        [Parameter(Mandatory)] [string] $Name
+    )
+    $url = "https://management.azure.com/subscriptions/$SubscriptionId/providers/Microsoft.Consumption/budgets" +
+        '?api-version=2024-08-01'
+    $query = "value[?name=='$Name'].properties.timePeriod.startDate | [0]"
+    $start = ((Invoke-AzCli @('rest', '--method', 'get', '--url', $url, '--query', $query, '--output', 'tsv')) -join '')
+    return $start.Trim()
+}
+
 function Deploy-SubscriptionStack {
     <#
     .SYNOPSIS
@@ -85,5 +105,5 @@ function Deploy-SubscriptionStack {
 }
 
 Export-ModuleMember -Function @(
-    'Invoke-AzCli', 'Get-AzureAccount', 'Resolve-BudgetContactEmail', 'Deploy-SubscriptionStack'
+    'Invoke-AzCli', 'Get-AzureAccount', 'Resolve-BudgetContactEmail', 'Get-BudgetStartDate', 'Deploy-SubscriptionStack'
 )

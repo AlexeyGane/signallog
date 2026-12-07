@@ -9,7 +9,8 @@
     100 % of actual cost and at 100 % of forecast cost (ADR 0000, ADR 0016). Resource providers are not registered
     ahead: a deployment registers the providers of the types in its template.
     The budget alerts go to -BudgetEmail, or else to the signed-in user; the address is passed in the environment
-    variable SIGNALLOG_BUDGET_EMAIL, which main.bicepparam reads, and is not kept in the repository. Safe to run
+    variable SIGNALLOG_BUDGET_EMAIL, which main.bicepparam reads, and is not kept in the repository. When the budget
+    exists already, its first day is passed in SIGNALLOG_BUDGET_START, so a later run never moves it. Safe to run
     again. With -WhatIf it changes nothing and shows what the deployment would change.
 .PARAMETER BudgetEmail
     Address of the budget alerts. Defaults to the user the Azure CLI is signed in with.
@@ -38,6 +39,9 @@ $parameters = Join-Path -Path $infra -ChildPath 'main.bicepparam'
 $location = 'swedencentral'
 $stackName = 'stack-signallog-subscription'
 
+# The name in infra/subscription/main.bicep; the owner created this budget by hand before the template existed
+$budgetName = 'budget-signallog-monthly'
+
 function Write-Step([string] $Text) { Write-Host ''; Write-Host "==> $Text" -ForegroundColor Cyan }
 function Write-Ok([string] $Text) { Write-Host "    + $Text" -ForegroundColor Green }
 
@@ -46,6 +50,13 @@ $account = Get-AzureAccount
 Write-Ok "subscription '$($account.SubscriptionName)' ($($account.SubscriptionId)), user $($account.UserName)"
 $env:SIGNALLOG_BUDGET_EMAIL = Resolve-BudgetContactEmail -Email $BudgetEmail -Account $account
 Write-Ok "budget alerts go to $env:SIGNALLOG_BUDGET_EMAIL"
+$env:SIGNALLOG_BUDGET_START = Get-BudgetStartDate -SubscriptionId $account.SubscriptionId -Name $budgetName
+if ($env:SIGNALLOG_BUDGET_START) {
+    Write-Ok "budget $budgetName exists since $env:SIGNALLOG_BUDGET_START and keeps that day"
+}
+else {
+    Write-Ok "budget $budgetName is new and starts this month"
+}
 
 if ($WhatIf) {
     Write-Step '2. What the deployment would change'

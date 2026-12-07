@@ -1,5 +1,6 @@
-// Values of the subscription baseline. The budget address is not kept in the repository:
-// eng/azure/Deploy-AzureSubscription.ps1 sets SIGNALLOG_BUDGET_EMAIL to the signed-in user before it deploys.
+// Values of the subscription baseline. Two values come from eng/azure/Deploy-AzureSubscription.ps1 through the
+// environment: the budget address (SIGNALLOG_BUDGET_EMAIL, the signed-in user; not kept in the repository) and the
+// first day of the budget if it exists already (SIGNALLOG_BUDGET_START, read from Azure).
 using './main.bicep'
 
 param environments = [
@@ -13,3 +14,5 @@ param budgetAmount = 20
 param budgetContactEmails = [
   readEnvironmentVariable('SIGNALLOG_BUDGET_EMAIL', '')
 ]
+
+param budgetStartDate = readEnvironmentVariable('SIGNALLOG_BUDGET_START', '')

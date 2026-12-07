@@ -18,14 +18,20 @@ param budgetAmount int
 @minLength(1)
 param budgetContactEmails string[]
 
-@description('First day of the budget: the first day of the current month, the earliest a new budget may start.')
-param budgetStartDate string = '${utcNow('yyyy-MM')}-01T00:00:00Z'
+@description('First day of the budget that exists already, or empty. A deployment must not move it: the script reads it.')
+param budgetStartDate string = ''
+
+@description('First day of the current month: the start of a new budget. Only a parameter default may call utcNow.')
+param currentMonthStart string = '${utcNow('yyyy-MM')}-01T00:00:00Z'
 
 // Workload name used in every resource name: <type>-signallog-<env> (ADR 0016, CAF abbreviations)
 var workload = 'signallog'
 
 // Functional tags of the Cloud Adoption Framework: application, environment and repository
 var repository = 'https://github.com/AlexeyGane/signallog'
+
+// A new budget starts this month; an existing one keeps its first day, so running the script again changes nothing
+var startDate = empty(budgetStartDate) ? currentMonthStart : budgetStartDate
 
 // Each alert is a share of budgetAmount in percent: three on actual cost and one on the forecast (ADR 0000)
 var alerts = [
@@ -48,13 +54,13 @@ resource resourceGroups 'Microsoft.Resources/resourceGroups@2025-04-01' = [
 ]
 
 resource budget 'Microsoft.Consumption/budgets@2024-08-01' = {
-  name: 'budget-${workload}'
+  name: 'budget-${workload}-monthly'
   properties: {
     category: 'Cost'
     amount: budgetAmount
     timeGrain: 'Monthly'
     timePeriod: {
-      startDate: budgetStartDate
+      startDate: startDate
     }
     notifications: toObject(
       alerts,
