@@ -91,7 +91,7 @@ Adapter ──(MI token, app role Prices.Publish)──► APIM Consumption
 
 - Contract test: an invalid payload is rejected with HTTP 400 and never appears in Service Bus, both by the gateway in Azure and by the ingress function alone (unit tests and the integration tests against the Service Bus emulator).
 - A call without the `Prices.Publish` role is rejected with HTTP 401 or HTTP 403.
-- A direct call to the ingress function without APIM's token is rejected with 401.
+- A direct call to the ingress function without APIM's token is rejected with HTTP 401.
 
 ## Pros and Cons of the Options
 

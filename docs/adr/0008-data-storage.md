@@ -140,7 +140,7 @@ SignalLog may read a real exchange feed, so the store is designed now for a tick
 - Azure SQL free offer: https://learn.microsoft.com/azure/azure-sql/database/free-offer
 - Alternative considered for `price-ticks`: hierarchical partition key `[/instrumentId, /month]`. Kept as an option if cross-month queries per instrument become frequent.
 
-[^ms-cosmos-optimistic-concurrency]: [Microsoft Learn, Transactions and optimistic concurrency control](../references/index.md#ms-cosmos-optimistic-concurrency): a stale `if-match` is rejected with 412.
+[^ms-cosmos-optimistic-concurrency]: [Microsoft Learn, Transactions and optimistic concurrency control](../references/index.md#ms-cosmos-optimistic-concurrency): a stale `if-match` is rejected with HTTP 412.
 [^ms-cosmos-modeling-data]: [Microsoft Learn, Data modeling in Azure Cosmos DB for NoSQL](../references/index.md#ms-cosmos-modeling-data), section Numbers in JSON.
 [^ms-cosmos-rest-auth]: [Microsoft Learn, Access control in the Azure Cosmos DB SQL API](../references/index.md#ms-cosmos-rest-auth): how a request is signed with a master key.
 [^ms-cosmos-emulator]: [Microsoft Learn, What is the Azure Cosmos DB emulator?](../references/index.md#ms-cosmos-emulator), section Authentication: the well-known key.
