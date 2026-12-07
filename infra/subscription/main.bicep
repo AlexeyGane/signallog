@@ -18,7 +18,7 @@ param budgetAmount int
 @minLength(1)
 param budgetContactEmails string[]
 
-@description('First day of the budget that exists already, or empty. A deployment must not move it: the script reads it.')
+@description('First day of the existing budget, or empty. A deployment must not move it, so the script reads it.')
 param budgetStartDate string = ''
 
 @description('First day of the current month: the start of a new budget. Only a parameter default may call utcNow.')
@@ -33,12 +33,14 @@ var repository = 'https://github.com/AlexeyGane/signallog'
 // A new budget starts this month; an existing one keeps its first day, so running the script again changes nothing
 var startDate = empty(budgetStartDate) ? currentMonthStart : budgetStartDate
 
-// Each alert is a share of budgetAmount in percent: three on actual cost and one on the forecast (ADR 0000)
+// Each alert is a share of budgetAmount in percent: three on actual cost and one on the forecast (ADR 0000). The
+// names and the operator are those the portal gave the budget that the owner created by hand, so taking it over
+// leaves its alerts as they are.
 var alerts = [
-  { name: 'actual-50', type: 'Actual', threshold: 50 }
-  { name: 'actual-80', type: 'Actual', threshold: 80 }
-  { name: 'actual-100', type: 'Actual', threshold: 100 }
-  { name: 'forecast-100', type: 'Forecasted', threshold: 100 }
+  { name: 'actual_GreaterThan_50_Percent', type: 'Actual', threshold: 50 }
+  { name: 'actual_GreaterThan_80_Percent', type: 'Actual', threshold: 80 }
+  { name: 'actual_GreaterThan_100_Percent', type: 'Actual', threshold: 100 }
+  { name: 'forecasted_GreaterThan_100_Percent', type: 'Forecasted', threshold: 100 }
 ]
 
 resource resourceGroups 'Microsoft.Resources/resourceGroups@2025-04-01' = [
@@ -67,7 +69,7 @@ resource budget 'Microsoft.Consumption/budgets@2024-08-01' = {
       alert => alert.name,
       alert => {
         enabled: true
-        operator: 'GreaterThanOrEqualTo'
+        operator: 'GreaterThan'
         threshold: alert.threshold
         thresholdType: alert.type
         contactEmails: budgetContactEmails

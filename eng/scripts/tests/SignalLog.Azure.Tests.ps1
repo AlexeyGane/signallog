@@ -69,7 +69,7 @@ Describe 'Get-BudgetStartDate' {
         $start | Should -Be '2026-11-01T00:00:00Z'
         Should -Invoke -ModuleName SignalLog.Azure Invoke-AzCli -Times 1 -Exactly -ParameterFilter {
             ($Arguments[0..2] -join ' ') -eq 'rest --method get' -and
-            $Arguments[$Arguments.IndexOf('--url') + 1] -like '*/subscriptions/sub-id/*/Microsoft.Consumption/budgets?*' -and
+            $Arguments[$Arguments.IndexOf('--url') + 1] -like '*/sub-id/providers/Microsoft.Consumption/budgets?*' -and
             $Arguments[$Arguments.IndexOf('--query') + 1] -like "*name=='budget-signallog-monthly'*"
         }
     }
@@ -126,10 +126,11 @@ Describe 'Subscription baseline template' {
     }
 
     It 'alerts at 50, 80 and 100 % of actual cost and at 100 % of the forecast (ADR 0000)' {
-        $template | Should -Match "name: 'actual-50', type: 'Actual', threshold: 50"
-        $template | Should -Match "name: 'actual-80', type: 'Actual', threshold: 80"
-        $template | Should -Match "name: 'actual-100', type: 'Actual', threshold: 100"
-        $template | Should -Match "name: 'forecast-100', type: 'Forecasted', threshold: 100"
+        $template | Should -Match "name: 'actual_GreaterThan_50_Percent', type: 'Actual', threshold: 50"
+        $template | Should -Match "name: 'actual_GreaterThan_80_Percent', type: 'Actual', threshold: 80"
+        $template | Should -Match "name: 'actual_GreaterThan_100_Percent', type: 'Actual', threshold: 100"
+        $template | Should -Match "name: 'forecasted_GreaterThan_100_Percent', type: 'Forecasted', threshold: 100"
+        $template | Should -Match "operator: 'GreaterThan'\s"
     }
 
     It 'takes over the budget that the owner created by hand, under its name' {
