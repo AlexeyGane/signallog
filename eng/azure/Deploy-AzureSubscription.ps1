@@ -1,13 +1,18 @@
 #Requires -Version 7.2
 <#
 .SYNOPSIS
-    Prepares the Azure subscription of SignalLog: resource groups, tags and the budget.
+    Prepares the Azure subscription of SignalLog: resource groups, tags, budget and the identities of GitHub Actions.
 .DESCRIPTION
-    Run by the subscription owner, signed in with the Azure CLI (az login, then az account set to the subscription).
+    Run by the subscription owner, signed in with the Azure CLI (az login, then az account set to the subscription)
+    and with the GitHub CLI as an administrator of the repository (gh auth status).
     Deploys infra/subscription as the deployment stack stack-signallog-subscription: one resource group per
     environment of main.bicepparam, with the tags app, env and repo, and the monthly budget with alerts at 50, 80 and
-    100 % of actual cost and at 100 % of forecast cost (ADR 0000, ADR 0016). Resource providers are not registered
-    ahead: a deployment registers the providers of the types in its template.
+    100 % of actual cost and at 100 % of forecast cost (ADR 0000, ADR 0016). For each environment it also deploys the
+    identity id-signallog-github-<env> in rg-signallog-cicd, which the jobs of the GitHub Environment <env> sign in
+    with and which is Contributor on rg-signallog-<env>; then it writes AZURE_CLIENT_ID, AZURE_TENANT_ID and
+    AZURE_SUBSCRIPTION_ID to that GitHub Environment as secrets (ADR 0004, ADR 0005, ADR 0016 revision 2). The GitHub
+    Environments must exist first: eng/github/Initialize-GitHubSettings.ps1 creates them. Resource providers are not
+    registered ahead: a deployment registers the providers of the types in its template.
     The budget alerts go to -BudgetEmail, or else to the signed-in user; the address is passed in the environment
     variable SIGNALLOG_BUDGET_EMAIL, which main.bicepparam reads, and is not kept in the repository. When the budget
     exists already, its first day is passed in SIGNALLOG_BUDGET_START, so a later run never moves it. Safe to run
@@ -42,10 +47,18 @@ $stackName = 'stack-signallog-subscription'
 # The name in infra/subscription/main.bicep; the owner created this budget by hand before the template existed
 $budgetName = 'budget-signallog-monthly'
 
+# The repository whose GitHub Environments get the identifiers of the identities
+$repository = (Import-PowerShellDataFile -LiteralPath (
+        Join-Path -Path (Join-Path -Path (Join-Path -Path $root -ChildPath 'eng') -ChildPath 'github') `
+            -ChildPath 'repository.settings.psd1'))['Repository']
+# The entries of the list environments in main.bicepparam, one per line
+$environments = @(Select-String -LiteralPath $parameters -Pattern "^\s+'(dev|prod)'" |
+        ForEach-Object { $_.Matches[0].Groups[1].Value })
+
 function Write-Step([string] $Text) { Write-Host ''; Write-Host "==> $Text" -ForegroundColor Cyan }
 function Write-Ok([string] $Text) { Write-Host "    + $Text" -ForegroundColor Green }
 
-Write-Step '1. Azure CLI sign-in'
+Write-Step '1. Sign-in to Azure and GitHub'
 $account = Get-AzureAccount
 Write-Ok "subscription '$($account.SubscriptionName)' ($($account.SubscriptionId)), user $($account.UserName)"
 $env:SIGNALLOG_BUDGET_EMAIL = Resolve-BudgetContactEmail -Email $BudgetEmail -Account $account
@@ -56,6 +69,18 @@ if ($env:SIGNALLOG_BUDGET_START) {
 }
 else {
     Write-Ok "budget $budgetName is new and starts this month"
+}
+foreach ($environment in $environments) {
+    if (Test-GitHubEnvironment -Repository $repository -Environment $environment) {
+        Write-Ok "GitHub Environment $environment exists in $repository"
+    }
+    elseif ($WhatIf) {
+        Write-Host "    ! GitHub Environment $environment is missing; run eng/github/Initialize-GitHubSettings.ps1" `
+            -ForegroundColor Yellow
+    }
+    else {
+        throw "GitHub Environment $environment is missing in $repository; run eng/github/Initialize-GitHubSettings.ps1."
+    }
 }
 
 if ($WhatIf) {
@@ -72,3 +97,10 @@ Deploy-SubscriptionStack -TemplateFile $template -ParametersFile $parameters -Lo
 $resources = Invoke-AzCli @('stack', 'sub', 'show', '--name', $stackName, '--query', 'resources[].id',
     '--output', 'tsv')
 foreach ($id in $resources) { Write-Ok "managed: $($id -replace '^/subscriptions/[^/]+', '')" }
+
+Write-Step '3. Identifiers of the GitHub Actions identities in the GitHub Environments'
+foreach ($identity in @(Get-StackOutput -StackName $stackName -Name 'githubIdentities')) {
+    Set-GitHubEnvironmentSecret -Repository $repository -Environment $identity.environment `
+        -ClientId $identity.clientId -TenantId $account.TenantId -SubscriptionId $account.SubscriptionId
+    Write-Ok "$($identity.environment): secrets AZURE_*, subject $($identity.subject)"
+}

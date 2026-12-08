@@ -1,0 +1,46 @@
+# ADR 0004, ADR 0016 — infrastructure as code. GitHub Actions signs in to Azure with OpenID Connect as the identity
+# of a GitHub Environment, with no secret (ADR 0005, ADR 0016 revision 2). Today the job only proves the sign-in and
+# the scope of the identity; the Bicep what-if and deployment of an environment are added by the story that deploys
+# its platform resources. Job names are unique across workflows.
+name: iac
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iac-prod
+  cancel-in-progress: false
+
+jobs:
+  azure-sign-in:
+    name: azure-sign-in (prod)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The federated credential of id-signallog-github-prod accepts only the jobs of this GitHub Environment, and the
+    # environment admits only main (eng/github/repository.settings.psd1)
+    environment: prod
+    permissions:
+      contents: read
+      id-token: write # the OIDC token that Microsoft Entra ID exchanges for a token of the identity
+    steps:
+      - name: Sign in to Azure with OpenID Connect
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Show the account
+        run: az account show --query "{subscription: name, identity: user.name, type: user.type}" --output table
+
+      - name: Check that the identity sees only its resource group
+        run: |
+          groups="$(az group list --query '[].name' --output tsv | sort | paste -sd ' ')"
+          echo "Resource groups the identity can read: ${groups:-none}"
+          if [[ "$groups" != "rg-signallog-prod" ]]; then
+            echo "::error::The identity must see rg-signallog-prod only (ADR 0005), but sees: ${groups:-none}"
+            exit 1
+          fi

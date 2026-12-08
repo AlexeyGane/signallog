@@ -16,3 +16,12 @@ param budgetContactEmails = [
 ]
 
 param budgetStartDate = readEnvironmentVariable('SIGNALLOG_BUDGET_START', '')
+
+// The GitHub OIDC subject of this repository names the owner and the repository with their IDs, which GitHub never
+// reuses: gh api repos/AlexeyGane/signallog --jq '.owner.id, .id'
+param github = {
+  owner: 'AlexeyGane'
+  ownerId: 30959257
+  repository: 'signallog'
+  repositoryId: 1428019590
+}

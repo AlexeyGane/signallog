@@ -1,5 +1,5 @@
-# Pester 5 tests for the subscription baseline (eng/azure, infra/subscription; ADR 0000, ADR 0016). The Azure CLI is
-# replaced by a mock: nothing here signs in to Azure or deploys.
+# Pester 5 tests for the subscription baseline (eng/azure, infra/subscription; ADR 0000, ADR 0004, ADR 0005, ADR 0016).
+# The Azure CLI and the GitHub CLI are replaced by mocks: nothing here signs in to Azure or GitHub or deploys.
 # Run: Invoke-Pester -Path eng/scripts/tests -Output Detailed
 
 BeforeAll {
@@ -9,6 +9,9 @@ BeforeAll {
     $subscription = Join-Path -Path (Join-Path -Path $root -ChildPath 'infra') -ChildPath 'subscription'
     $template = Get-Content -Raw -LiteralPath (Join-Path -Path $subscription -ChildPath 'main.bicep')
     $parameters = Get-Content -Raw -LiteralPath (Join-Path -Path $subscription -ChildPath 'main.bicepparam')
+    $modules = Join-Path -Path $subscription -ChildPath 'modules'
+    $identityModule = Get-Content -Raw -LiteralPath (Join-Path -Path $modules -ChildPath 'github-identity.bicep')
+    $roleModule = Get-Content -Raw -LiteralPath (Join-Path -Path $modules -ChildPath 'role-assignment.bicep')
     Import-Module -Name (Join-Path -Path $azure -ChildPath 'SignalLog.Azure.psm1') -Force
 
     function New-Account([string] $UserName, [string] $UserType) {
@@ -112,6 +115,94 @@ Describe 'Deploy-SubscriptionStack' {
         Should -Invoke -ModuleName SignalLog.Azure Invoke-AzCli -Times 0 -Exactly -ParameterFilter {
             $Arguments[0] -eq 'stack'
         }
+    }
+}
+
+Describe 'Get-StackOutput' {
+    It 'reads one output of the stack as JSON' {
+        Mock -ModuleName SignalLog.Azure Invoke-AzCli {
+            '[ { "environment": "prod", "clientId": "client-id", "subject": "repo:o@1/r@2:environment:prod" } ]'
+        }
+
+        $identities = @(Get-StackOutput -StackName 'stack-signallog-subscription' -Name 'githubIdentities')
+
+        $identities.Count | Should -Be 1
+        $identities[0].clientId | Should -Be 'client-id'
+        Should -Invoke -ModuleName SignalLog.Azure Invoke-AzCli -Times 1 -Exactly -ParameterFilter {
+            ($Arguments[0..2] -join ' ') -eq 'stack sub show' -and
+            $Arguments[$Arguments.IndexOf('--query') + 1] -eq 'outputs.githubIdentities.value'
+        }
+    }
+
+    It 'stops when the stack has no such output' {
+        Mock -ModuleName SignalLog.Azure Invoke-AzCli { }
+
+        { Get-StackOutput -StackName 'stack-signallog-subscription' -Name 'githubIdentities' } |
+            Should -Throw '*no output githubIdentities*'
+    }
+}
+
+Describe 'GitHub Environments' {
+    It 'finds an environment of the repository by its name' {
+        Mock -ModuleName SignalLog.Azure Invoke-GhCli { 'github-pages'; 'prod' }
+
+        Test-GitHubEnvironment -Repository 'AlexeyGane/signallog' -Environment 'prod' | Should -BeTrue
+        Test-GitHubEnvironment -Repository 'AlexeyGane/signallog' -Environment 'dev' | Should -BeFalse
+        Should -Invoke -ModuleName SignalLog.Azure Invoke-GhCli -Times 2 -Exactly -ParameterFilter {
+            ($Arguments[0..1] -join ' ') -eq 'api repos/AlexeyGane/signallog/environments'
+        }
+    }
+
+    It 'writes the three identifiers as secrets of the environment, through standard input' {
+        Mock -ModuleName SignalLog.Azure Invoke-GhCli { }
+
+        Set-GitHubEnvironmentSecret -Repository 'AlexeyGane/signallog' -Environment 'prod' -ClientId 'client-id' `
+            -TenantId 'tenant-id' -SubscriptionId 'sub-id'
+
+        foreach ($pair in @(('AZURE_CLIENT_ID', 'client-id'), ('AZURE_TENANT_ID', 'tenant-id'),
+                ('AZURE_SUBSCRIPTION_ID', 'sub-id'))) {
+            Should -Invoke -ModuleName SignalLog.Azure Invoke-GhCli -Times 1 -Exactly -ParameterFilter {
+                ($Arguments[0..2] -join ' ') -eq "secret set $($pair[0])" -and
+                $Arguments[$Arguments.IndexOf('--env') + 1] -eq 'prod' -and
+                $InputText -eq $pair[1] -and $pair[1] -notin $Arguments -and
+                $Arguments[$Arguments.IndexOf('--repo') + 1] -eq 'AlexeyGane/signallog'
+            }
+        }
+        Should -Invoke -ModuleName SignalLog.Azure Invoke-GhCli -Times 0 -Exactly -ParameterFilter {
+            $Arguments[0] -eq 'variable'
+        }
+    }
+}
+
+Describe 'GitHub Actions identity' {
+    It 'names the identity id-signallog-github- and the environment (ADR 0004)' {
+        $identityModule | Should -Match "name: 'id-signallog-github-\$\{environment\}'"
+    }
+
+    It 'trusts only the GitHub Environment of the same name, by the immutable subject of the repository' {
+        $identityModule | Should -Match "issuer: 'https://token.actions.githubusercontent.com'"
+        $identityModule | Should -Match "'api://AzureADTokenExchange'"
+        $identityModule | Should -Match ("var repository = '\$\{github.owner\}@\$\{github.ownerId\}/" +
+            "\$\{github.repository\}@\$\{github.repositoryId\}'")
+        $identityModule | Should -Match "var subject = 'repo:\$\{repository\}:environment:\$\{environment\}'"
+    }
+
+    It 'names the IDs of the owner and the repository on GitHub' {
+        $parameters | Should -Match "(?s)param github = \{\s+owner: 'AlexeyGane'\s+ownerId: 30959257\s+" +
+            "repository: 'signallog'\s+repositoryId: 1428019590\s+\}"
+    }
+
+    It 'keeps the identities out of the resource groups that they deploy' {
+        $template | Should -Match "var pipelineGroupName = 'rg-\$\{workload\}-cicd'"
+        $template | Should -Match '(?s)module pipelineIdentities .+?scope: pipelineGroup'
+    }
+
+    It 'makes each identity Contributor on the resource group of its environment only (ADR 0005)' {
+        $template | Should -Match "var contributorRoleId = 'b24988ac-6180-42a0-ab88-20f7382dd24c'"
+        $template | Should -Match '(?s)module pipelineAccess .+?scope: resourceGroups\[i\]'
+        $template | Should -Not -Match 'roleAssignments@'
+        $roleModule | Should -Match "targetScope = 'resourceGroup'"
+        $roleModule | Should -Match "principalType: 'ServicePrincipal'"
     }
 }
 

@@ -3,7 +3,8 @@
 .SYNOPSIS
     Steps that prepare the Azure subscription of SignalLog (ADR 0016), used by Deploy-AzureSubscription.ps1.
 .DESCRIPTION
-    Every call to Azure goes through Invoke-AzCli, so the Pester tests replace the Azure CLI with a mock.
+    Every call to Azure goes through Invoke-AzCli and every call to GitHub through Invoke-GhCli, so the Pester tests
+    replace the Azure CLI and the GitHub CLI with mocks.
 #>
 
 $ErrorActionPreference = 'Stop'
@@ -104,6 +105,86 @@ function Deploy-SubscriptionStack {
         '--action-on-unmanage', 'detachAll', '--deny-settings-mode', 'none', '--yes', '--output', 'none')
 }
 
+function Get-StackOutput {
+    <#
+    .SYNOPSIS
+        The value of one output of a deployment stack at subscription scope, parsed from JSON.
+    #>
+    param(
+        [Parameter(Mandatory)] [string] $StackName,
+        [Parameter(Mandatory)] [string] $Name
+    )
+    $json = (Invoke-AzCli @('stack', 'sub', 'show', '--name', $StackName, '--query', "outputs.$Name.value",
+            '--output', 'json')) -join "`n"
+    if (-not $json.Trim()) { throw "The deployment stack $StackName has no output $Name." }
+    return $json | ConvertFrom-Json -NoEnumerate
+}
+
+function Invoke-GhCli {
+    <#
+    .SYNOPSIS
+        Runs the GitHub CLI and returns the lines it writes to standard output; throws with its error output.
+    #>
+    param(
+        [Parameter(Mandatory)] [string[]] $Arguments,
+
+        # Written to standard input, for values that must not appear on the command line
+        [string] $InputText
+    )
+    $lines = if ($PSBoundParameters.ContainsKey('InputText')) { $InputText | & gh @Arguments 2>&1 }
+    else { & gh @Arguments 2>&1 }
+    $exitCode = $LASTEXITCODE
+    $isError = { $_ -is [System.Management.Automation.ErrorRecord] }
+    $output = @($lines | Where-Object { -not (& $isError) } | ForEach-Object { "$_" })
+    if ($exitCode -ne 0) {
+        $errors = @($lines | Where-Object $isError | ForEach-Object { "$_" })
+        throw "gh $($Arguments[0..1] -join ' ') failed with exit code $($exitCode): $($errors -join "`n")"
+    }
+    return $output
+}
+
+function Test-GitHubEnvironment {
+    <#
+    .SYNOPSIS
+        True when the repository has the GitHub Environment. Initialize-GitHubSettings.ps1 creates it.
+    #>
+    param(
+        [Parameter(Mandatory)] [string] $Repository,
+        [Parameter(Mandatory)] [string] $Environment
+    )
+    $names = Invoke-GhCli @('api', "repos/$Repository/environments", '--jq', '.environments[].name')
+    return $Environment -in @($names)
+}
+
+function Set-GitHubEnvironmentSecret {
+    <#
+    .SYNOPSIS
+        Sets the secrets AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID of a GitHub Environment.
+    .DESCRIPTION
+        They are identifiers, not credentials: a workflow signs in only through the federated credential of the
+        identity, which accepts the jobs of that GitHub Environment alone. The repository is public, and so are the
+        logs of its workflows; GitHub masks secrets in the logs, so the identifiers stay out of them (ADR 0016
+        revision 2). gh reads each value from standard input, so it never appears on a command line.
+    #>
+    param(
+        [Parameter(Mandatory)] [string] $Repository,
+        [Parameter(Mandatory)] [string] $Environment,
+        [Parameter(Mandatory)] [string] $ClientId,
+        [Parameter(Mandatory)] [string] $TenantId,
+        [Parameter(Mandatory)] [string] $SubscriptionId
+    )
+    $values = [ordered]@{
+        AZURE_CLIENT_ID       = $ClientId
+        AZURE_TENANT_ID       = $TenantId
+        AZURE_SUBSCRIPTION_ID = $SubscriptionId
+    }
+    foreach ($name in $values.Keys) {
+        Invoke-GhCli -Arguments @('secret', 'set', $name, '--env', $Environment, '--repo', $Repository) `
+            -InputText $values[$name] | Out-Null
+    }
+}
+
 Export-ModuleMember -Function @(
-    'Invoke-AzCli', 'Get-AzureAccount', 'Resolve-BudgetContactEmail', 'Get-BudgetStartDate', 'Deploy-SubscriptionStack'
+    'Invoke-AzCli', 'Get-AzureAccount', 'Resolve-BudgetContactEmail', 'Get-BudgetStartDate', 'Deploy-SubscriptionStack',
+    'Get-StackOutput', 'Invoke-GhCli', 'Test-GitHubEnvironment', 'Set-GitHubEnvironmentSecret'
 )
