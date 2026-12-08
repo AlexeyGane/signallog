@@ -6,7 +6,8 @@
 .DESCRIPTION
     Idempotent: reads the current state, compares only the keys the settings file lists and changes only the
     areas that differ (repository merge settings, security and analysis, workflow permissions, Pages,
-    rulesets found by name). After applying, it reads GitHub again and fails if anything still differs.
+    GitHub Environments with their deployment branch policies, rulesets found by name). After applying, it reads
+    GitHub again and fails if anything still differs.
 
     -Check changes nothing: it prints every difference and exits with code 1 when there is one, 0 otherwise.
 

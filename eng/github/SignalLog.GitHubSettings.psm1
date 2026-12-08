@@ -76,7 +76,8 @@ function Get-SettingsDrift {
         One row (Area, Name, Desired, Actual) per difference between the desired state and GitHub.
     .PARAMETER Actual
         @{ Repository = <GET repos/x>; Workflow = <GET actions/permissions/workflow>; Pages = <GET pages>;
-           Rulesets = @(<GET rulesets/{id}> for every ruleset) }
+           Rulesets = @(<GET rulesets/{id}> for every ruleset);
+           Environments = @(<GET environments> entries, each with branch_policies: the names of its policies) }
     #>
     param([Parameter(Mandatory)] [System.Collections.IDictionary] $Desired, [Parameter(Mandatory)] [System.Collections.IDictionary] $Actual)
     $rows = [System.Collections.Generic.List[object]]::new()
@@ -104,6 +105,24 @@ function Get-SettingsDrift {
         foreach ($key in $Desired['Pages'].Keys) {
             $a = Get-SettingProperty $Actual['Pages'] $key
             if (-not (Test-SettingsMatch $Desired['Pages'][$key] $a)) { $rows.Add((New-DriftRow 'Pages' $key $Desired['Pages'][$key] $a)) }
+        }
+    }
+    foreach ($environment in @($Desired['Environments'])) {
+        if (-not $environment) { continue }
+        $area = "Environment $($environment['name'])"
+        $live = @($Actual['Environments']) |
+            Where-Object { $_ -and (Get-SettingProperty $_ 'name') -eq $environment['name'] } | Select-Object -First 1
+        if (-not $live) { $rows.Add((New-DriftRow $area '(environment)' 'present' $null)); continue }
+        $policy = Get-SettingProperty $live 'deployment_branch_policy'
+        if (-not (Test-SettingsMatch $environment['deployment_branch_policy'] $policy)) {
+            $rows.Add((New-DriftRow $area 'deployment_branch_policy' $environment['deployment_branch_policy'] $policy))
+        }
+        # A function returns a list as one object, so it is kept in a variable before it is enumerated
+        $liveBranches = Get-SettingProperty $live 'branch_policies'
+        $branches = @($liveBranches | Where-Object { $_ } | Sort-Object)
+        $wantedBranches = @($environment['branch_policies'] | Sort-Object)
+        if (($branches -join ',') -ne ($wantedBranches -join ',')) {
+            $rows.Add((New-DriftRow $area 'branch_policies' ($wantedBranches -join ', ') ($branches -join ', ')))
         }
     }
     foreach ($ruleset in @($Desired['Rulesets'])) {
@@ -169,10 +188,45 @@ function Get-GitHubState {
     param([Parameter(Mandatory)] [string] $Repository)
     $list = @(Invoke-GhApi -Path "repos/$Repository/rulesets")
     return @{
-        Repository = Invoke-GhApi -Path "repos/$Repository"
-        Workflow   = Invoke-GhApi -Path "repos/$Repository/actions/permissions/workflow"
-        Pages      = Invoke-GhApi -Path "repos/$Repository/pages"
-        Rulesets   = @($list | Where-Object { $_ } | ForEach-Object { Invoke-GhApi -Path "repos/$Repository/rulesets/$($_.id)" })
+        Repository   = Invoke-GhApi -Path "repos/$Repository"
+        Workflow     = Invoke-GhApi -Path "repos/$Repository/actions/permissions/workflow"
+        Pages        = Invoke-GhApi -Path "repos/$Repository/pages"
+        Rulesets     = @($list | Where-Object { $_ } |
+                ForEach-Object { Invoke-GhApi -Path "repos/$Repository/rulesets/$($_.id)" })
+        Environments = @(Get-GitHubEnvironment -Repository $Repository)
+    }
+}
+
+function Get-DeploymentBranchPolicy {
+    <# The deployment branch policies of an environment: id and name of each. #>
+    param([Parameter(Mandatory)] [string] $Repository, [Parameter(Mandatory)] [string] $Environment)
+    $answer = Invoke-GhApi -Path "repos/$Repository/environments/$Environment/deployment-branch-policies"
+    $policies = Get-SettingProperty $answer 'branch_policies'
+    return @($policies | Where-Object { $_ })
+}
+
+function Get-GitHubEnvironment {
+    <#
+    .SYNOPSIS
+        The environments of the repository, each with branch_policies: the names of its deployment branch policies.
+    .DESCRIPTION
+        Policies exist only when the environment admits custom branches, so they are read only then.
+    #>
+    param([Parameter(Mandatory)] [string] $Repository)
+    $answer = Invoke-GhApi -Path "repos/$Repository/environments"
+    $environments = Get-SettingProperty $answer 'environments'
+    foreach ($environment in @($environments | Where-Object { $_ })) {
+        $policy = Get-SettingProperty $environment 'deployment_branch_policy'
+        $names = @()
+        if ($policy -and (Get-SettingProperty $policy 'custom_branch_policies')) {
+            $names = @(Get-DeploymentBranchPolicy -Repository $Repository -Environment $environment.name |
+                    ForEach-Object { $_.name })
+        }
+        [pscustomobject]@{
+            name                     = $environment.name
+            deployment_branch_policy = $policy
+            branch_policies          = $names
+        }
     }
 }
 
@@ -203,6 +257,26 @@ function Set-GitHubState {
         Invoke-GhApi -Method PUT -Path "repos/$repo/pages" -Body (ConvertTo-Json -InputObject $Desired['Pages'] -Depth 5) | Out-Null
         Write-Host '    ~ pages' -ForegroundColor Green
     }
+    foreach ($environment in @($Desired['Environments'])) {
+        if (-not $environment -or "Environment $($environment['name'])" -notin $areas) { continue }
+        $name = $environment['name']
+        $policy = @{ deployment_branch_policy = $environment['deployment_branch_policy'] }
+        $path = "repos/$repo/environments/$name"
+        Invoke-GhApi -Method PUT -Path $path -Body (ConvertTo-Json -InputObject $policy -Depth 5) | Out-Null
+        $policies = @(Get-DeploymentBranchPolicy -Repository $repo -Environment $name)
+        foreach ($branch in @($environment['branch_policies'])) {
+            if ($branch -notin @($policies | ForEach-Object { $_.name })) {
+                $policyBody = ConvertTo-Json -InputObject @{ name = $branch; type = 'branch' }
+                Invoke-GhApi -Method POST -Path "$path/deployment-branch-policies" -Body $policyBody | Out-Null
+            }
+        }
+        foreach ($live in $policies) {
+            if ($live.name -notin @($environment['branch_policies'])) {
+                Invoke-GhApi -Method DELETE -Path "$path/deployment-branch-policies/$($live.id)" | Out-Null
+            }
+        }
+        Write-Host "    ~ environment $name" -ForegroundColor Green
+    }
     foreach ($ruleset in @($Desired['Rulesets'])) {
         if (-not $ruleset -or "Ruleset $($ruleset['name'])" -notin $areas) { continue }
         $live = @($Actual['Rulesets']) | Where-Object { $_ -and (Get-SettingProperty $_ 'name') -eq $ruleset['name'] } | Select-Object -First 1
@@ -213,4 +287,5 @@ function Set-GitHubState {
     }
 }
 
-Export-ModuleMember -Function 'Test-SettingsMatch', 'Get-SettingsDrift', 'ConvertTo-RulesetBody', 'Get-GitHubState', 'Set-GitHubState'
+Export-ModuleMember -Function 'Test-SettingsMatch', 'Get-SettingsDrift', 'ConvertTo-RulesetBody', 'Get-GitHubState',
+    'Set-GitHubState', 'Get-GitHubEnvironment'

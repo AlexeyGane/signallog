@@ -35,14 +35,14 @@ Build, test, quality gates, infrastructure deployment and application deployment
 | Workflow | Trigger | Steps |
 |---|---|---|
 | `ci.yml` | pull request, push to `main` | restore, build with analyzers (banned-API rule `RS0030` as error, [0012](0012-message-contract-and-versioning.md), [0017](0017-time-and-timezones.md)), unit tests, coverage gate, `dotnet format --verify-no-changes`, PR title lint (Conventional Commits + `AB#`) |
-| `iac.yml` | changes under `infra/` | Bicep lint, `what-if` on PR, deploy on `main` ([0016](0016-environments-and-infrastructure-as-code.md)) |
+| `iac.yml` | changes under `infra/` | Bicep lint, `what-if` on PR, deploy on `main` ([0016](0016-environments-and-infrastructure-as-code.md)); until then a manual run that checks the Azure sign-in ([0016, GitHub Actions identity](0016-environments-and-infrastructure-as-code.md#github-actions-identity-revision-2)) |
 | `deploy.yml` | push to `main`, manual for prod | build artefacts once, deploy to dev, then prod behind a GitHub Environment with required approval |
 | `docs.yml` | changes under `docs/`, `zensical.toml`, `eng/docs/` | `zensical build --strict`, publish to GitHub Pages ([0020](0020-documentation-site.md), which superseded 0001 on 2026-11-05) |
 | `codeql.yml` | schedule, pull request | CodeQL analysis for C# |
 
 ### Authentication to Azure
 
-GitHub Actions authenticates with **OpenID Connect workload identity federation** to a dedicated **user-assigned managed identity** per environment (`id-signallog-github-<env>`, declared in Bicep, [0016](0016-environments-and-infrastructure-as-code.md)), scoped by federated credential to the repository, branch and GitHub Environment. No client secret is stored in GitHub ([0005](0005-identity-and-access.md)).
+GitHub Actions authenticates with **OpenID Connect workload identity federation** to a dedicated **user-assigned managed identity** per environment (`id-signallog-github-<env>`, declared in Bicep, [0016](0016-environments-and-infrastructure-as-code.md)), scoped by federated credential to the repository and GitHub Environment, and by the environment's deployment branch policy to `main`. No client secret is stored in GitHub ([0005](0005-identity-and-access.md)). How the identity is deployed and why it lives in a resource group of its own: [0016, GitHub Actions identity](0016-environments-and-infrastructure-as-code.md#github-actions-identity-revision-2).
 
 A managed identity is chosen over an Entra ID app registration (decided 2026-11-05): it is an Azure resource that is created, role-assigned and removed with the environment's Bicep, needs no permission to register applications in the directory, and supports federated credentials for GitHub Actions ([Microsoft Learn](https://learn.microsoft.com/entra/workload-id/workload-identity-federation-create-trust-user-assigned-managed-identity)). An app registration remains the fallback if a scenario needs a multi-tenant application.
 

@@ -28,12 +28,21 @@ BeforeAll {
       "required_review_thread_resolution": true, "require_extra_approval_for_unattributed_changes": true,
       "allowed_merge_methods": ["squash"] } } ] }
 '@ | ConvertFrom-Json
-        return @{
+        # The GitHub Environment prod that the settings file manages since the OIDC story, as Get-GitHubEnvironment
+        # returns it
+        $environment = [pscustomobject]@{
+            name                     = 'prod'
+            deployment_branch_policy = [pscustomobject]@{ protected_branches = $false; custom_branch_policies = $true }
+            branch_policies          = @('main')
+        }
+        $snapshot = @{
             Repository = $repository
             Workflow   = ('{ "default_workflow_permissions": "read", "can_approve_pull_request_reviews": false }' | ConvertFrom-Json)
             Pages      = ('{ "build_type": "workflow", "html_url": "https://alexeygane.github.io/signallog/" }' | ConvertFrom-Json)
             Rulesets   = @($ruleset)
         }
+        $snapshot['Environments'] = @($environment)
+        return $snapshot
     }
 
     function Add-StatusChecks($Snapshot, [string[]] $Contexts = @('pr-title', 'build', 'review-threads')) {
@@ -146,6 +155,112 @@ Describe 'Get-SettingsDrift' {
         $snapshot = Add-StatusChecks (New-Snapshot)
         $snapshot.Repository.security_and_analysis.secret_scanning_validity_checks.status = 'enabled'
         (Get-SettingsDrift -Desired $desired -Actual $snapshot).Count | Should -Be 0
+    }
+}
+
+Describe 'GitHub Environments' {
+    It 'admits only main to the environment prod (ADR 0016 revision 2)' {
+        $prod = $desired.Environments | Where-Object { $_.name -eq 'prod' }
+        $prod.deployment_branch_policy.protected_branches | Should -BeFalse
+        $prod.deployment_branch_policy.custom_branch_policies | Should -BeTrue
+        $prod.branch_policies | Should -Be @('main')
+    }
+
+    It 'reports an environment missing on GitHub' {
+        $snapshot = Add-StatusChecks (New-Snapshot)
+        $snapshot.Environments = @()
+
+        $drift = Get-SettingsDrift -Desired $desired -Actual $snapshot
+
+        $drift.Count | Should -Be 1
+        "$($drift[0].Area)/$($drift[0].Name)" | Should -Be 'Environment prod/(environment)'
+    }
+
+    It 'reports an environment that admits every branch' {
+        $snapshot = Add-StatusChecks (New-Snapshot)
+        $snapshot.Environments[0].deployment_branch_policy = $null
+        $snapshot.Environments[0].branch_policies = @()
+
+        $names = (Get-SettingsDrift -Desired $desired -Actual $snapshot) | ForEach-Object { $_.Name }
+
+        $names | Should -Be @('deployment_branch_policy', 'branch_policies')
+    }
+
+    It 'reports a branch policy that the file does not list' {
+        $snapshot = Add-StatusChecks (New-Snapshot)
+        $snapshot.Environments[0].branch_policies = @('main', 'release')
+
+        $drift = Get-SettingsDrift -Desired $desired -Actual $snapshot
+
+        $drift.Count | Should -Be 1
+        $drift[0].Desired | Should -Be 'main'
+        $drift[0].Actual | Should -Be 'main, release'
+    }
+
+    It 'reads the policies of an environment only when it admits custom branches' {
+        Mock -ModuleName SignalLog.GitHubSettings Invoke-GhApi {
+            '{ "total_count": 2, "environments": [
+                { "name": "prod",
+                  "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true } },
+                { "name": "github-pages", "deployment_branch_policy": null } ] }' | ConvertFrom-Json
+        } -ParameterFilter { $Path -eq 'repos/AlexeyGane/signallog/environments' }
+        Mock -ModuleName SignalLog.GitHubSettings Invoke-GhApi {
+            '{ "total_count": 1, "branch_policies": [ { "id": 7, "name": "main", "type": "branch" } ] }' |
+                ConvertFrom-Json
+        } -ParameterFilter { $Path -like '*/deployment-branch-policies' }
+
+        $environments = @(Get-GitHubEnvironment -Repository 'AlexeyGane/signallog')
+
+        $environments.Count | Should -Be 2
+        $environments[0].branch_policies | Should -Be @('main')
+        @($environments[1].branch_policies).Count | Should -Be 0
+        Should -Invoke -ModuleName SignalLog.GitHubSettings Invoke-GhApi -Times 1 -Exactly -ParameterFilter {
+            $Path -eq 'repos/AlexeyGane/signallog/environments/prod/deployment-branch-policies'
+        }
+    }
+
+    It 'creates a missing environment and its branch policy' {
+        Mock -ModuleName SignalLog.GitHubSettings Invoke-GhApi { }
+        Mock -ModuleName SignalLog.GitHubSettings Invoke-GhApi { '{ "branch_policies": [] }' | ConvertFrom-Json } `
+            -ParameterFilter { $Method -in @($null, '', 'GET') -and $Path -like '*/deployment-branch-policies' }
+        $snapshot = Add-StatusChecks (New-Snapshot)
+        $snapshot.Environments = @()
+        $drift = Get-SettingsDrift -Desired $desired -Actual $snapshot
+
+        Set-GitHubState -Desired $desired -Actual $snapshot -Drift $drift 6>$null
+
+        Should -Invoke -ModuleName SignalLog.GitHubSettings Invoke-GhApi -Times 1 -Exactly -ParameterFilter {
+            $Method -eq 'PUT' -and $Path -eq 'repos/AlexeyGane/signallog/environments/prod' -and
+            ($Body | ConvertFrom-Json).deployment_branch_policy.custom_branch_policies -eq $true
+        }
+        Should -Invoke -ModuleName SignalLog.GitHubSettings Invoke-GhApi -Times 1 -Exactly -ParameterFilter {
+            $Method -eq 'POST' -and
+            $Path -eq 'repos/AlexeyGane/signallog/environments/prod/deployment-branch-policies' -and
+            ($Body | ConvertFrom-Json).name -eq 'main' -and ($Body | ConvertFrom-Json).type -eq 'branch'
+        }
+        Should -Invoke -ModuleName SignalLog.GitHubSettings Invoke-GhApi -Times 0 -Exactly -ParameterFilter {
+            $Method -eq 'DELETE'
+        }
+    }
+
+    It 'deletes a branch policy that the file does not list' {
+        Mock -ModuleName SignalLog.GitHubSettings Invoke-GhApi { }
+        Mock -ModuleName SignalLog.GitHubSettings Invoke-GhApi {
+            '{ "branch_policies": [ { "id": 7, "name": "main" }, { "id": 8, "name": "release" } ] }' | ConvertFrom-Json
+        } -ParameterFilter { $Method -in @($null, '', 'GET') -and $Path -like '*/deployment-branch-policies' }
+        $snapshot = Add-StatusChecks (New-Snapshot)
+        $snapshot.Environments[0].branch_policies = @('main', 'release')
+        $drift = Get-SettingsDrift -Desired $desired -Actual $snapshot
+
+        Set-GitHubState -Desired $desired -Actual $snapshot -Drift $drift 6>$null
+
+        Should -Invoke -ModuleName SignalLog.GitHubSettings Invoke-GhApi -Times 1 -Exactly -ParameterFilter {
+            $Method -eq 'DELETE' -and
+            $Path -eq 'repos/AlexeyGane/signallog/environments/prod/deployment-branch-policies/8'
+        }
+        Should -Invoke -ModuleName SignalLog.GitHubSettings Invoke-GhApi -Times 0 -Exactly -ParameterFilter {
+            $Method -eq 'POST'
+        }
     }
 }
 

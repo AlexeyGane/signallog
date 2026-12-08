@@ -149,7 +149,7 @@
                             Title              = 'OIDC workload identity for GitHub Actions'
                             Area               = 'Platform'
                             Tags               = 'ADR-0004; ADR-0005'
-                            AcceptanceCriteria = 'Federated credentials scoped to repository, branch and GitHub Environment; no client secret stored in GitHub; a workflow can run az account show.'
+                            AcceptanceCriteria = 'infra/subscription/main.bicep deploys, for each environment, the user-assigned managed identity id-signallog-github-<env> in rg-signallog-cicd with one federated credential for the jobs of the GitHub Environment <env> (issuer token.actions.githubusercontent.com, audience api://AzureADTokenExchange, the immutable subject with the owner and repository IDs) and makes it Contributor on rg-signallog-<env> only; no client secret exists; the GitHub Environment prod admits only main and is managed in eng/github/repository.settings.psd1; Deploy-AzureSubscription.ps1 writes AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID to the GitHub Environment as secrets; the workflow iac.yml, run by hand on main, signs in with azure/login pinned to a commit, runs az account show and fails unless the identity sees exactly rg-signallog-prod; ADR 0016 revision 2 records the design; Pester tests replace the Azure CLI and the GitHub CLI with mocks.'
                         }
                         @{
                             Type               = 'User Story'

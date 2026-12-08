@@ -802,6 +802,17 @@ tier      = 1
 stability = "living"
 
 [[source]]
+id        = "gh-actions-oidc-reference"
+type      = "webpage"
+title     = "OpenID Connect reference"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/actions/reference/security/oidc"
+accessed  = "2026-12-08"
+tier      = 1
+stability = "living"
+note      = "the subject of a job with an environment is repo:...:environment:<name>; repositories created after 2026-07-15 use the immutable format with owner and repository IDs"
+
+[[source]]
 id        = "gh-2026-10-14-workflow-lockfiles"
 type      = "post-weblog"
 title     = "GitHub Actions workflow lockfiles in public preview"
@@ -1388,6 +1399,61 @@ stability = "living"
 note      = "messaging quotas: a message property holds at most 32 KB, all properties of a message at most 64 KB"
 
 # --- Subscription baseline (Azure environment baseline) ---
+
+[[source]]
+id        = "ms-uami-github-trust"
+type      = "webpage"
+title     = "Configure a user-assigned managed identity to trust an external identity provider"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/entra/workload-id/workload-identity-federation-create-trust-user-assigned-managed-identity"
+accessed  = "2026-12-08"
+tier      = 1
+stability = "living"
+note      = "GitHub entity types Environment, Branch, Pull request and Tag must match the workflow exactly; the workflow needs AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID"
+
+[[source]]
+id        = "ms-federated-credential-considerations"
+type      = "webpage"
+title     = "Important considerations and restrictions for federated identity credentials"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/entra/workload-id/workload-identity-federation-considerations"
+accessed  = "2026-12-08"
+tier      = 1
+stability = "living"
+note      = "a wrong subject is accepted when the credential is created and fails only at the token exchange; no wildcards; audience api://AzureADTokenExchange"
+
+[[source]]
+id        = "ms-github-immutable-subjects"
+type      = "webpage"
+title     = "Migrate GitHub Actions federated credentials to immutable subjects"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/entra/workload-id/workload-identities-github-immutable-subjects"
+accessed  = "2026-12-08"
+tier      = 1
+stability = "living"
+note      = "the immutable subject repo:<owner>@<owner_id>/<repo>@<repo_id>:...; the IDs are never reused, so a recreated repository of the same name does not match"
+
+[[source]]
+id        = "ms-azure-login-oidc"
+type      = "webpage"
+title     = "Use the Azure Login action with OpenID Connect"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/developer/github/connect-from-azure-openid-connect"
+accessed  = "2026-12-08"
+tier      = 1
+stability = "living"
+note      = "the job needs the permission id-token: write; the page keeps the three IDs in GitHub secrets"
+
+[[source]]
+id        = "ms-bicep-rbac"
+type      = "webpage"
+title     = "Use Bicep to create Azure role-based access control (Azure RBAC) resources"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-resource-manager/bicep/scenarios-rbac"
+accessed  = "2026-12-08"
+tier      = 1
+stability = "living"
+note      = "set principalType for a managed identity; the name of a role assignment must be known at the start, so a new identity's principal ID goes to a module"
 
 [[source]]
 id        = "ms-deployment-stacks"
