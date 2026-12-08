@@ -34,7 +34,9 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Show the account
-        run: az account show --query "{subscription: name, identity: user.name, type: user.type}" --output table
+        # A block scalar: in a plain one, the ": " inside the query would start a YAML mapping
+        run: |
+          az account show --query "{subscription: name, identity: user.name, type: user.type}" --output table
 
       - name: Check that the identity sees only its resource group
         run: |
