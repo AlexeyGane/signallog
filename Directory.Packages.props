@@ -33,14 +33,14 @@
   </ItemGroup>
 
   <ItemGroup Label="Blazor WebAssembly (ADR 0015)">
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup Label="Testing (xunit.v3 on Microsoft.Testing.Platform, see global.json)">
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
     <!-- JSON Schema 2020-12 validation in the contract tests (ADR 0012); the version is kept current by Dependabot -->
     <PackageVersion Include="JsonSchema.Net" Version="9.7.1" />
-    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
   </ItemGroup>
 </Project>
