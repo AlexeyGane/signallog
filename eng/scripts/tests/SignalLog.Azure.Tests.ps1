@@ -435,9 +435,15 @@ Describe 'Environment template (AB#65)' {
                 $database | Should -Match "(?s)name: '$($container.id)'.+?defaultTtl: $($container.defaultTtl)"
             }
             foreach ($path in $container.indexingPolicy.includedPaths) {
-                $database | Should -Match ([regex]::Escape("'$($path.path)'"))
+                $database | Should -Match ([regex]::Escape("path: '$($path.path)'"))
             }
         }
+    }
+
+    It 'leaves the time to live out for a container without one, since Cosmos DB refuses null' {
+        $optional = 'container.?defaultTtl == null ? {} : { defaultTtl: container.?defaultTtl }'
+        $database | Should -Match ([regex]::Escape($optional))
+        $database | Should -Not -Match '(?m)^\s+defaultTtl: container\.\?defaultTtl\s*$'
     }
 }
 

@@ -19,7 +19,7 @@ type containerSpec = {
   name: string
   partitionKeyPath: string
   defaultTtl: int?
-  includedPaths: string[]
+  includedPaths: { path: string }[]
 }
 
 // The containers of ADR 0008 that the ingestion writes today; eng/local/cosmos-config.json creates the same ones in
@@ -31,16 +31,16 @@ var containers containerSpec[] = [
     // 90 days in seconds: the history of raw ticks (ADR 0008)
     defaultTtl: 7776000
     includedPaths: [
-      '/instrumentId/?'
-      '/priceType/?'
-      '/eventTimeUtc/?'
+      { path: '/instrumentId/?' }
+      { path: '/priceType/?' }
+      { path: '/eventTimeUtc/?' }
     ]
   }
   {
     name: 'latest-prices'
     partitionKeyPath: '/instrumentId'
     includedPaths: [
-      '/instrumentId/?'
+      { path: '/instrumentId/?' }
     ]
   }
 ]
@@ -92,28 +92,31 @@ resource sqlContainers 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/conta
     parent: database
     name: container.name
     properties: {
-      resource: {
-        id: container.name
-        partitionKey: {
-          paths: [
-            container.partitionKeyPath
-          ]
-          kind: 'Hash'
-          version: 2
-        }
-        // Absent: the latest price of an instrument never expires
-        defaultTtl: container.?defaultTtl
-        indexingPolicy: {
-          indexingMode: 'consistent'
-          automatic: true
-          includedPaths: [for path in container.includedPaths: { path: path }]
-          excludedPaths: [
-            {
-              path: '/*'
-            }
-          ]
-        }
-      }
+      // defaultTtl is left out when the container has none, so the latest price of an instrument never expires.
+      // Cosmos DB refuses defaultTtl: null with HTTP 400 "One of the specified inputs is invalid" (2026-12-09).
+      resource: union(
+        {
+          id: container.name
+          partitionKey: {
+            paths: [
+              container.partitionKeyPath
+            ]
+            kind: 'Hash'
+            version: 2
+          }
+          indexingPolicy: {
+            indexingMode: 'consistent'
+            automatic: true
+            includedPaths: container.includedPaths
+            excludedPaths: [
+              {
+                path: '/*'
+              }
+            ]
+          }
+        },
+        container.?defaultTtl == null ? {} : { defaultTtl: container.?defaultTtl }
+      )
     }
   }
 ]
