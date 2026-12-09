@@ -1,31 +1,63 @@
-# ADR 0004, ADR 0016 — infrastructure as code. GitHub Actions signs in to Azure with OpenID Connect as the identity
-# of a GitHub Environment, with no secret (ADR 0005, ADR 0016 revision 2). Today the job only proves the sign-in and
-# the scope of the identity; the Bicep what-if and deployment of an environment are added by the story that deploys
-# its platform resources. Job names are unique across workflows.
+# ADR 0004, ADR 0016 — infrastructure as code. A pull request that changes the environment template gets the what-if
+# of prod as a comment, computed by an identity that only reads; main deploys prod as a deployment stack after the
+# owner approves the run on the GitHub Environment prod. Both sign in to Azure with OpenID Connect and no secret
+# (ADR 0005, ADR 0016 revisions 2 and 3). Job names are unique across workflows.
 name: iac
 
 on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'infra/bicepconfig.json'
+      - 'infra/environment/**'
+      - '.github/workflows/iac.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'infra/bicepconfig.json'
+      - 'infra/environment/**'
+      - '.github/workflows/iac.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: iac-prod
-  cancel-in-progress: false
+defaults:
+  run:
+    # With an explicit shell, GitHub runs bash with pipefail, so a failed az before tee fails the step
+    shell: bash
+
+env:
+  # The Bicep version of ci.yml, so the what-if compiles what CI checked
+  BICEP_VERSION: v0.49.2
+  AZURE_CORE_NO_COLOR: 'true'
+  RESOURCE_GROUP: rg-signallog-prod
+  STACK: stack-signallog-prod
+  TEMPLATE: infra/environment/main.bicep
+  PARAMETERS: infra/environment/prod.bicepparam
 
 jobs:
-  azure-sign-in:
-    name: azure-sign-in (prod)
+  what-if:
+    name: what-if (prod)
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # The federated credential of id-signallog-github-prod accepts only the jobs of this GitHub Environment, and the
-    # environment admits only main (eng/github/repository.settings.psd1)
-    environment: prod
+    timeout-minutes: 15
+    # The federated credential of id-signallog-github-prod-plan accepts only the jobs of this GitHub Environment,
+    # and the identity may only read rg-signallog-prod and write what-if results there: a pull request can preview
+    # prod but never change it
+    environment: prod-plan
+    concurrency:
+      group: iac-what-if-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     permissions:
       contents: read
       id-token: write # the OIDC token that Microsoft Entra ID exchanges for a token of the identity
+      pull-requests: write # the comment with the what-if
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       - name: Sign in to Azure with OpenID Connect
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
@@ -33,16 +65,110 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Show the account
-        # A block scalar: in a plain one, the ": " inside the query would start a YAML mapping
+      - name: Install Bicep
         run: |
-          az account show --query "{subscription: name, identity: user.name, type: user.type}" --output table
+          az bicep install --version "$BICEP_VERSION"
+
+      - name: Show the Azure CLI version
+        run: |
+          az version --output table
+
+      - name: What-if of the stack of prod
+        # A deployment stack what-if leaves out what has not changed since the last deployment of the stack and
+        # names what would be detached. ProviderNoRbac checks read rights on the resources instead of write rights;
+        # the result itself is a resource that Azure deletes after an hour (ADR 0016 revision 3)
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          subscription="$(az account show --query id --output tsv)"
+          group_id="/subscriptions/$subscription/resourceGroups/$RESOURCE_GROUP"
+          stack_id="$group_id/providers/Microsoft.Resources/deploymentStacks/$STACK"
+          az stack-whatif group create \
+            --name "$STACK-what-if-pr$PR-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --resource-group "$RESOURCE_GROUP" \
+            --stack-id "$stack_id" \
+            --template-file "$TEMPLATE" \
+            --parameters "$PARAMETERS" \
+            --action-on-unmanage detachAll \
+            --deny-settings-mode none \
+            --retention-interval PT1H \
+            --validation-level ProviderNoRbac \
+            --no-color \
+            --only-show-errors | tee what-if.txt
+
+      - name: Comment the what-if on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          marker='<!-- iac-what-if -->'
+          {
+            echo "$marker"
+            echo "### What-if of the stack \`$STACK\` at ${HEAD_SHA::7}"
+            echo
+            echo '```text'
+            # A comment holds at most 65,536 characters
+            head -c 60000 what-if.txt
+            echo '```'
+          } > comment.md
+          cat comment.md >> "$GITHUB_STEP_SUMMARY"
+          id="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1)"
+          if [[ -n "$id" ]]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@comment.md > /dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@comment.md > /dev/null
+          fi
+
+  deploy:
+    name: deploy (prod)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The federated credential of id-signallog-github-prod accepts only the jobs of this GitHub Environment; the
+    # environment admits only main and waits for the owner to approve (eng/github/repository.settings.psd1)
+    environment: prod
+    concurrency:
+      group: iac-prod
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # the OIDC token that Microsoft Entra ID exchanges for a token of the identity
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Sign in to Azure with OpenID Connect
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Check that the identity sees only its resource group
         run: |
           groups="$(az group list --query '[].name' --output tsv | sort | paste -sd ' ')"
           echo "Resource groups the identity can read: ${groups:-none}"
-          if [[ "$groups" != "rg-signallog-prod" ]]; then
-            echo "::error::The identity must see rg-signallog-prod only (ADR 0005), but sees: ${groups:-none}"
+          if [[ "$groups" != "$RESOURCE_GROUP" ]]; then
+            echo "::error::The identity must see $RESOURCE_GROUP only (ADR 0005), but sees: ${groups:-none}"
             exit 1
           fi
+
+      - name: Install Bicep
+        run: |
+          az bicep install --version "$BICEP_VERSION"
+
+      - name: Deploy prod as a deployment stack
+        # A resource that leaves the template is detached, never deleted; no deny settings (ADR 0016)
+        run: |
+          az stack group create \
+            --name "$STACK" \
+            --resource-group "$RESOURCE_GROUP" \
+            --template-file "$TEMPLATE" \
+            --parameters "$PARAMETERS" \
+            --action-on-unmanage detachAll \
+            --deny-settings-mode none \
+            --yes \
+            --only-show-errors \
+            --query "resources[].id" \
+            --output tsv | sed 's#^/subscriptions/[^/]*##' | tee -a "$GITHUB_STEP_SUMMARY"

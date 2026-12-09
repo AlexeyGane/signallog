@@ -87,28 +87,167 @@ function Deploy-SubscriptionStack {
     .DESCRIPTION
         detachAll: a resource that leaves the template stays in Azure and is only no longer managed, so removing an
         environment from the list never deletes its resource group. No deny settings: the owner keeps full control.
-        With -WhatIf it only shows what a subscription deployment of the same template would change.
+        With -WhatIf it only shows what updating the stack would change: a deployment stack what-if, which leaves out
+        the properties that have not changed since the last deployment of the stack and names the resources that
+        would be detached. Azure keeps the result as a resource for an hour and then deletes it (ADR 0016 revision 3).
+        Without -WhatIf it starts the update and reports its progress until the stack succeeds (Wait-SubscriptionStack).
     #>
     param(
         [Parameter(Mandatory)] [string] $TemplateFile,
         [Parameter(Mandatory)] [string] $ParametersFile,
         [Parameter(Mandatory)] [string] $Location,
         [Parameter(Mandatory)] [string] $StackName,
+        [Parameter(Mandatory)] [string] $SubscriptionId,
         [switch] $WhatIf
     )
     if ($WhatIf) {
-        return Invoke-AzCli @('deployment', 'sub', 'what-if', '--location', $Location, '--name', $StackName,
-            '--template-file', $TemplateFile, '--parameters', $ParametersFile)
+        $stackId = "/subscriptions/$SubscriptionId/providers/Microsoft.Resources/deploymentStacks/$StackName"
+        $resultName = "$StackName-what-if-$([DateTime]::UtcNow.ToString('yyyyMMddHHmmss'))"
+        return Invoke-AzCli @('stack-whatif', 'sub', 'create', '--name', $resultName, '--location', $Location,
+            '--stack-id', $stackId, '--template-file', $TemplateFile, '--parameters', $ParametersFile,
+            '--action-on-unmanage', 'detachAll', '--deny-settings-mode', 'none', '--retention-interval', 'PT1H')
     }
-    return Invoke-AzCli @('stack', 'sub', 'create', '--name', $StackName, '--location', $Location,
+    $previous = Get-StackCorrelationId -StackName $StackName
+    # The clock starts before the template goes out: the Azure CLI first builds the Bicep file and sends it
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    Write-Host '    . 00:00 building and sending the template' -ForegroundColor DarkGray
+    $null = Invoke-AzCli @('stack', 'sub', 'create', '--name', $StackName, '--location', $Location,
         '--template-file', $TemplateFile, '--parameters', $ParametersFile,
-        '--action-on-unmanage', 'detachAll', '--deny-settings-mode', 'none', '--yes', '--output', 'none')
+        '--action-on-unmanage', 'detachAll', '--deny-settings-mode', 'none', '--yes', '--no-wait', '--output', 'none')
+    Wait-SubscriptionStack -StackName $StackName -PreviousCorrelationId $previous -Clock $clock
+}
+
+function Get-StackCorrelationId {
+    <#
+    .SYNOPSIS
+        The correlation ID of the last update of a deployment stack at subscription scope, or an empty string when
+        there is no such stack.
+    .DESCRIPTION
+        The stack is looked up in the list of stacks, rather than read, because a missing stack is a normal answer
+        here and not an error.
+    #>
+    param([Parameter(Mandatory)] [string] $StackName)
+    $query = "[?name=='$StackName'].correlationId | [0]"
+    return ((Invoke-AzCli @('stack', 'sub', 'list', '--query', $query, '--output', 'tsv')) -join '').Trim()
+}
+
+function Wait-SubscriptionStack {
+    <#
+    .SYNOPSIS
+        Waits for the update of a deployment stack at subscription scope and reports its progress.
+    .DESCRIPTION
+        Every PollSeconds it reads the stack. A state counts only once the correlation ID differs from the one of the
+        previous update, so a stack that still shows the success of its last update is not taken as done. While the
+        stack runs, it reads the operations of the deployment that the stack creates (deploymentId) and writes each
+        resource whenever its state changes; a module shows as one deployment. When there is nothing new, it writes the
+        state of the stack, so a long step still shows a line every PollSeconds. It returns when the stack succeeds and
+        throws with the error of Azure when the stack fails or is canceled, or when TimeoutMinutes have passed.
+        Each round is two read requests to Azure Resource Manager, far below its limits.
+    #>
+    param(
+        [Parameter(Mandatory)] [string] $StackName,
+        [AllowEmptyString()] [string] $PreviousCorrelationId = '',
+        [int] $PollSeconds = 10,
+        [int] $TimeoutMinutes = 30,
+
+        # Started by the caller when the time before the wait should count too
+        [System.Diagnostics.Stopwatch] $Clock
+    )
+    $clock = if ($Clock) { $Clock } else { [System.Diagnostics.Stopwatch]::StartNew() }
+    $states = @{}
+    $query = '{state: provisioningState, correlationId: correlationId, deploymentId: deploymentId, error: error}'
+    while ($true) {
+        $elapsed = $clock.Elapsed.ToString('mm\:ss')
+        $stack = (Invoke-AzCli @('stack', 'sub', 'show', '--name', $StackName, '--query', $query,
+                '--output', 'json')) -join "`n" | ConvertFrom-Json
+        $reported = $false
+        if ($stack.correlationId -and $stack.correlationId -ne $PreviousCorrelationId) {
+            if ($stack.deploymentId) {
+                foreach ($operation in @(Get-DeploymentOperation -DeploymentId $stack.deploymentId)) {
+                    $key = "$($operation.type)/$($operation.name)"
+                    if ($states[$key] -eq $operation.state) { continue }
+                    $states[$key] = $operation.state
+                    $shortType = ($operation.type -split '/')[-1]
+                    $line = "    . $elapsed $shortType/$($operation.name): $($operation.state)"
+                    Write-Host $line -ForegroundColor DarkGray
+                    $reported = $true
+                }
+            }
+            switch ($stack.state) {
+                'succeeded' {
+                    Write-Host "    . $elapsed stack succeeded" -ForegroundColor DarkGray
+                    return
+                }
+                { $_ -in 'failed', 'canceled' } {
+                    $details = @($stack.error) + @($stack.error.details | Where-Object { $_ }) |
+                        Where-Object { $_ } | ForEach-Object { "$($_.code): $($_.message)" }
+                    throw "The deployment stack $StackName is $($stack.state): $($details -join '; ')"
+                }
+            }
+            if (-not $reported) { Write-Host "    . $elapsed stack $($stack.state)" -ForegroundColor DarkGray }
+        }
+        else {
+            Write-Host "    . $elapsed waiting for Azure to start the update" -ForegroundColor DarkGray
+        }
+        if ($clock.Elapsed.TotalMinutes -ge $TimeoutMinutes) {
+            throw "The deployment stack $StackName did not finish within $TimeoutMinutes minutes."
+        }
+        Start-Sleep -Seconds $PollSeconds
+    }
+}
+
+function Get-DeploymentOperation {
+    <#
+    .SYNOPSIS
+        The type, name and state of each resource that a deployment at subscription scope deploys.
+    .DESCRIPTION
+        Only for progress: while the stack is starting, its deployment may not exist yet, so a failed read returns
+        nothing and the next round tries again. The stack itself reports whether the update failed.
+    #>
+    param([Parameter(Mandatory)] [string] $DeploymentId)
+    $query = '[?properties.targetResource != null].{type: properties.targetResource.resourceType, ' +
+        'name: properties.targetResource.resourceName, state: properties.provisioningState}'
+    try {
+        $json = (Invoke-AzCli @('deployment', 'operation', 'sub', 'list', '--name', ($DeploymentId -split '/')[-1],
+                '--query', $query, '--output', 'json')) -join "`n"
+    }
+    catch {
+        return
+    }
+    if ($json.Trim()) { return $json | ConvertFrom-Json }
+}
+
+function Register-ResourceProvider {
+    <#
+    .SYNOPSIS
+        Registers the resource providers that are not registered yet and returns the namespace of each one it
+        registers. With -WhatIf it registers nothing and returns the namespaces that it would register.
+    .DESCRIPTION
+        A deployment registers the providers of its template only when the deployer may register them, which is an
+        action at subscription scope. GitHub Actions has rights on a resource group only, so the subscription owner
+        registers the providers that the environment template uses (ADR 0016 revision 3).
+    #>
+    param(
+        [Parameter(Mandatory)] [string[]] $Namespace,
+        [switch] $WhatIf
+    )
+    foreach ($name in $Namespace) {
+        $state = "$(Invoke-AzCli @('provider', 'show', '--namespace', $name, '--query', 'registrationState',
+                '--output', 'tsv') | Select-Object -First 1)".Trim()
+        if ($state -eq 'Registered') { continue }
+        if (-not $WhatIf) {
+            Invoke-AzCli @('provider', 'register', '--namespace', $name, '--wait') | Out-Null
+        }
+        $name
+    }
 }
 
 function Get-StackOutput {
     <#
     .SYNOPSIS
         The value of one output of a deployment stack at subscription scope, parsed from JSON.
+    .DESCRIPTION
+        An array comes out item by item, so @(Get-StackOutput ...) holds one element per item of the output.
     #>
     param(
         [Parameter(Mandatory)] [string] $StackName,
@@ -117,7 +256,7 @@ function Get-StackOutput {
     $json = (Invoke-AzCli @('stack', 'sub', 'show', '--name', $StackName, '--query', "outputs.$Name.value",
             '--output', 'json')) -join "`n"
     if (-not $json.Trim()) { throw "The deployment stack $StackName has no output $Name." }
-    return $json | ConvertFrom-Json -NoEnumerate
+    return $json | ConvertFrom-Json
 }
 
 function Invoke-GhCli {
@@ -186,5 +325,7 @@ function Set-GitHubEnvironmentSecret {
 
 Export-ModuleMember -Function @(
     'Invoke-AzCli', 'Get-AzureAccount', 'Resolve-BudgetContactEmail', 'Get-BudgetStartDate', 'Deploy-SubscriptionStack',
-    'Get-StackOutput', 'Invoke-GhCli', 'Test-GitHubEnvironment', 'Set-GitHubEnvironmentSecret'
+    'Get-StackOutput', 'Invoke-GhCli', 'Test-GitHubEnvironment', 'Set-GitHubEnvironmentSecret',
+    'Register-ResourceProvider'
+    'Wait-SubscriptionStack'
 )

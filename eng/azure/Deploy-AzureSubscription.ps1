@@ -9,10 +9,12 @@
     environment of main.bicepparam, with the tags app, env and repo, and the monthly budget with alerts at 50, 80 and
     100 % of actual cost and at 100 % of forecast cost (ADR 0000, ADR 0016). For each environment it also deploys the
     identity id-signallog-github-<env> in rg-signallog-cicd, which the jobs of the GitHub Environment <env> sign in
-    with and which is Contributor on rg-signallog-<env>; then it writes AZURE_CLIENT_ID, AZURE_TENANT_ID and
-    AZURE_SUBSCRIPTION_ID to that GitHub Environment as secrets (ADR 0004, ADR 0005, ADR 0016 revision 2). The GitHub
-    Environments must exist first: eng/github/Initialize-GitHubSettings.ps1 creates them. Resource providers are not
-    registered ahead: a deployment registers the providers of the types in its template.
+    with and which is Contributor on rg-signallog-<env>, and the identity id-signallog-github-<env>-plan, which the
+    jobs of <env>-plan sign in with and which may only read there and write the what-if results of stacks; then it
+    writes AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID to each GitHub Environment as secrets (ADR 0004, ADR 0005, ADR 0016 revisions 2 and 3).
+    The GitHub Environments must exist first: eng/github/Initialize-GitHubSettings.ps1 creates them. The script
+    also registers the resource providers that infra/environment uses, and only those: GitHub Actions deploys that
+    template with rights on a resource group, and registration is an action at subscription scope.
     The budget alerts go to -BudgetEmail, or else to the signed-in user; the address is passed in the environment
     variable SIGNALLOG_BUDGET_EMAIL, which main.bicepparam reads, and is not kept in the repository. When the budget
     exists already, its first day is passed in SIGNALLOG_BUDGET_START, so a later run never moves it. Safe to run
@@ -52,6 +54,14 @@ $repository = (Import-PowerShellDataFile -LiteralPath (
         Join-Path -Path (Join-Path -Path (Join-Path -Path $root -ChildPath 'eng') -ChildPath 'github') `
             -ChildPath 'repository.settings.psd1'))['Repository']
 # The entries of the list environments in main.bicepparam, one per line
+# The providers of the types in infra/environment, which GitHub Actions cannot register itself (ADR 0016 revision 3)
+$environmentProviders = @(
+    'Microsoft.DocumentDB'
+    'Microsoft.Insights'
+    'Microsoft.OperationalInsights'
+    'Microsoft.ServiceBus'
+    'Microsoft.Storage'
+)
 $environments = @(Select-String -LiteralPath $parameters -Pattern "^\s+'(dev|prod)'" |
         ForEach-Object { $_.Matches[0].Groups[1].Value })
 
@@ -70,7 +80,8 @@ if ($env:SIGNALLOG_BUDGET_START) {
 else {
     Write-Ok "budget $budgetName is new and starts this month"
 }
-foreach ($environment in $environments) {
+# Each environment deploys from the GitHub Environment <env> and previews pull requests from <env>-plan
+foreach ($environment in @($environments | ForEach-Object { $_; "$_-plan" })) {
     if (Test-GitHubEnvironment -Repository $repository -Environment $environment) {
         Write-Ok "GitHub Environment $environment exists in $repository"
     }
@@ -84,15 +95,23 @@ foreach ($environment in $environments) {
 }
 
 if ($WhatIf) {
+    $missing = @(Register-ResourceProvider -Namespace $environmentProviders -WhatIf)
+    foreach ($name in $missing) {
+        Write-Host "    ! resource provider $name would be registered" -ForegroundColor Yellow
+    }
     Write-Step '2. What the deployment would change'
     Deploy-SubscriptionStack -TemplateFile $template -ParametersFile $parameters -Location $location `
-        -StackName $stackName -WhatIf | Write-Host
+        -StackName $stackName -SubscriptionId $account.SubscriptionId -WhatIf | Write-Host
     return
+}
+
+foreach ($name in @(Register-ResourceProvider -Namespace $environmentProviders)) {
+    Write-Ok "resource provider $name registered"
 }
 
 Write-Step "2. Deployment stack $stackName"
 Deploy-SubscriptionStack -TemplateFile $template -ParametersFile $parameters -Location $location `
-    -StackName $stackName | Out-Null
+    -StackName $stackName -SubscriptionId $account.SubscriptionId | Out-Null
 # The stack lists what it manages: the resource groups and the budget
 $resources = Invoke-AzCli @('stack', 'sub', 'show', '--name', $stackName, '--query', 'resources[].id',
     '--output', 'tsv')
