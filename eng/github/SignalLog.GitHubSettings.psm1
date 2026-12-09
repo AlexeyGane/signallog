@@ -77,7 +77,8 @@ function Get-SettingsDrift {
     .PARAMETER Actual
         @{ Repository = <GET repos/x>; Workflow = <GET actions/permissions/workflow>; Pages = <GET pages>;
            Rulesets = @(<GET rulesets/{id}> for every ruleset);
-           Environments = @(<GET environments> entries, each with branch_policies: the names of its policies) }
+           Environments = @(<GET environments> entries, each with branch_policies: the names of its policies,
+                            reviewers: the user IDs of its required reviewers, and prevent_self_review) }
     #>
     param([Parameter(Mandatory)] [System.Collections.IDictionary] $Desired, [Parameter(Mandatory)] [System.Collections.IDictionary] $Actual)
     $rows = [System.Collections.Generic.List[object]]::new()
@@ -123,6 +124,17 @@ function Get-SettingsDrift {
         $wantedBranches = @($environment['branch_policies'] | Sort-Object)
         if (($branches -join ',') -ne ($wantedBranches -join ',')) {
             $rows.Add((New-DriftRow $area 'branch_policies' ($wantedBranches -join ', ') ($branches -join ', ')))
+        }
+        $liveReviewers = Get-SettingProperty $live 'reviewers'
+        $reviewers = @($liveReviewers | Where-Object { $_ } | Sort-Object)
+        $wantedReviewers = @($environment['reviewers'] | Where-Object { $_ } | Sort-Object)
+        if (($reviewers -join ',') -ne ($wantedReviewers -join ',')) {
+            $rows.Add((New-DriftRow $area 'reviewers' ($wantedReviewers -join ', ') ($reviewers -join ', ')))
+        }
+        $selfReview = Get-SettingProperty $live 'prevent_self_review'
+        $wantedSelfReview = $environment['prevent_self_review']
+        if ($wantedReviewers.Count -gt 0 -and -not (Test-SettingsMatch $wantedSelfReview $selfReview)) {
+            $rows.Add((New-DriftRow $area 'prevent_self_review' $wantedSelfReview $selfReview))
         }
     }
     foreach ($ruleset in @($Desired['Rulesets'])) {
@@ -222,10 +234,23 @@ function Get-GitHubEnvironment {
             $names = @(Get-DeploymentBranchPolicy -Repository $Repository -Environment $environment.name |
                     ForEach-Object { $_.name })
         }
+        # The required reviewers are one of the protection rules: the user IDs and whether one may approve one's own run
+        $rules = Get-SettingProperty $environment 'protection_rules'
+        $reviewRule = @($rules | Where-Object { $_ -and (Get-SettingProperty $_ 'type') -eq 'required_reviewers' }) |
+            Select-Object -First 1
+        $reviewerIds = @()
+        $selfReview = $null
+        if ($reviewRule) {
+            $entries = Get-SettingProperty $reviewRule 'reviewers'
+            $reviewerIds = @($entries | Where-Object { $_ } | ForEach-Object { $_.reviewer.id })
+            $selfReview = Get-SettingProperty $reviewRule 'prevent_self_review'
+        }
         [pscustomobject]@{
             name                     = $environment.name
             deployment_branch_policy = $policy
             branch_policies          = $names
+            reviewers                = $reviewerIds
+            prevent_self_review      = $selfReview
         }
     }
 }
@@ -260,10 +285,20 @@ function Set-GitHubState {
     foreach ($environment in @($Desired['Environments'])) {
         if (-not $environment -or "Environment $($environment['name'])" -notin $areas) { continue }
         $name = $environment['name']
-        $policy = @{ deployment_branch_policy = $environment['deployment_branch_policy'] }
+        $wantedReviewers = @($environment['reviewers'] | Where-Object { $_ })
+        $settings = @{
+            deployment_branch_policy = $environment['deployment_branch_policy']
+            reviewers                = @($wantedReviewers | ForEach-Object { @{ type = 'User'; id = $_ } })
+        }
+        if ($wantedReviewers.Count -gt 0) {
+            $settings['prevent_self_review'] = [bool] $environment['prevent_self_review']
+        }
         $path = "repos/$repo/environments/$name"
-        Invoke-GhApi -Method PUT -Path $path -Body (ConvertTo-Json -InputObject $policy -Depth 5) | Out-Null
-        $policies = @(Get-DeploymentBranchPolicy -Repository $repo -Environment $name)
+        Invoke-GhApi -Method PUT -Path $path -Body (ConvertTo-Json -InputObject $settings -Depth 5) | Out-Null
+        # Branch policies exist only when the environment admits custom branches; otherwise there is nothing to sync
+        $branchPolicy = $environment['deployment_branch_policy']
+        $custom = $branchPolicy -and $branchPolicy['custom_branch_policies']
+        $policies = if ($custom) { @(Get-DeploymentBranchPolicy -Repository $repo -Environment $name) } else { @() }
         foreach ($branch in @($environment['branch_policies'])) {
             if ($branch -notin @($policies | ForEach-Object { $_.name })) {
                 $policyBody = ConvertTo-Json -InputObject @{ name = $branch; type = 'branch' }

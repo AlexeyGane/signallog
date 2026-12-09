@@ -50,7 +50,7 @@ A price tick crosses six hops: adapter → API Management → ingress function �
 
 ### Cost controls
 
-- Workspace-based Application Insights with a **daily cap** set on both the Application Insights resource and the Log Analytics workspace: the effective cap is the lower of the two, and a workspace has no cap until one is enabled ([daily cap](https://learn.microsoft.com/azure/azure-monitor/logs/daily-cap)).
+- Workspace-based Application Insights with a **daily cap** set on both the Application Insights resource and the Log Analytics workspace: the effective cap is the lower of the two, and a workspace has no cap until one is enabled ([daily cap](https://learn.microsoft.com/azure/azure-monitor/logs/daily-cap)). *Corrected 2026-12-08: the daily cap of Application Insights cannot be set from a template, so IaC sets the workspace cap, which already bounds both ([0016](0016-environments-and-infrastructure-as-code.md#environment-template-revision-3)).*
 - Sampling for successful request traces; exceptions and dead-letter events never sampled.
 - Default retention: 30 days for workspace tables, 90 days for the tables that have a 90-day default, such as Application Insights tables; 31 days are included in the ingestion price ([data retention](https://learn.microsoft.com/azure/azure-monitor/logs/data-retention-configure)). *Corrected 2026-11-04: the earlier text said "30-day retention (default)" for all data.*
 

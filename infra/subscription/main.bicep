@@ -49,6 +49,55 @@ var pipelineGroupName = 'rg-${workload}-cicd'
 // Contributor (Azure built-in roles, Privileged): manage every resource of the environment, but assign no roles
 var contributorRoleId = 'b24988ac-6180-42a0-ab88-20f7382dd24c'
 
+// The what-if of a pull request runs as a second identity that must not deploy (ADR 0016 revision 3). A deployment
+// stack what-if stores its result as a resource, which Reader may not write, so the identity gets Reader plus the
+// what-if results of deployment stacks, and nothing else
+resource stackWhatIfRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
+  name: guid(subscription().id, 'signallog-stack-what-if-reader')
+  properties: {
+    roleName: 'SignalLog stack what-if reader'
+    description: 'Read every resource, and preview deployments and deployment stacks with what-if.'
+    type: 'CustomRole'
+    permissions: [
+      {
+        actions: [
+          '*/read'
+          // A stack what-if runs the what-if of a deployment named after the result (PR #73, AuthorizationFailed)
+          'Microsoft.Resources/deployments/whatIf/action'
+          'Microsoft.Resources/deploymentStacksWhatIfResults/write'
+          'Microsoft.Resources/deploymentStacksWhatIfResults/whatIf/action'
+        ]
+        notActions: []
+      }
+    ]
+    assignableScopes: [
+      subscription().id
+    ]
+  }
+}
+
+// Two identities per environment: one deploys from the GitHub Environment <env>, which admits only main and asks
+// the owner to approve; one previews a pull request from <env>-plan, which admits any branch, and only reads
+var deployIdentitySpecs = [
+  for environment in environments: {
+    environment: environment
+    githubEnvironment: environment
+    assignmentName: 'github-contributor-${environment}'
+    roleId: contributorRoleId
+    roleDescription: 'GitHub Actions deploys the ${environment} environment (ADR 0005).'
+  }
+]
+var previewIdentitySpecs = [
+  for environment in environments: {
+    environment: environment
+    githubEnvironment: '${environment}-plan'
+    assignmentName: 'github-stack-what-if-${environment}'
+    roleId: stackWhatIfRole.name
+    roleDescription: 'GitHub Actions previews the changes to the ${environment} environment (ADR 0016).'
+  }
+]
+var pipelineIdentitySpecs = concat(deployIdentitySpecs, previewIdentitySpecs)
+
 // Each alert is a share of budgetAmount in percent: three on actual cost and one on the forecast (ADR 0000). The
 // names and the operator are those the portal gave the budget that the owner created by hand, so taking it over
 // leaves its alerts as they are.
@@ -82,11 +131,11 @@ resource pipelineGroup 'Microsoft.Resources/resourceGroups@2025-04-01' = {
 }
 
 module pipelineIdentities 'modules/github-identity.bicep' = [
-  for environment in environments: {
-    name: 'github-identity-${environment}'
+  for identity in pipelineIdentitySpecs: {
+    name: 'github-identity-${identity.githubEnvironment}'
     scope: pipelineGroup
     params: {
-      environment: environment
+      environment: identity.githubEnvironment
       location: location
       tags: pipelineGroup.tags
       github: github
@@ -95,14 +144,17 @@ module pipelineIdentities 'modules/github-identity.bicep' = [
 ]
 
 module pipelineAccess 'modules/role-assignment.bicep' = [
-  for (environment, i) in environments: {
-    name: 'github-contributor-${environment}'
-    scope: resourceGroups[i]
+  for (identity, i) in pipelineIdentitySpecs: {
+    name: identity.assignmentName
+    scope: resourceGroup('rg-${workload}-${identity.environment}')
     params: {
       principalId: pipelineIdentities[i].outputs.principalId
-      roleDefinitionId: contributorRoleId
-      roleDescription: 'GitHub Actions deploys the ${environment} environment (ADR 0005).'
+      roleDefinitionId: identity.roleId
+      roleDescription: identity.roleDescription
     }
+    dependsOn: [
+      resourceGroups
+    ]
   }
 ]
 
@@ -132,10 +184,10 @@ resource budget 'Microsoft.Consumption/budgets@2024-08-01' = {
 @description('Names of the resource groups, in the order of environments.')
 output resourceGroupNames string[] = [for (environment, i) in environments: resourceGroups[i].name]
 
-@description('Client ID (AZURE_CLIENT_ID) and federated subject of the GitHub Actions identity of each environment.')
+@description('Client ID (AZURE_CLIENT_ID) and federated subject of each GitHub Actions identity, by its Environment.')
 output githubIdentities { environment: string, clientId: string, subject: string }[] = [
-  for (environment, i) in environments: {
-    environment: environment
+  for (identity, i) in pipelineIdentitySpecs: {
+    environment: identity.githubEnvironment
     clientId: pipelineIdentities[i].outputs.clientId
     subject: pipelineIdentities[i].outputs.subject
   }

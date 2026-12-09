@@ -28,12 +28,21 @@ BeforeAll {
       "required_review_thread_resolution": true, "require_extra_approval_for_unattributed_changes": true,
       "allowed_merge_methods": ["squash"] } } ] }
 '@ | ConvertFrom-Json
-        # The GitHub Environment prod that the settings file manages since the OIDC story, as Get-GitHubEnvironment
-        # returns it
+        # The GitHub Environments that the settings file manages since the OIDC story (prod) and the platform story
+        # (prod-plan, and the reviewer of prod), as Get-GitHubEnvironment returns them
         $environment = [pscustomobject]@{
             name                     = 'prod'
             deployment_branch_policy = [pscustomobject]@{ protected_branches = $false; custom_branch_policies = $true }
             branch_policies          = @('main')
+            reviewers                = @(30959257)
+            prevent_self_review      = $false
+        }
+        $plan = [pscustomobject]@{
+            name                     = 'prod-plan'
+            deployment_branch_policy = $null
+            branch_policies          = @()
+            reviewers                = @()
+            prevent_self_review      = $null
         }
         $snapshot = @{
             Repository = $repository
@@ -41,7 +50,7 @@ BeforeAll {
             Pages      = ('{ "build_type": "workflow", "html_url": "https://alexeygane.github.io/signallog/" }' | ConvertFrom-Json)
             Rulesets   = @($ruleset)
         }
-        $snapshot['Environments'] = @($environment)
+        $snapshot['Environments'] = @($environment, $plan)
         return $snapshot
     }
 
@@ -166,9 +175,18 @@ Describe 'GitHub Environments' {
         $prod.branch_policies | Should -Be @('main')
     }
 
+    It 'asks the owner to approve a deployment to prod and lets prod-plan run any branch (ADR 0016 revision 3)' {
+        $prod = $desired.Environments | Where-Object { $_.name -eq 'prod' }
+        $prod.reviewers | Should -Be @(30959257)
+        $prod.prevent_self_review | Should -BeFalse
+        $plan = $desired.Environments | Where-Object { $_.name -eq 'prod-plan' }
+        $plan.deployment_branch_policy | Should -BeNullOrEmpty
+        @($plan.reviewers).Count | Should -Be 0
+    }
+
     It 'reports an environment missing on GitHub' {
         $snapshot = Add-StatusChecks (New-Snapshot)
-        $snapshot.Environments = @()
+        $snapshot.Environments = @($snapshot.Environments[1])
 
         $drift = Get-SettingsDrift -Desired $desired -Actual $snapshot
 
@@ -197,11 +215,25 @@ Describe 'GitHub Environments' {
         $drift[0].Actual | Should -Be 'main, release'
     }
 
+    It 'reports a reviewer missing on prod' {
+        $snapshot = Add-StatusChecks (New-Snapshot)
+        $snapshot.Environments[0].reviewers = @()
+        $snapshot.Environments[0].prevent_self_review = $null
+
+        $names = (Get-SettingsDrift -Desired $desired -Actual $snapshot) | ForEach-Object { $_.Name }
+
+        $names | Should -Be @('reviewers', 'prevent_self_review')
+    }
+
     It 'reads the policies of an environment only when it admits custom branches' {
         Mock -ModuleName SignalLog.GitHubSettings Invoke-GhApi {
             '{ "total_count": 2, "environments": [
                 { "name": "prod",
-                  "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true } },
+                  "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true },
+                  "protection_rules": [
+                    { "type": "required_reviewers", "prevent_self_review": false,
+                      "reviewers": [ { "type": "User", "reviewer": { "id": 30959257, "login": "AlexeyGane" } } ] },
+                    { "type": "branch_policy" } ] },
                 { "name": "github-pages", "deployment_branch_policy": null } ] }' | ConvertFrom-Json
         } -ParameterFilter { $Path -eq 'repos/AlexeyGane/signallog/environments' }
         Mock -ModuleName SignalLog.GitHubSettings Invoke-GhApi {
@@ -213,7 +245,10 @@ Describe 'GitHub Environments' {
 
         $environments.Count | Should -Be 2
         $environments[0].branch_policies | Should -Be @('main')
+        $environments[0].reviewers | Should -Be @(30959257)
+        $environments[0].prevent_self_review | Should -BeFalse
         @($environments[1].branch_policies).Count | Should -Be 0
+        @($environments[1].reviewers).Count | Should -Be 0
         Should -Invoke -ModuleName SignalLog.GitHubSettings Invoke-GhApi -Times 1 -Exactly -ParameterFilter {
             $Path -eq 'repos/AlexeyGane/signallog/environments/prod/deployment-branch-policies'
         }
@@ -224,14 +259,17 @@ Describe 'GitHub Environments' {
         Mock -ModuleName SignalLog.GitHubSettings Invoke-GhApi { '{ "branch_policies": [] }' | ConvertFrom-Json } `
             -ParameterFilter { $Method -in @($null, '', 'GET') -and $Path -like '*/deployment-branch-policies' }
         $snapshot = Add-StatusChecks (New-Snapshot)
-        $snapshot.Environments = @()
+        $snapshot.Environments = @($snapshot.Environments[1])
         $drift = Get-SettingsDrift -Desired $desired -Actual $snapshot
 
         Set-GitHubState -Desired $desired -Actual $snapshot -Drift $drift 6>$null
 
         Should -Invoke -ModuleName SignalLog.GitHubSettings Invoke-GhApi -Times 1 -Exactly -ParameterFilter {
+            $sent = if ($Body) { $Body | ConvertFrom-Json }
             $Method -eq 'PUT' -and $Path -eq 'repos/AlexeyGane/signallog/environments/prod' -and
-            ($Body | ConvertFrom-Json).deployment_branch_policy.custom_branch_policies -eq $true
+            $sent.deployment_branch_policy.custom_branch_policies -eq $true -and
+            $sent.reviewers[0].type -eq 'User' -and $sent.reviewers[0].id -eq 30959257 -and
+            $sent.prevent_self_review -eq $false
         }
         Should -Invoke -ModuleName SignalLog.GitHubSettings Invoke-GhApi -Times 1 -Exactly -ParameterFilter {
             $Method -eq 'POST' -and
@@ -240,6 +278,24 @@ Describe 'GitHub Environments' {
         }
         Should -Invoke -ModuleName SignalLog.GitHubSettings Invoke-GhApi -Times 0 -Exactly -ParameterFilter {
             $Method -eq 'DELETE'
+        }
+    }
+
+    It 'creates prod-plan for every branch without reading branch policies' {
+        Mock -ModuleName SignalLog.GitHubSettings Invoke-GhApi { }
+        $snapshot = Add-StatusChecks (New-Snapshot)
+        $snapshot.Environments = @($snapshot.Environments[0])
+        $drift = Get-SettingsDrift -Desired $desired -Actual $snapshot
+
+        Set-GitHubState -Desired $desired -Actual $snapshot -Drift $drift 6>$null
+
+        Should -Invoke -ModuleName SignalLog.GitHubSettings Invoke-GhApi -Times 1 -Exactly -ParameterFilter {
+            $sent = if ($Body) { $Body | ConvertFrom-Json }
+            $Method -eq 'PUT' -and $Path -eq 'repos/AlexeyGane/signallog/environments/prod-plan' -and
+            $null -eq $sent.deployment_branch_policy -and @($sent.reviewers).Count -eq 0
+        }
+        Should -Invoke -ModuleName SignalLog.GitHubSettings Invoke-GhApi -Times 0 -Exactly -ParameterFilter {
+            $Path -like '*/deployment-branch-policies*'
         }
     }
 

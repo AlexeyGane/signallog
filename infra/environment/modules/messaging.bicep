@@ -1,0 +1,60 @@
+// The Service Bus namespace of an environment with the topic price-ticks and its subscriptions (ADR 0009). Standard
+// is the lowest tier with topics (ADR 0000). Only Microsoft Entra ID may sign in: SAS keys are off (ADR 0005).
+targetScope = 'resourceGroup'
+
+@description('Name of the namespace: unique in Azure, because it is part of the host name.')
+param name string
+
+@description('Region of the namespace.')
+param location string
+
+@description('Tags of the namespace.')
+param tags object
+
+// Consumers of price-ticks (ADR 0009): persist feeds the ingestion, live-push the real-time UI
+var subscriptions = [
+  'persist'
+  'live-push'
+]
+
+resource namespace 'Microsoft.ServiceBus/namespaces@2024-01-01' = {
+  name: name
+  location: location
+  tags: tags
+  sku: {
+    name: 'Standard'
+    tier: 'Standard'
+  }
+  properties: {
+    disableLocalAuth: true
+    minimumTlsVersion: '1.2'
+  }
+}
+
+resource priceTicks 'Microsoft.ServiceBus/namespaces/topics@2024-01-01' = {
+  parent: namespace
+  name: 'price-ticks'
+  properties: {
+    // The ingress sets MessageId to the event id, so a retried send within 10 minutes is dropped (ADR 0009)
+    requiresDuplicateDetection: true
+    duplicateDetectionHistoryTimeWindow: 'PT10M'
+    // A tick that no consumer took within a week is of no use any more
+    defaultMessageTimeToLive: 'P7D'
+  }
+}
+
+resource priceTickSubscriptions 'Microsoft.ServiceBus/namespaces/topics/subscriptions@2024-01-01' = [
+  for subscription in subscriptions: {
+    parent: priceTicks
+    name: subscription
+    properties: {
+      lockDuration: 'PT1M'
+      // After 10 failed deliveries the message goes to the dead-letter queue, which raises an alert (ADR 0009)
+      maxDeliveryCount: 10
+      deadLetteringOnMessageExpiration: false
+    }
+  }
+]
+
+@description('Host name of the namespace.')
+output hostName string = '${namespace.name}.servicebus.windows.net'

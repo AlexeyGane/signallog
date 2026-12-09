@@ -802,6 +802,17 @@ tier      = 1
 stability = "living"
 
 [[source]]
+id        = "gh-actions-environments"
+type      = "webpage"
+title     = "Deployments and environments"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/actions/reference/deployments-and-environments"
+accessed  = "2026-12-08"
+tier      = 1
+stability = "living"
+note      = "required reviewers, with the option to prevent self-review; on GitHub Free only for public repositories; environment secrets wait for the approval"
+
+[[source]]
 id        = "gh-actions-oidc-reference"
 type      = "webpage"
 title     = "OpenID Connect reference"
@@ -1454,6 +1465,94 @@ accessed  = "2026-12-08"
 tier      = 1
 stability = "living"
 note      = "set principalType for a managed identity; the name of a role assignment must be known at the start, so a new identity's principal ID goes to a module"
+
+[[source]]
+id        = "ms-cosmos-manage-account"
+type      = "webpage"
+title     = "Manage an Azure Cosmos DB account by using the Azure portal"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/how-to-manage-database-account"
+accessed  = "2026-12-08"
+tier      = 1
+stability = "living"
+note      = "one free tier account per subscription, chosen when the account is created; the total throughput limit prevents unexpected charges"
+
+[[source]]
+id        = "ms-cosmos-throughput-limit"
+type      = "webpage"
+title     = "Limit the total throughput provisioned on your Azure Cosmos DB account"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/limit-total-account-throughput"
+accessed  = "2026-12-08"
+tier      = 1
+stability = "living"
+note      = "properties.capacity.totalThroughputLimit; operations that would exceed it fail; 1000 RU/s on a free tier account"
+
+[[source]]
+id        = "ms-monitor-daily-cap"
+type      = "webpage"
+title     = "Set daily cap on Log Analytics workspace"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-monitor/logs/daily-cap"
+accessed  = "2026-12-08"
+tier      = 1
+stability = "living"
+note      = "for workspace-based Application Insights the effective daily cap is the lower of the two; workspaceCapping.dailyQuotaGb"
+
+[[source]]
+id        = "ms-appinsights-resource"
+type      = "webpage"
+title     = "Create and configure Application Insights resources"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-monitor/app/create-workspace-resource"
+accessed  = "2026-12-08"
+tier      = 1
+stability = "living"
+note      = "the daily cap of Application Insights cannot be set with Bicep, ARM templates, REST or the Azure CLI"
+
+[[source]]
+id        = "ms-iac-github-actions"
+type      = "webpage"
+title     = "Deploy to Azure infrastructure with GitHub Actions"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/devops/deliver/iac-github-actions"
+accessed  = "2026-12-08"
+tier      = 1
+stability = "living"
+note      = "what-if on the pull request, deployment from main; a read-only identity for the plan and a read-write identity for an environment with required approvers"
+
+[[source]]
+id        = "ms-deploy-what-if"
+type      = "webpage"
+title     = "Bicep what-if: preview changes before deployment"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-resource-manager/bicep/deploy-what-if"
+accessed  = "2026-12-08"
+tier      = 1
+stability = "living"
+note      = "what-if needs the permissions of a deployment; --validation-level ProviderNoRbac checks read permissions only (Azure CLI 2.76.0 or later)"
+
+[[source]]
+id        = "ms-stack-what-if"
+type      = "webpage"
+title     = "Preview deployment stack changes by using what-if"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-resource-manager/bicep/deployment-stacks-what-if"
+accessed  = "2026-12-09"
+tier      = 1
+stability = "living"
+note      = "a stack what-if is a resource of type deploymentStacksWhatIfResults; noise reduction for stacks deployed on or after 2026-08-13; retention PT1H to PT3H"
+
+[[source]]
+id        = "ms-cli-stack-whatif-group"
+type      = "webpage"
+title     = "az stack-whatif group"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/cli/azure/stack-whatif/group"
+accessed  = "2026-12-09"
+tier      = 1
+stability = "living"
+note      = "--retention-interval: ISO 8601, between 1 day and 30 days; the examples use P5D, unlike the Learn article on stack what-if (PT1H to PT3H)"
 
 [[source]]
 id        = "ms-deployment-stacks"
