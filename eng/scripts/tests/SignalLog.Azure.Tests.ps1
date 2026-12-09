@@ -375,6 +375,7 @@ Describe 'What-if identity (ADR 0016 revision 3)' {
         $actions = @([regex]::Matches($role, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value })
         $actions | Should -Be @(
             '*/read'
+            'Microsoft.Resources/deployments/whatIf/action'
             'Microsoft.Resources/deploymentStacksWhatIfResults/write'
             'Microsoft.Resources/deploymentStacksWhatIfResults/whatIf/action'
         )

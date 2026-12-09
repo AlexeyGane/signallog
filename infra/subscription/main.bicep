@@ -56,12 +56,14 @@ resource stackWhatIfRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = 
   name: guid(subscription().id, 'signallog-stack-what-if-reader')
   properties: {
     roleName: 'SignalLog stack what-if reader'
-    description: 'Read every resource, and create and read the what-if results of deployment stacks.'
+    description: 'Read every resource, and preview deployments and deployment stacks with what-if.'
     type: 'CustomRole'
     permissions: [
       {
         actions: [
           '*/read'
+          // A stack what-if runs the what-if of a deployment named after the result (PR #73, AuthorizationFailed)
+          'Microsoft.Resources/deployments/whatIf/action'
           'Microsoft.Resources/deploymentStacksWhatIfResults/write'
           'Microsoft.Resources/deploymentStacksWhatIfResults/whatIf/action'
         ]
