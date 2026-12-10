@@ -167,6 +167,13 @@
                         }
                         @{
                             Type               = 'User Story'
+                            Title              = 'Show the what-if of main next to the approval of a deployment'
+                            Area               = 'Platform'
+                            Tags               = 'ADR-0016'
+                            AcceptanceCriteria = 'On a push to main and on a manual run, iac.yml runs what-if (prod) in the GitHub Environment prod-plan for the commit of the run and writes the result to the summary of the job; deploy (prod) needs that job, so the run asks for the approval only after the what-if and the summary sits on the same page; a pull request still gets the what-if as a comment; a failed what-if stops the run before the approval; Pester tests of the workflow cover the triggers and the order of the jobs.'
+                        }
+                        @{
+                            Type               = 'User Story'
                             Title              = 'Protect the ingestion path with API Management'
                             Area               = 'Platform'
                             Tags               = 'ADR-0005; ADR-0010'

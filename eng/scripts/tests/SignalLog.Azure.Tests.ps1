@@ -450,7 +450,22 @@ Describe 'Environment template (AB#65)' {
 }
 
 Describe 'Workflow iac.yml' {
-    It 'previews the stack of prod for a pull request from prod-plan, with read rights on the resources' {
+    BeforeAll {
+        # The text of a job: from its key under jobs to the next key at the same depth. The working copy on Windows
+        # has CRLF, and $ in multiline mode matches only before \n, so \s* takes the \r (AB#66)
+        function Get-WorkflowJob([string] $Name) {
+            $pattern = '(?ms)^  ' + [regex]::Escape($Name) + ':\s*$(.+?)(?=^  \S|\z)'
+            $match = [regex]::Match($iac, $pattern)
+            $match.Success | Should -BeTrue -Because "iac.yml has the job $Name"
+
+            return $match.Groups[1].Value
+        }
+
+        $whatIfJob = Get-WorkflowJob -Name 'what-if'
+        $deployJob = Get-WorkflowJob -Name 'deploy'
+    }
+
+    It 'previews the stack of prod from prod-plan, with read rights on the resources' {
         $iac | Should -Match '(?s)what-if:.+?environment: prod-plan'
         $iac | Should -Match 'az stack-whatif group create'
         $iac | Should -Match '--validation-level ProviderNoRbac'
@@ -462,6 +477,44 @@ Describe 'Workflow iac.yml' {
         $iac | Should -Match '(?s)deploy:.+?environment: prod'
         $iac | Should -Match 'az stack group create'
         $iac | Should -Match '--action-on-unmanage detachAll'
+    }
+
+    It 'runs on a pull request, on a push to main and on a manual run (AB#68)' {
+        $iac | Should -Match '(?s)^.*?on:\s+pull_request:\s+branches:\s+- main'
+        $iac | Should -Match '(?s)\n  push:\s+branches:\s+- main'
+        $iac | Should -Match '(?m)^  workflow_dispatch:\s*$'
+    }
+
+    It 'previews prod on every run, not only on a pull request (AB#68)' {
+        $whatIfJob | Should -Not -Match '(?m)^    if:'
+        $whatIfJob | Should -Match '(?m)^    environment: prod-plan\s*$'
+    }
+
+    It 'asks for the approval of prod only after the what-if of the same run (AB#68)' {
+        $deployJob | Should -Match '(?m)^    needs: what-if\s*$'
+        $deployJob | Should -Match "(?m)^    if: github.event_name != 'pull_request'\s*$"
+        $because = 'a failed what-if must stop the run before the approval'
+        $deployJob | Should -Not -Match 'always\(\)|failure\(\)|cancelled\(\)' -Because $because
+    }
+
+    It 'writes the what-if to the summary on every run and comments only on a pull request (AB#68)' {
+        $summary = '(?s)- name: Write the what-if to the summary\s+(?:#[^\n]*\n\s+)?env:.+?GITHUB_STEP_SUMMARY'
+        $whatIfJob | Should -Match $summary
+        $whatIfJob | Should -Match 'HEAD_SHA: \$\{\{ github.event.pull_request.head.sha \|\| github.sha \}\}'
+        $comment = "(?s)- name: Comment the what-if on the pull request\s+if: github.event_name == 'pull_request'"
+        $whatIfJob | Should -Match $comment
+    }
+
+    It 'names the what-if result after the pull request or the branch (AB#68)' {
+        $whatIfJob | Should -Match '--name "\$STACK-what-if-\$source-\$GITHUB_RUN_ID-\$GITHUB_RUN_ATTEMPT"'
+        $whatIfJob | Should -Match 'source="\$\{source:-\$GITHUB_REF_NAME\}"'
+    }
+
+    It 'previews main in the concurrency group of the deployment and cancels only an older pull request run (AB#68)' {
+        $whatIfJob | Should -Match "\|\| 'prod' \}\}"
+        $whatIfJob | Should -Match "cancel-in-progress: \$\{\{ github.event_name == 'pull_request' \}\}"
+        $deployJob | Should -Match '(?m)^      group: iac-prod\s*$'
+        $deployJob | Should -Match '(?m)^      cancel-in-progress: false\s*$'
     }
 
     It 'runs bash with pipefail, so a failed az before tee fails the step' {
