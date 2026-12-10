@@ -1,7 +1,7 @@
 # ADR 0004, ADR 0016 — infrastructure as code. A pull request that changes the environment template gets the what-if
-# of prod as a comment, computed by an identity that only reads; main deploys prod as a deployment stack after the
-# owner approves the run on the GitHub Environment prod. Both sign in to Azure with OpenID Connect and no secret
-# (ADR 0005, ADR 0016 revisions 2 and 3). Job names are unique across workflows.
+# of prod as a comment, computed by an identity that only reads; main deploys prod as a deployment stack and then
+# publishes the function apps, after the owner approves the run on the GitHub Environment prod. Both sign in to Azure
+# with OpenID Connect and no secret (ADR 0005, ADR 0016 revisions 2 and 3). Job names are unique across workflows.
 name: iac
 
 on:
@@ -15,10 +15,16 @@ on:
   push:
     branches:
       - main
+    # The template, or the code of the function apps and what builds it
     paths:
       - 'infra/bicepconfig.json'
       - 'infra/environment/**'
       - '.github/workflows/iac.yml'
+      - 'src/**'
+      - 'contracts/schemas/**'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
   workflow_dispatch:
 
 permissions:
@@ -172,3 +178,27 @@ jobs:
             --only-show-errors \
             --query "resources[].id" \
             --output tsv | sed 's#^/subscriptions/[^/]*##' | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Publish the function apps
+        # Each app gets the package of its project by zip deployment; on Flex Consumption it goes to the deployment
+        # container of the app, which the app reads with its identity (ADR 0006). The replay adapter stays disabled
+        # by its app setting until API Management (AB#67)
+        run: |
+          apps="$(az stack group show --name "$STACK" --resource-group "$RESOURCE_GROUP" \
+            --query 'outputs.functionApps.value[].[name, project]' --output tsv)"
+          echo "### Function apps" >> "$GITHUB_STEP_SUMMARY"
+          while IFS=$'\t' read -r name project; do
+            dotnet publish "$project" --configuration Release --output "publish/$name"
+            (cd "publish/$name" && zip -q -r "../$name.zip" .)
+            az functionapp deployment source config-zip \
+              --resource-group "$RESOURCE_GROUP" \
+              --name "$name" \
+              --src "publish/$name.zip" \
+              --only-show-errors \
+              --output none
+            echo "- \`$name\` from \`$project\`" >> "$GITHUB_STEP_SUMMARY"
+          done <<< "$apps"

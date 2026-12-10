@@ -123,3 +123,9 @@ resource sqlContainers 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/conta
 
 @description('Endpoint of the account.')
 output endpoint string = account.properties.documentEndpoint
+
+@description('Name of the account.')
+output name string = account.name
+
+@description('Name of the database.')
+output databaseName string = database.name

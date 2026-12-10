@@ -2,12 +2,14 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-11-05 (revision of original ADR-005) |
+| Status | Accepted 2026-11-05 (revision of original ADR-005); revision 1, 2026-12-09 |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
 | Supersedes | ADR-005 (original one-line version) |
 | Related | [0004](0004-ci-cd-platform.md), [0006](0006-compute-hosting.md), [0010](0010-api-management-ingestion-gateway.md), [0015](0015-ui-and-real-time-push.md) |
 | Traces to | NFR-SEC-01 (no static secrets), NFR-SEC-02 (least privilege), C4 L2 all containers |
+
+**Revision 1** (2026-12-09): the model is unchanged. The revision records how the function apps get their identities and roles in Azure, the one right that GitHub Actions gains to give them those roles, and how the ingress is protected until API Management exists ([Function apps in Azure](#function-apps-revision-1)).
 
 ## Context and Problem Statement
 
@@ -40,9 +42,32 @@ The original ADR selected Entra ID, OAuth 2.0 client credentials, RBAC and Key V
 | Ingestion Function | Service Bus, Cosmos DB | Managed identity | `Azure Service Bus Data Receiver` on its subscription; Cosmos DB built-in data contributor role scoped to the SignalLog database |
 | Admin/Query API | Cosmos DB, Service Bus, ARM | Managed identity | Cosmos DB built-in data reader role (plus contributor on `adapter-status`); `Data Sender` on `adapter-commands`; custom role limited to updating app settings on adapter Function apps ([0013](0013-adapter-control-plane.md)) |
 | Human users | UI and API | Entra ID sign-in ([OIDC, authorization code + PKCE](../standards/concepts-and-sources.md#oauth)) | App roles `SignalLog.Viewer`, `SignalLog.Admin` |
-| GitHub Actions | Azure Resource Manager | OIDC workload identity federation ([0004](0004-ci-cd-platform.md)) | Contributor on the environment's resource group only |
+| GitHub Actions | Azure Resource Manager | OIDC workload identity federation ([0004](0004-ci-cd-platform.md)) | Contributor on the environment's resource group only, and there the right to assign the roles of the function apps and no others (revision 1) |
 
 Key Vault remains for genuinely secret material that cannot be replaced by identity (for example, a third-party market data API key in [0011](0011-market-data-sourcing-and-licensing.md)). Access via Key Vault references and RBAC, not access policies.
+
+<a id="function-apps-revision-1"></a>
+
+### Function apps in Azure (revision 1)
+
+The environment template (`infra/environment`, [0016](0016-environments-and-infrastructure-as-code.md)) deploys the ingress, the ingestion and the adapters, each as its own function app on its own Flex Consumption plan ([0006](0006-compute-hosting.md)).
+
+- **Identities.** Each app has a system-assigned managed identity, which exists exactly as long as the app. The code signs in with it (`ManagedIdentityCredential`), and so does the Functions host: the host keeps its leases and the deployment package in blobs of the environment's storage account, which has shared keys turned off, and the deployment container is reached with the same identity[^ms-flex-deployment-settings].
+- **Roles.** Each identity gets only what its app needs:
+
+  | App | Role | Scope |
+  |---|---|---|
+  | every app | Storage Blob Data Owner | the storage account of the environment (host and deployment package)[^ms-functions-iac-flex] |
+  | every app | Monitoring Metrics Publisher | the Application Insights component; telemetry is sent with the identity (`APPLICATIONINSIGHTS_AUTHENTICATION_STRING`)[^ms-functions-iac-flex] |
+  | ingress | Azure Service Bus Data Sender | the topic `price-ticks` |
+  | ingestion | Azure Service Bus Data Receiver | the subscription `price-ticks/persist` |
+  | ingestion | Cosmos DB Built-in Data Contributor | the database `signallog` |
+  | adapters | — | no data role until API Management ([0010](0010-api-management-ingestion-gateway.md)) |
+
+  The names of the role assignments are derived from the resource ID of the app, which is known before the deployment starts, so the what-if of a pull request shows them. If an app is deleted and created again, its new identity cannot take over an assignment of the same name: the owner removes the old assignment first.
+- **Delegation to GitHub Actions.** Contributor cannot create role assignments. The identity that deploys an environment is therefore also Role Based Access Control Administrator on the environment's resource group, with a condition from the template *Constrain roles and principal types*: it may add or remove assignments of the four Azure roles in the table above, and only for service principals[^ms-delegate-role-conditions]. It cannot give itself, a user or a group any role, nor give anyone a broader role. The subscription baseline deploys this assignment, so a workflow cannot change it. The Cosmos DB role is not an Azure role but a role of the account's own data plane; Contributor creates it, so the condition does not limit it, and review of the template does.
+- **Ingress until API Management.** App Service authentication on the ingress accepts only Microsoft Entra access tokens whose audience is the app registration *SignalLog Ingress* and answers any other request with HTTP 401[^ms-app-service-auth-entra]. The registration accepts accounts of this directory only, asks for version 2 tokens and preauthorizes the Azure CLI for its scope `user_impersonation`, so the owner can call the ingress with `az account get-access-token`. An app registration lives in Microsoft Graph, outside Azure Resource Manager, so the owner creates it with `eng/azure/Initialize-IngressApplication.ps1` and the parameters file names its client ID. In [0010](0010-api-management-ingestion-gateway.md) API Management becomes the only caller.
+- **Adapters until API Management.** The replay adapter is deployed with its function disabled (`AzureWebJobs.ReplayAdapter.Disabled`): it has no way yet to get a token for the ingress.
 
 ### Consequences
 
@@ -78,3 +103,10 @@ Sources (checked 2026-11-04):
 - Service Bus: disable local (SAS) authentication with `disableLocalAuth`: https://learn.microsoft.com/azure/service-bus-messaging/disable-local-authentication
 - Cosmos DB for NoSQL: data-plane role-based access control and `disableLocalAuth`: https://learn.microsoft.com/azure/cosmos-db/how-to-connect-role-based-access-control
 - Key Vault: Azure RBAC is the recommended data-plane authorization model; access policies are legacy: https://learn.microsoft.com/azure/key-vault/general/rbac-access-policy
+
+Revision 1 sources (checked 2026-12-09):
+
+[^ms-flex-deployment-settings]: [Microsoft Learn, Create and manage function apps in the Flex Consumption plan](../references/index.md#ms-flex-deployment-settings), section Configure deployment settings.
+[^ms-functions-iac-flex]: [Microsoft Learn, Automate resource deployment for your function app in Azure Functions](../references/index.md#ms-functions-iac-flex), Flex Consumption plan, sections Create storage account, Deployment sources and Application configuration.
+[^ms-delegate-role-conditions]: [Microsoft Learn, Examples to delegate Azure role assignment management with conditions](../references/index.md#ms-delegate-role-conditions), section Example: Constrain roles and principal types.
+[^ms-app-service-auth-entra]: [Microsoft Learn, Configure your App Service or Azure Functions app to use Microsoft Entra sign-in](../references/index.md#ms-app-service-auth-entra), sections Allowed token audiences and Configure authentication settings.

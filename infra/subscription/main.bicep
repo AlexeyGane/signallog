@@ -98,6 +98,36 @@ var previewIdentitySpecs = [
 ]
 var pipelineIdentitySpecs = concat(deployIdentitySpecs, previewIdentitySpecs)
 
+// The roles that the environment template gives the function apps (infra/environment/modules/function-app.bicep).
+// The identity that deploys may assign these and no others, and only to service principals: the managed identities
+// of the apps (ADR 0005 revision 1). It cannot give itself or anyone else a broader role.
+var appRoleIds = [
+  'b7e6dc6d-f1e8-4753-8033-0f276bb0955b' // Storage Blob Data Owner
+  '3913510d-42f4-4e42-8a64-420c390055eb' // Monitoring Metrics Publisher
+  '69a216fc-b8fb-44d8-bc22-1f3c2cd27a39' // Azure Service Bus Data Sender
+  '4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0' // Azure Service Bus Data Receiver
+]
+var roleBasedAccessControlAdministratorRoleId = 'f58310d9-a9f6-439a-9e8d-f62e7b41a168'
+var appRoleList = join(appRoleIds, ', ')
+var assignmentAttribute = 'Microsoft.Authorization/roleAssignments'
+// The condition template "Constrain roles and principal types": one clause for adding a role assignment, which
+// reads the request, and one for removing it, which reads the existing assignment
+var delegationClauses = [
+  for action in [
+    { name: 'write', source: 'Request' }
+    { name: 'delete', source: 'Resource' }
+  ]: join(
+    [
+      '((!(ActionMatches{\'${assignmentAttribute}/${action.name}\'})) OR '
+      '(@${action.source}[${assignmentAttribute}:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {${appRoleList}}'
+      ' AND @${action.source}[${assignmentAttribute}:PrincipalType]'
+      ' ForAnyOfAnyValues:StringEqualsIgnoreCase {\'ServicePrincipal\'}))'
+    ],
+    ''
+  )
+]
+var delegationCondition = join(delegationClauses, ' AND ')
+
 // Each alert is a share of budgetAmount in percent: three on actual cost and one on the forecast (ADR 0000). The
 // names and the operator are those the portal gave the budget that the owner created by hand, so taking it over
 // leaves its alerts as they are.
@@ -151,6 +181,23 @@ module pipelineAccess 'modules/role-assignment.bicep' = [
       principalId: pipelineIdentities[i].outputs.principalId
       roleDefinitionId: identity.roleId
       roleDescription: identity.roleDescription
+    }
+    dependsOn: [
+      resourceGroups
+    ]
+  }
+]
+
+// The identity that deploys an environment may also assign the roles of the function apps there, and only those
+module pipelineDelegation 'modules/role-assignment.bicep' = [
+  for (identity, i) in deployIdentitySpecs: {
+    name: 'github-role-delegation-${identity.environment}'
+    scope: resourceGroup('rg-${workload}-${identity.environment}')
+    params: {
+      principalId: pipelineIdentities[i].outputs.principalId
+      roleDefinitionId: roleBasedAccessControlAdministratorRoleId
+      roleDescription: 'GitHub Actions gives the function apps of ${identity.environment} their roles (ADR 0005).'
+      condition: delegationCondition
     }
     dependsOn: [
       resourceGroups

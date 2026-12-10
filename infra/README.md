@@ -5,7 +5,7 @@ The Azure resources of SignalLog in Bicep ([ADR 0016](../docs/adr/0016-environme
 | Folder | Scope | Deployed by |
 |---|---|---|
 | `subscription` | the subscription: one resource group per environment, their tags, the monthly budget and the identities of GitHub Actions | the subscription owner, with `eng/azure/Deploy-AzureSubscription.ps1` |
-| `environment` | one environment in `rg-signallog-<env>`: monitoring, the storage of the function apps, Service Bus and Cosmos DB | GitHub Actions, with `.github/workflows/iac.yml`, after the owner approves the run |
+| `environment` | one environment in `rg-signallog-<env>`: monitoring, storage, Service Bus, Cosmos DB and the function apps of the ingress, the ingestion and the adapters | GitHub Actions, with `.github/workflows/iac.yml`, after the owner approves the run |
 
 `bicepconfig.json` raises the linter rules that guard against mistakes to errors. CI compiles every `.bicep` and `.bicepparam` file under `infra` with a pinned Bicep version and fails on any error.
 
@@ -36,7 +36,7 @@ pwsh -File eng/azure/Deploy-AzureSubscription.ps1
 
 The script deploys the template as the deployment stack `stack-signallog-subscription` and lists what the stack manages. It is safe to run again. The budget alerts go to the address you are signed in with; pass `-BudgetEmail` to use another one. The address is handed to Bicep in the environment variable `SIGNALLOG_BUDGET_EMAIL` and is not stored in the repository. When the budget exists already, the script reads its first day and hands it over in `SIGNALLOG_BUDGET_START`, so a run in a later month never moves the start of the budget.
 
-For each environment the script also deploys two identities in `rg-signallog-cicd` and writes `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` to their GitHub Environments as secrets: `id-signallog-github-<env>`, Contributor on `rg-signallog-<env>`, for the GitHub Environment `<env>`, and `id-signallog-github-<env>-plan` for `<env>-plan`, which may only read there and write the what-if results of deployment stacks (the custom role `SignalLog stack what-if reader`). Why the identity lives apart, and which subject it trusts: [ADR 0016, GitHub Actions identity](../docs/adr/0016-environments-and-infrastructure-as-code.md#github-actions-identity-revision-2).
+For each environment the script also deploys two identities in `rg-signallog-cicd` and writes `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` to their GitHub Environments as secrets: `id-signallog-github-<env>`, Contributor on `rg-signallog-<env>`, where it may also assign the roles of the function apps to their identities and no other role, for the GitHub Environment `<env>`, and `id-signallog-github-<env>-plan` for `<env>-plan`, which may only read there and write the what-if results of deployment stacks (the custom role `SignalLog stack what-if reader`). Why the identity lives apart, and which subject it trusts: [ADR 0016, GitHub Actions identity](../docs/adr/0016-environments-and-infrastructure-as-code.md#github-actions-identity-revision-2).
 
 To check the sign-in, run the workflow `iac` on `main` and watch it:
 
@@ -54,7 +54,7 @@ To check the result in the portal: **Resource groups** shows `rg-signallog-prod`
 What the template creates and how it is deployed is described in [ADR 0016, Environment template and pipeline](../docs/adr/0016-environments-and-infrastructure-as-code.md#environment-template-revision-3). Nobody deploys it by hand:
 
 - A pull request that changes `infra/environment`, `infra/bicepconfig.json` or `iac.yml` runs the job `what-if (prod)` as the identity that only reads. It previews the deployment stack `stack-signallog-prod`, so the result leaves out what has not changed since the last deployment and names what would be detached. The what-if appears as a comment on the pull request and in the summary of the run.
-- After the merge, `main` runs the job `deploy (prod)`. It waits until you approve it: open the run and select **Review deployments**, then **Approve and deploy**. It deploys the template as the deployment stack `stack-signallog-prod`, which detaches, and never deletes, a resource that leaves the template, and lists what the stack manages in the summary of the run.
+- After the merge, `main` runs the job `deploy (prod)`; a change under `src` runs it too. It waits until you approve it: open the run and select **Review deployments**, then **Approve and deploy**. It deploys the template as the deployment stack `stack-signallog-prod`, which detaches, and never deletes, a resource that leaves the template, then publishes the three function apps from `src` and lists both in the summary of the run.
 
 To deploy again without a change, run the workflow on `main`:
 
@@ -63,3 +63,19 @@ gh workflow run iac.yml --ref main
 ```
 
 Service Bus Standard has a base charge of about USD 10 a month from the moment the namespace exists; it is the largest line of [ADR 0000](../docs/adr/0000-cost-optimization-strategy.md). Cosmos DB stays free: the account has the free tier and refuses any throughput above 1000 RU/s.
+
+### Function apps
+
+Each app has its own Flex Consumption plan and a system-assigned identity with only the roles of [ADR 0005, Function apps in Azure](../docs/adr/0005-identity-and-access.md#function-apps-revision-1). Before the first deployment, create the app registration that the ingress accepts tokens for, once, as an owner of the directory:
+
+```powershell
+pwsh -File eng/azure/Initialize-IngressApplication.ps1
+```
+
+The script prints the client ID that `prod.bicepparam` names in `ingressClientId`. Until API Management exists (AB#67), the ingress answers HTTP 401 to a request without a token for this registration, and the replay adapter is deployed with its function disabled.
+
+To check the whole path after a deployment, send one tick with your own token and follow it into Cosmos DB through Application Insights:
+
+```powershell
+pwsh -File eng/azure/Send-TestTick.ps1
+```

@@ -1,7 +1,7 @@
-// The platform resources of one environment in rg-signallog-<env> (ADR 0016): monitoring, the storage of the function
-// apps, messaging and the database. GitHub Actions deploys it as the deployment stack stack-signallog-<env> with the
-// identity of the environment (iac.yml); a pull request shows its what-if. The function apps and their data roles
-// come with the story that deploys them.
+// The resources of one environment in rg-signallog-<env> (ADR 0016): monitoring, the storage of the function apps,
+// messaging, the database, and the function apps of the ingress, the ingestion and the adapters with their roles
+// (ADR 0005, ADR 0006). GitHub Actions deploys it as the deployment stack stack-signallog-<env> with the identity of
+// the environment and then publishes the code of the apps (iac.yml); a pull request shows its what-if.
 targetScope = 'resourceGroup'
 
 @description('The environment (ADR 0016).')
@@ -24,6 +24,10 @@ param logRetentionDays int = 30
 @description('Shared throughput of the database in RU/s, the free tier allowance (ADR 0000, ADR 0008).')
 @maxValue(1000)
 param cosmosThroughput int = 1000
+
+// The app registration comes from eng/azure/Initialize-IngressApplication.ps1, which the owner runs
+@description('Client ID of the app registration SignalLog Ingress: the audience of the tokens the ingress accepts.')
+param ingressClientId string
 
 // Workload name used in every resource name: <type>-signallog-<env> (ADR 0016, CAF abbreviations)
 var workload = 'signallog'
@@ -78,6 +82,79 @@ module database 'modules/database.bicep' = {
   }
 }
 
+// Names of the function apps: unique in Azure, because they are part of the host names
+var ingressName = 'func-${workload}-ingress-${environment}-${suffix}'
+var ingestionName = 'func-${workload}-ingestion-${environment}-${suffix}'
+var adaptersName = 'func-${workload}-adapters-${environment}-${suffix}'
+
+// The client of the Service Bus SDK and the trigger read the namespace from <section>__fullyQualifiedNamespace and
+// sign in with the identity of the app
+var serviceBusNamespaceSetting = { name: 'ServiceBus__fullyQualifiedNamespace', value: messaging.outputs.hostName }
+
+// Accepts a tick and sends it to the topic price-ticks; until API Management (AB#67) only Microsoft Entra tokens for
+// SignalLog Ingress reach it (ADR 0005)
+module ingress 'modules/function-app.bicep' = {
+  name: 'function-app-ingress'
+  params: {
+    name: ingressName
+    planName: 'asp-${workload}-ingress-${environment}'
+    location: location
+    tags: tags
+    storageAccountName: storage.outputs.name
+    insightsName: monitoring.outputs.insightsName
+    maximumInstanceCount: 10
+    appSettings: [
+      serviceBusNamespaceSetting
+    ]
+    serviceBusNamespaceName: messaging.outputs.name
+    serviceBusSenderTopic: messaging.outputs.topicName
+    authenticationClientId: ingressClientId
+  }
+}
+
+// Receives ticks from the subscription persist and writes them to Cosmos DB (ADR 0008, ADR 0009)
+module ingestion 'modules/function-app.bicep' = {
+  name: 'function-app-ingestion'
+  params: {
+    name: ingestionName
+    planName: 'asp-${workload}-ingestion-${environment}'
+    location: location
+    tags: tags
+    storageAccountName: storage.outputs.name
+    insightsName: monitoring.outputs.insightsName
+    maximumInstanceCount: 10
+    appSettings: [
+      serviceBusNamespaceSetting
+      { name: 'Cosmos__AccountEndpoint', value: database.outputs.endpoint }
+      { name: 'Cosmos__DatabaseName', value: database.outputs.databaseName }
+    ]
+    serviceBusNamespaceName: messaging.outputs.name
+    serviceBusReceiverSubscription: '${messaging.outputs.topicName}/persist'
+    cosmosAccountName: database.outputs.name
+    cosmosDatabaseName: database.outputs.databaseName
+  }
+}
+
+// The adapters send ticks to the ingress. The replay adapter stays disabled until it can sign in through API
+// Management (AB#67); it needs no data role
+module adapters 'modules/function-app.bicep' = {
+  name: 'function-app-adapters'
+  params: {
+    name: adaptersName
+    planName: 'asp-${workload}-adapters-${environment}'
+    location: location
+    tags: tags
+    storageAccountName: storage.outputs.name
+    insightsName: monitoring.outputs.insightsName
+    maximumInstanceCount: 1
+    appSettings: [
+      { name: 'Ingress__BaseAddress', value: 'https://${ingress.outputs.hostName}/' }
+      { name: 'ReplayAdapterSchedule', value: '*/10 * * * * *' }
+      { name: 'AzureWebJobs.ReplayAdapter.Disabled', value: 'true' }
+    ]
+  }
+}
+
 @description('Resource ID of the Application Insights component, which the function apps report to.')
 output insightsId string = monitoring.outputs.insightsId
 
@@ -89,3 +166,13 @@ output serviceBusHostName string = messaging.outputs.hostName
 
 @description('Endpoint of the Cosmos DB account, for the account endpoint of the ingestion.')
 output cosmosEndpoint string = database.outputs.endpoint
+
+@description('Names of the function apps and the projects that iac.yml publishes to them.')
+output functionApps { name: string, project: string }[] = [
+  { name: ingress.outputs.name, project: 'src/SignalLog.Ingress' }
+  { name: ingestion.outputs.name, project: 'src/SignalLog.Ingestion' }
+  { name: adapters.outputs.name, project: 'src/SignalLog.Adapters' }
+]
+
+@description('Host name of the ingress, where a tick is posted.')
+output ingressHostName string = ingress.outputs.hostName

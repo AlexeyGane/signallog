@@ -323,9 +323,87 @@ function Set-GitHubEnvironmentSecret {
     }
 }
 
+function Set-ApiApplication {
+    <#
+    .SYNOPSIS
+        Creates or updates the app registration of an API that accepts Microsoft Entra access tokens, and returns its
+        client ID.
+    .DESCRIPTION
+        The registration accepts accounts of this directory only. Its Application ID URI is api://<client ID>; it
+        asks for access tokens of version 2, whose issuer is the one that App Service authentication checks; it has
+        the delegated scope user_impersonation, which the Azure CLI may request without consent, so the owner can get
+        a token with az account get-access-token --scope api://<client ID>/user_impersonation. The service principal
+        lets Microsoft Entra ID issue tokens for the API in this directory. Safe to run again: an existing scope keeps
+        its ID. Microsoft Graph takes a new scope and the client that it preauthorizes in two requests, because a
+        client can be preauthorized only for a scope that exists.
+    #>
+    param([Parameter(Mandatory)] [string] $DisplayName)
+    # The first-party application of the Azure CLI
+    $azureCliAppId = '04b07795-8ddb-461a-bbee-02f9e1bf7b46'
+    $scopeValue = 'user_impersonation'
+
+    $query = '[0].{appId: appId, id: id, scopes: api.oauth2PermissionScopes}'
+    $json = (Invoke-AzCli @('ad', 'app', 'list', '--display-name', $DisplayName, '--query', $query,
+            '--output', 'json')) -join "`n"
+    $app = if ($json.Trim()) { $json | ConvertFrom-Json } else { $null }
+    if (-not $app) {
+        $json = (Invoke-AzCli @('ad', 'app', 'create', '--display-name', $DisplayName, '--sign-in-audience',
+                'AzureADMyOrg', '--query', '{appId: appId, id: id}', '--output', 'json')) -join "`n"
+        $app = $json | ConvertFrom-Json
+    }
+    $scope = @($app.PSObject.Properties['scopes'] ? $app.scopes : @()) | Where-Object { $_.value -eq $scopeValue }
+    $scopeId = if ($scope) { $scope.id } else { [Guid]::NewGuid().ToString() }
+
+    $api = @{
+        requestedAccessTokenVersion = 2
+        oauth2PermissionScopes      = @(
+            @{
+                id                      = $scopeId
+                value                   = $scopeValue
+                type                    = 'Admin'
+                isEnabled               = $true
+                adminConsentDisplayName = "Access $DisplayName"
+                adminConsentDescription = "Call $DisplayName as the signed-in user."
+            }
+        )
+    }
+    $url = "https://graph.microsoft.com/v1.0/applications/$($app.id)"
+    Invoke-GraphPatch -Url $url -Body @{ identifierUris = @("api://$($app.appId)"); api = $api }
+    $api['preAuthorizedApplications'] = @(@{ appId = $azureCliAppId; delegatedPermissionIds = @($scopeId) })
+    Invoke-GraphPatch -Url $url -Body @{ api = $api }
+
+    $principal = "$(Invoke-AzCli @('ad', 'sp', 'list', '--filter', "appId eq '$($app.appId)'", '--query', '[0].id',
+            '--output', 'tsv') | Select-Object -First 1)".Trim()
+    if (-not $principal) {
+        Invoke-AzCli @('ad', 'sp', 'create', '--id', $app.appId, '--output', 'none') | Out-Null
+    }
+    return $app.appId
+}
+
+function Invoke-GraphPatch {
+    <#
+    .SYNOPSIS
+        Sends a PATCH with a JSON body to Microsoft Graph through az rest, which signs in as the current user.
+    .DESCRIPTION
+        The body goes in a file, so no quoting of the command line can change it.
+    #>
+    param(
+        [Parameter(Mandatory)] [string] $Url,
+        [Parameter(Mandatory)] [hashtable] $Body
+    )
+    $file = New-TemporaryFile
+    try {
+        $Body | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $file.FullName -Encoding utf8NoBOM
+        Invoke-AzCli @('rest', '--method', 'patch', '--url', $Url, '--headers', 'Content-Type=application/json',
+            '--body', "@$($file.FullName)") | Out-Null
+    }
+    finally {
+        Remove-Item -LiteralPath $file.FullName -ErrorAction SilentlyContinue
+    }
+}
+
 Export-ModuleMember -Function @(
     'Invoke-AzCli', 'Get-AzureAccount', 'Resolve-BudgetContactEmail', 'Get-BudgetStartDate', 'Deploy-SubscriptionStack',
     'Get-StackOutput', 'Invoke-GhCli', 'Test-GitHubEnvironment', 'Set-GitHubEnvironmentSecret',
-    'Register-ResourceProvider'
-    'Wait-SubscriptionStack'
+    'Register-ResourceProvider', 'Wait-SubscriptionStack', 'Set-ApiApplication'
 )

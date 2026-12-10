@@ -1,0 +1,105 @@
+#Requires -Version 7.2
+<#
+.SYNOPSIS
+    Sends one tick to the ingress in Azure with the owner's token and follows it into Cosmos DB through Application
+    Insights (AB#66).
+.DESCRIPTION
+    Run by the owner, signed in with the Azure CLI. The script:
+    1. reads the host name of the ingress from the deployment stack and the client ID of SignalLog Ingress from
+       infra/environment/<env>.bicepparam;
+    2. checks that the ingress answers HTTP 401 without a token (App Service authentication, ADR 0005);
+    3. gets a token for api://<client ID>/user_impersonation, which the Azure CLI may request without consent;
+    4. posts the sample tick of contracts/samples/price-tick/v1 with a new event ID, the current time and a new
+       trace ID, and expects HTTP 202;
+    5. asks Application Insights every 20 seconds, for up to 5 minutes, for the telemetry of that trace ID and stops
+       when the ingestion has logged "Stored tick <event ID>".
+    The query uses the Azure CLI extension application-insights; the script adds it when it is missing.
+.PARAMETER Environment
+    The environment, prod by default.
+.EXAMPLE
+    pwsh -File eng/azure/Send-TestTick.ps1
+#>
+[CmdletBinding()]
+param(
+    [ValidateSet('dev', 'prod')] [string] $Environment = 'prod'
+)
+
+$ErrorActionPreference = 'Stop'
+Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath 'SignalLog.Azure.psm1') -Force
+
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$resourceGroup = "rg-signallog-$Environment"
+$stack = "stack-signallog-$Environment"
+
+function Write-Step([string] $Text) { Write-Host ''; Write-Host "==> $Text" -ForegroundColor Cyan }
+function Write-Ok([string] $Text) { Write-Host "    + $Text" -ForegroundColor Green }
+
+Write-Step '1. Ingress and app registration'
+$outputs = (Invoke-AzCli @('stack', 'group', 'show', '--name', $stack, '--resource-group', $resourceGroup,
+        '--query', 'outputs', '--output', 'json')) -join "`n" | ConvertFrom-Json
+$hostName = $outputs.ingressHostName.value
+$insightsId = $outputs.insightsId.value
+$parameterFile = Join-Path -Path (Join-Path -Path (Join-Path -Path $root -ChildPath 'infra') -ChildPath 'environment') `
+    -ChildPath "$Environment.bicepparam"
+$parameterText = Get-Content -Raw -LiteralPath $parameterFile
+$clientId = [regex]::Match($parameterText, "param ingressClientId = '([^']+)'").Groups[1].Value
+# host.json sets no route prefix, so the route is the whole path (IngressRoutes.TicksV1)
+$url = "https://$hostName/v1/ticks"
+Write-Ok "POST $url, audience api://$clientId"
+
+Write-Step '2. Without a token'
+$anonymous = Invoke-WebRequest -Uri $url -Method Post -Body '{}' -ContentType 'application/cloudevents+json' `
+    -SkipHttpErrorCheck
+if ($anonymous.StatusCode -ne 401) {
+    throw "Without a token the ingress answered HTTP $($anonymous.StatusCode), not 401."
+}
+Write-Ok 'HTTP 401'
+
+Write-Step '3. With the owner''s token'
+$token = "$(Invoke-AzCli @('account', 'get-access-token', '--scope', "api://$clientId/user_impersonation",
+        '--query', 'accessToken', '--output', 'tsv') | Select-Object -First 1)".Trim()
+$sample = Join-Path -Path (Join-Path -Path (Join-Path -Path (Join-Path -Path $root -ChildPath 'contracts') `
+                -ChildPath 'samples') -ChildPath 'price-tick') -ChildPath 'v1'
+$tick = Get-Content -Raw -LiteralPath (Join-Path -Path $sample -ChildPath 'valid-ttf-last.json') | ConvertFrom-Json
+$now = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+$traceId = [Guid]::NewGuid().ToString('N')
+$tick.id = [Guid]::CreateVersion7().ToString()
+$tick.time = $now
+$tick.traceparent = "00-$traceId-$([Guid]::NewGuid().ToString('N').Substring(0, 16))-01"
+$tick.data.eventTimeUtc = $now
+$response = Invoke-WebRequest -Uri $url -Method Post -Body ($tick | ConvertTo-Json -Depth 5) `
+    -ContentType 'application/cloudevents+json' -Headers @{ Authorization = "Bearer $token" } -SkipHttpErrorCheck
+if ($response.StatusCode -ne 202) {
+    throw "The ingress answered HTTP $($response.StatusCode), not 202: $($response.Content)"
+}
+Write-Ok "HTTP 202 for tick $($tick.id), trace $traceId"
+
+Write-Step '4. Application Insights'
+$extension = "$(Invoke-AzCli @('extension', 'list', '--query', "[?name=='application-insights'].name",
+        '--output', 'tsv') | Select-Object -First 1)".Trim()
+if (-not $extension) { Invoke-AzCli @('extension', 'add', '--name', 'application-insights') | Out-Null }
+$query = "union requests, dependencies, traces | where operation_Id == '$traceId' or message contains '$($tick.id)'" +
+    ' | project timestamp, itemType, role = cloud_RoleName, operation_Id, what = coalesce(name, message)' +
+    ' | order by timestamp asc'
+$deadline = [DateTime]::UtcNow.AddMinutes(5)
+$rows = @()
+do {
+    Start-Sleep -Seconds 20
+    $result = (Invoke-AzCli @('monitor', 'app-insights', 'query', '--ids', $insightsId, '--analytics-query', $query,
+            '--output', 'json')) -join "`n" | ConvertFrom-Json
+    $columns = @($result.tables[0].columns.name)
+    $rows = @($result.tables[0].rows | ForEach-Object {
+            $row = $_
+            $item = [ordered]@{}
+            for ($i = 0; $i -lt $columns.Count; $i++) { $item[$columns[$i]] = $row[$i] }
+            [pscustomobject]$item
+        })
+    $stored = @($rows | Where-Object { $_.what -like "Stored tick $($tick.id)*" })
+    Write-Host "    . $($rows.Count) item(s) so far" -ForegroundColor DarkGray
+} while (-not $stored -and [DateTime]::UtcNow -lt $deadline)
+
+$rows | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+if (-not $stored) { throw "Application Insights shows no 'Stored tick $($tick.id)' within 5 minutes." }
+$sameTrace = @($stored | Where-Object { $_.operation_Id -eq $traceId })
+if (-not $sameTrace) { throw "The tick is stored, but in operation $($stored[0].operation_Id), not in trace $traceId." }
+Write-Ok "stored in Cosmos DB by $($stored[0].role) in trace $traceId"

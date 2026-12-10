@@ -5,13 +5,14 @@
 .DESCRIPTION
     Run by the subscription owner, signed in with the Azure CLI (az login, then az account set to the subscription)
     and with the GitHub CLI as an administrator of the repository (gh auth status).
-    Deploys infra/subscription as the deployment stack stack-signallog-subscription: one resource group per
-    environment of main.bicepparam, with the tags app, env and repo, and the monthly budget with alerts at 50, 80 and
-    100 % of actual cost and at 100 % of forecast cost (ADR 0000, ADR 0016). For each environment it also deploys the
-    identity id-signallog-github-<env> in rg-signallog-cicd, which the jobs of the GitHub Environment <env> sign in
-    with and which is Contributor on rg-signallog-<env>, and the identity id-signallog-github-<env>-plan, which the
-    jobs of <env>-plan sign in with and which may only read there and write the what-if results of stacks; then it
-    writes AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID to each GitHub Environment as secrets (ADR 0004, ADR 0005, ADR 0016 revisions 2 and 3).
+    Deploys infra/subscription as the deployment stack stack-signallog-subscription: one resource group per environment
+    of main.bicepparam, with the tags app, env and repo, and the monthly budget with alerts at 50, 80 and 100 % of
+    actual cost and at 100 % of forecast cost (ADR 0000, ADR 0016). For each environment it also deploys the identity
+    id-signallog-github-<env> in rg-signallog-cicd, which the jobs of the GitHub Environment <env> sign in with and
+    which is Contributor on rg-signallog-<env> and may assign there the roles of the function apps, and the identity
+    id-signallog-github-<env>-plan, which the jobs of <env>-plan sign in with and which may only read there and write
+    the what-if results of stacks; then it writes AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID to each
+    GitHub Environment as secrets (ADR 0004, ADR 0005, ADR 0016 revisions 2 and 3).
     The GitHub Environments must exist first: eng/github/Initialize-GitHubSettings.ps1 creates them. The script
     also registers the resource providers that infra/environment uses, and only those: GitHub Actions deploys that
     template with rights on a resource group, and registration is an action at subscription scope.
@@ -61,6 +62,7 @@ $environmentProviders = @(
     'Microsoft.OperationalInsights'
     'Microsoft.ServiceBus'
     'Microsoft.Storage'
+    'Microsoft.Web'
 )
 $environments = @(Select-String -LiteralPath $parameters -Pattern "^\s+'(dev|prod)'" |
         ForEach-Object { $_.Matches[0].Groups[1].Value })

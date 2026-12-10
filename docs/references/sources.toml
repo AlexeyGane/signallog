@@ -1555,6 +1555,50 @@ stability = "living"
 note      = "--retention-interval: ISO 8601, between 1 day and 30 days; the examples use P5D, unlike the Learn article on stack what-if (PT1H to PT3H)"
 
 [[source]]
+id        = "ms-flex-deployment-settings"
+type      = "webpage"
+title     = "Create and manage function apps in the Flex Consumption plan"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/flex-consumption-how-to"
+accessed  = "2026-12-09"
+tier      = 1
+stability = "living"
+note      = "deployment container per app; with a system-assigned identity, Storage Blob Data Contributor on the deployment storage account"
+
+[[source]]
+id        = "ms-functions-iac-flex"
+type      = "webpage"
+title     = "Automate resource deployment for your function app in Azure Functions"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/functions-infrastructure-as-code"
+accessed  = "2026-12-09"
+tier      = 1
+stability = "living"
+note      = "Flex Consumption: functionAppConfig, AzureWebJobsStorage__accountName, APPLICATIONINSIGHTS_AUTHENTICATION_STRING with Monitoring Metrics Publisher"
+
+[[source]]
+id        = "ms-delegate-role-conditions"
+type      = "webpage"
+title     = "Examples to delegate Azure role assignment management with conditions"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/role-based-access-control/delegate-role-assignments-examples"
+accessed  = "2026-12-09"
+tier      = 1
+stability = "living"
+note      = "condition template Constrain roles and principal types, condition version 2.0"
+
+[[source]]
+id        = "ms-app-service-auth-entra"
+type      = "webpage"
+title     = "Configure your App Service or Azure Functions app to use Microsoft Entra sign-in"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/app-service/configure-authentication-provider-aad"
+accessed  = "2026-12-09"
+tier      = 1
+stability = "living"
+note      = "allowed token audiences; HTTP 401 for unauthenticated requests to an API"
+
+[[source]]
 id        = "ms-deployment-stacks"
 type      = "webpage"
 title     = "Create and deploy Azure deployment stacks in Bicep"
