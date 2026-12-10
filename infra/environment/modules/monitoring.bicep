@@ -52,3 +52,6 @@ output insightsId string = insights.id
 
 @description('Resource ID of the Log Analytics workspace.')
 output workspaceId string = workspace.id
+
+@description('Name of the Application Insights component.')
+output insightsName string = insights.name

@@ -58,3 +58,9 @@ resource priceTickSubscriptions 'Microsoft.ServiceBus/namespaces/topics/subscrip
 
 @description('Host name of the namespace.')
 output hostName string = '${namespace.name}.servicebus.windows.net'
+
+@description('Name of the namespace.')
+output name string = namespace.name
+
+@description('Name of the topic of the ticks.')
+output topicName string = priceTicks.name

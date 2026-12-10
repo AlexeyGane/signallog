@@ -80,7 +80,7 @@ GitHub Actions signs in to Azure as one user-assigned managed identity per envir
 
 ### Environment template and pipeline (revision 3)
 
-The platform resources of an environment are one template, `infra/environment/main.bicep`, with one parameters file per environment (`prod.bicepparam`). The function apps and the data roles of [0005](0005-identity-and-access.md) are not in it yet: they come with the story that deploys the apps, because a role assignment needs the identity of an app.
+The platform resources of an environment are one template, `infra/environment/main.bicep`, with one parameters file per environment (`prod.bicepparam`). Since 2026-12-09 it also holds the function apps with their identities and roles ([0005](0005-identity-and-access.md) revision 1); the deployment job publishes their code after the stack.
 
 - **Resources.** Log Analytics with a daily cap and a workspace-based Application Insights component ([0007](0007-observability.md)); a storage account for the function apps ([0006](0006-compute-hosting.md)); a Service Bus Standard namespace with the topic `price-ticks` and the subscriptions `persist` and `live-push` ([0009](0009-event-driven-ingestion.md)); a Cosmos DB for NoSQL account on the free tier with the database `signallog` and the containers `price-ticks` and `latest-prices`, as the local emulator has them ([0008](0008-data-storage.md)). Names follow `<type>-signallog-<env>`; names that must be unique in all of Azure end with six characters derived from the resource group.
 - **Sign-in.** Shared keys are off on the storage account, Service Bus and Cosmos DB, so only Microsoft Entra ID can sign in ([0005](0005-identity-and-access.md)).
