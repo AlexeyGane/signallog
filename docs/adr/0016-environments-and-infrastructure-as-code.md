@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed; revision 3, 2026-12-08 |
+| Status | Proposed; revision 4, 2026-12-10 |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
 | Related | [0000](0000-cost-optimization-strategy.md), [0004](0004-ci-cd-platform.md), [0005](0005-identity-and-access.md), [0008](0008-data-storage.md) |
@@ -13,6 +13,8 @@
 **Revision 2** (2026-12-08): the decision is unchanged. The subscription baseline also deploys the identity that GitHub Actions signs in with for each environment, in a resource group of its own, `rg-signallog-cicd`, and the GitHub Environment that the identity trusts admits only `main` ([GitHub Actions identity](#github-actions-identity-revision-2)).
 
 **Revision 3** (2026-12-08): the decision is unchanged. The platform resources of an environment are one template that GitHub Actions deploys as a deployment stack after the owner approves the run; a pull request gets its what-if from a second identity that only reads ([Environment template and pipeline](#environment-template-revision-3)).
+
+**Revision 4** (2026-12-10): the decision is unchanged. A run on `main` also computes the what-if of the commit it deploys and asks for the approval only after it, so the owner approves with the preview on the same page ([What-if before the approval](#what-if-before-approval-revision-4)).
 
 ## Context and Problem Statement
 
@@ -89,10 +91,21 @@ The platform resources of an environment are one template, `infra/environment/ma
 - **Deployment.** The workflow `iac.yml` deploys the template on `main` as the deployment stack `stack-signallog-<env>` with `detachAll` and no deny settings, like the subscription baseline. The job runs in the GitHub Environment `prod`, which waits for the owner to approve it; the owner is the only reviewer, so self-review is allowed. GitHub offers required reviewers on the free plan for public repositories, and a job does not get the secrets of the environment before it is approved[^gh-actions-environments].
 - **Preview.** A pull request that changes the template gets the what-if of the stack `stack-signallog-prod` as a comment. The job runs in the GitHub Environment `prod-plan`, which admits any branch, as a second identity, `id-signallog-github-prod-plan`. Its only role on `rg-signallog-prod` is the custom role `SignalLog stack what-if reader`: read every resource, run the what-if of a deployment, and create and read the what-if results of deployment stacks. It can't deploy, and it can't delete the results; Azure does that itself. A pull request can therefore read `prod` but never change it; Microsoft describes the same split into a read-only identity for the plan and a read-write identity for the environment with approvers[^ms-iac-github-actions]. Reader alone isn't enough: a what-if of a stack is not an operation but a resource of type `Microsoft.Resources/deploymentStacksWhatIfResults`, so it needs `deploymentStacksWhatIfResults/write`[^ms-stack-what-if]. The article names only that action and says that Reader with `ProviderNoRbac` is enough; it isn't. On 2026-12-09 the first pull request (#73) failed with AuthorizationFailed on `Microsoft.Resources/deployments/whatIf/action`: the stack what-if runs the what-if of a deployment named after the result. That action is the one the what-if of a deployment needs; it predicts changes and deploys nothing, so the role grants it, and not `deployments/write`. With the validation level `ProviderNoRbac`, what-if checks read rights on the resources of the template instead of write rights[^ms-deploy-what-if]. The what-if of a stack is chosen over the what-if of a deployment for three reasons[^ms-stack-what-if]: it names the resources the stack would detach; it leaves out properties that haven't changed since the stack was last deployed, for stacks deployed on or after 2026-08-13; and it works before the stack exists, when it reports the stack as new. The result is kept for one hour (`PT1H`) and Azure then deletes it. A scope holds at most 800 what-if results, apart from the limits on deployments and stacks[^ms-stack-what-if]; with one result per run, kept for an hour, `rg-signallog-prod` stays far below that. The sources disagree on the retention interval: the Learn article on stack what-if allows `PT1H` to `PT3H`[^ms-stack-what-if], while the Azure CLI reference says from 1 to 30 days and uses `P5D` in its examples[^ms-cli-stack-whatif-group]. The decision follows the article, and Azure confirmed it: on 2026-12-09 the what-if of the subscription stack ran with `PT1H`. What-if can't show role assignments: their names come from `guid()` over the principal ID of an identity, which Azure knows only during the deployment. It reports them as Unsupported, warns that the result is not deterministic, and lists the assignments that the stack already manages as possibly detached. The deployment computes the same names, so nothing is detached; and with `detachAll` a detached assignment would stay in Azure. After a deployment, the list of resources of the stack shows the assignments. The script `Deploy-AzureSubscription.ps1 -WhatIf` uses the what-if of the subscription stack in the same way.
 
+<a id="what-if-before-approval-revision-4"></a>
+
+### What-if before the approval (revision 4)
+
+Until revision 4 the job `what-if (prod)` ran only on a pull request, so the run on `main` that waited for the approval showed it as skipped (run 48540871077, 2026-12-10). The owner approved without a preview of what the run would deploy. The what-if of the pull request doesn't replace it: it previews the head of the branch against Azure at that moment, another merge can change `main` before the deployment, and a pull request that changes only the code of the function apps gets no what-if at all.
+
+- **Every run.** The job `what-if (prod)` runs on a pull request, on a push to `main` and on a manual run, always in the GitHub Environment `prod-plan` as the identity that only reads ([revision 3](#environment-template-revision-3)). `prod-plan` admits any branch, so `main` needs no new identity and no new role.
+- **Summary.** The job writes the what-if to its summary on every run, with the commit it previews; a pull request still gets it as a comment as well. When a job finishes, GitHub shows its summary on the summary page of the run[^gh-actions-workflow-commands].
+- **Order.** The job `deploy (prod)` needs `what-if (prod)`. A job that references an environment proceeds only after its protection rules pass[^gh-actions-environments], and it starts only after the jobs it needs, so the request to approve appears on the page of the run after the what-if, next to its summary. A failed what-if fails the run before the request.
+- **Concurrency.** On `main` the what-if joins the concurrency group `iac-prod` of the deployment, so it doesn't run while a deployment of an earlier run is still running, and it previews what that deployment left in Azure. A group has at most one running job, and a newly queued job replaces the pending one[^gh-actions-concurrency]: of two runs that wait, only the newer deploys, and it deploys the newer commit. On a pull request a new push still cancels the older what-if.
+
 ### Pipeline integration
 
-- PR: `az deployment group what-if` output posted as a PR comment ([0004](0004-ci-cd-platform.md)).
-- `main`: deploy `dev`; `prod` deploys after manual approval on the GitHub Environment. Until `dev` exists, `main` deploys `prod` after the approval ([revision 3](#environment-template-revision-3)).
+- PR: the what-if of the stack posted as a PR comment ([0004](0004-ci-cd-platform.md), [revision 3](#environment-template-revision-3)).
+- `main`: deploy `dev`; `prod` deploys after manual approval on the GitHub Environment. Until `dev` exists, `main` deploys `prod` after the approval ([revision 3](#environment-template-revision-3)), and the approval follows the what-if of the same commit ([revision 4](#what-if-before-approval-revision-4)).
 
 ### Consequences
 
@@ -149,3 +162,5 @@ Sources (checked 2026-11-04):
 [^ms-stack-what-if]: [Microsoft Learn, Preview deployment stack changes by using what-if](../references/index.md#ms-stack-what-if), sections How stack what-if results differ from deployment what-if, Limitations, Noise reduction and Run what-if before you create or update a stack.
 [^ms-cli-stack-whatif-group]: [Microsoft Learn, az stack-whatif group](../references/index.md#ms-cli-stack-whatif-group), parameter `--retention-interval` of `az stack-whatif group create`.
 [^ms-deploy-what-if]: [Microsoft Learn, Bicep what-if: preview changes before deployment](../references/index.md#ms-deploy-what-if), section What-if commands.
+[^gh-actions-workflow-commands]: [GitHub Docs, Workflow commands for GitHub Actions](../references/index.md#gh-actions-workflow-commands), section Adding a job summary.
+[^gh-actions-concurrency]: [GitHub Docs, Control the concurrency of workflows and jobs](../references/index.md#gh-actions-concurrency), the passages on running and pending jobs and on `cancel-in-progress`.

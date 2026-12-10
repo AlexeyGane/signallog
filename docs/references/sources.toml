@@ -824,6 +824,28 @@ stability = "living"
 note      = "the subject of a job with an environment is repo:...:environment:<name>; repositories created after 2026-07-15 use the immutable format with owner and repository IDs"
 
 [[source]]
+id        = "gh-actions-workflow-commands"
+type      = "webpage"
+title     = "Workflow commands for GitHub Actions"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands"
+accessed  = "2026-12-10"
+tier      = 1
+stability = "living"
+note      = "section Adding a job summary: when a job finishes, its step summaries become one job summary on the workflow run summary page; at most 1 MiB per step"
+
+[[source]]
+id        = "gh-actions-concurrency"
+type      = "webpage"
+title     = "Control the concurrency of workflows and jobs"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency"
+accessed  = "2026-12-10"
+tier      = 1
+stability = "living"
+note      = "at most one running job in a group; by default a newly queued job replaces the pending one; cancel-in-progress also cancels the running one; the group may be an expression"
+
+[[source]]
 id        = "gh-2026-10-14-workflow-lockfiles"
 type      = "post-weblog"
 title     = "GitHub Actions workflow lockfiles in public preview"

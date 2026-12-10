@@ -1,7 +1,8 @@
-# ADR 0004, ADR 0016 — infrastructure as code. A pull request that changes the environment template gets the what-if
-# of prod as a comment, computed by an identity that only reads; main deploys prod as a deployment stack and then
-# publishes the function apps, after the owner approves the run on the GitHub Environment prod. Both sign in to Azure
-# with OpenID Connect and no secret (ADR 0005, ADR 0016 revisions 2 and 3). Job names are unique across workflows.
+# ADR 0004, ADR 0016 — infrastructure as code. Every run computes the what-if of prod with an identity that only
+# reads: a pull request that changes the environment template gets it as a comment, and a run on main writes it to the
+# summary before it asks for the approval. After the owner approves the run on the GitHub Environment prod, main
+# deploys prod as a deployment stack and then publishes the function apps. Both identities sign in to Azure with
+# OpenID Connect and no secret (ADR 0005, ADR 0016 revisions 2 to 4). Job names are unique across workflows.
 name: iac
 
 on:
@@ -47,20 +48,21 @@ env:
 jobs:
   what-if:
     name: what-if (prod)
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The federated credential of id-signallog-github-prod-plan accepts only the jobs of this GitHub Environment,
     # and the identity may only read rg-signallog-prod and write what-if results there: a pull request can preview
     # prod but never change it
     environment: prod-plan
+    # A new push to a pull request cancels its older what-if. On main the what-if shares the group of the deployment,
+    # so it waits for a deployment that is still running and previews what that deployment left in Azure
     concurrency:
-      group: iac-what-if-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
+      group: iac-${{ github.event.pull_request && format('what-if-{0}', github.event.pull_request.number) || 'prod' }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     permissions:
       contents: read
       id-token: write # the OIDC token that Microsoft Entra ID exchanges for a token of the identity
-      pull-requests: write # the comment with the what-if
+      pull-requests: write # the comment with the what-if on a pull request
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -82,15 +84,19 @@ jobs:
       - name: What-if of the stack of prod
         # A deployment stack what-if leaves out what has not changed since the last deployment of the stack and
         # names what would be detached. ProviderNoRbac checks read rights on the resources instead of write rights;
-        # the result itself is a resource that Azure deletes after an hour (ADR 0016 revision 3)
+        # the result itself is a resource that Azure deletes after an hour (ADR 0016 revision 3). A failed what-if
+        # fails the job, and the deployment, which needs it, never asks for the approval
         env:
           PR: ${{ github.event.pull_request.number }}
         run: |
           subscription="$(az account show --query id --output tsv)"
           group_id="/subscriptions/$subscription/resourceGroups/$RESOURCE_GROUP"
           stack_id="$group_id/providers/Microsoft.Resources/deploymentStacks/$STACK"
+          # pr78 for a pull request, main for a push or a manual run
+          source="${PR:+pr$PR}"
+          source="${source:-$GITHUB_REF_NAME}"
           az stack-whatif group create \
-            --name "$STACK-what-if-pr$PR-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --name "$STACK-what-if-$source-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
             --resource-group "$RESOURCE_GROUP" \
             --stack-id "$stack_id" \
             --template-file "$TEMPLATE" \
@@ -102,15 +108,14 @@ jobs:
             --no-color \
             --only-show-errors | tee what-if.txt
 
-      - name: Comment the what-if on the pull request
+      - name: Write the what-if to the summary
+        # The summary of a finished job shows on the page of the run, next to the request to approve the deployment
         env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # The head of the branch on a pull request, the commit that the run deploys on main
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          marker='<!-- iac-what-if -->'
           {
-            echo "$marker"
+            echo '<!-- iac-what-if -->'
             echo "### What-if of the stack \`$STACK\` at ${HEAD_SHA::7}"
             echo
             echo '```text'
@@ -119,6 +124,14 @@ jobs:
             echo '```'
           } > comment.md
           cat comment.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment the what-if on the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          marker='<!-- iac-what-if -->'
           id="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
             --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1)"
           if [[ -n "$id" ]]; then
@@ -129,6 +142,8 @@ jobs:
 
   deploy:
     name: deploy (prod)
+    # GitHub asks for the approval when the job starts, so only after the what-if of the same commit has finished
+    needs: what-if
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
