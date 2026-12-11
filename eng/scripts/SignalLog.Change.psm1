@@ -735,10 +735,69 @@ function Wait-Deployment {
         if (-not $run) { Start-Sleep -Seconds 10 }
     }
     if (-not $run) { throw "The $Workflow workflow did not start for $Sha." }
-    $w = Invoke-Gh @('run', 'watch', [string] $run.Id, '--repo', $ctx.Repository, '--exit-status', '--interval', '15')
-    if ($w.ExitCode -ne 0) { throw "The $Workflow workflow failed: $($run.Url)" }
+    $conclusion = Wait-WorkflowRun -Run $run -Workflow $Workflow
+    if ($conclusion -ne 'success') { throw "The $Workflow workflow failed ($conclusion): $($run.Url)" }
     Write-ChangeOk "$Workflow run $($run.Id) succeeded"
     return $run
+}
+
+function Wait-WorkflowRun {
+    <#
+    .SYNOPSIS
+        Polls a workflow run until it completes and prints each change of its state; returns its conclusion.
+    .DESCRIPTION
+        Replaces gh run watch, whose output the caller captured, so a run that waited showed nothing (AB#68). A
+        pending run names the other runs of the workflow that hold its concurrency group, for example a deployment
+        that waits for an approval, with their links; a job that waits for an approval names the run to review.
+    #>
+    param(
+        [Parameter(Mandatory)] [pscustomobject] $Run,
+        [Parameter(Mandatory)] [string] $Workflow,
+        [int] $IntervalSeconds = 15
+    )
+    $ctx = Get-ChangeContext
+    $jq = '"\(.status) \(.conclusion)", (.jobs[] | "\(.status)|\(.name)")'
+    $last = $null
+    while ($true) {
+        $arguments = @('run', 'view', [string] $Run.Id, '--repo', $ctx.Repository)
+        $r = Invoke-Gh ($arguments + @('--json', 'status,conclusion,jobs', '--jq', $jq))
+        $lines = @($r.Output | Where-Object { $_ })
+        if ($r.ExitCode -ne 0 -or -not $lines) { Start-Sleep -Seconds $IntervalSeconds; continue }
+        $status, $conclusion = ([string] $lines[0]).Trim() -split ' ', 2
+        $jobs = @($lines | Select-Object -Skip 1 | ForEach-Object {
+                $jobStatus, $name = ([string] $_) -split '\|', 2
+                [pscustomobject]@{ Status = $jobStatus; Name = $name }
+            })
+        $state = "$status; " + (($jobs | ForEach-Object { "$($_.Name): $($_.Status)" }) -join ', ')
+        if ($state -ne $last) {
+            Write-Host "    $Workflow run $($Run.Id): $state"
+            if ($status -in @('pending', 'queued')) { Write-RunBlocker -Run $Run -Workflow $Workflow }
+            if ($jobs | Where-Object { $_.Status -eq 'waiting' }) {
+                Write-Host "    ! Waiting for your approval: Review deployments on $($Run.Url)" -ForegroundColor Yellow
+            }
+            $last = $state
+        }
+        if ($status -eq 'completed') { return $conclusion }
+        Start-Sleep -Seconds $IntervalSeconds
+    }
+}
+
+function Write-RunBlocker {
+    <# Prints the other unfinished runs of the workflow: one of them holds the concurrency group of a pending run. #>
+    param([Parameter(Mandatory)] [pscustomobject] $Run, [Parameter(Mandatory)] [string] $Workflow)
+    $ctx = Get-ChangeContext
+    $jq = '.[] | select(.status != "completed") | "\(.databaseId) \(.status) \(.headSha[0:7]) \(.url)"'
+    $arguments = @('run', 'list', '--repo', $ctx.Repository, '--workflow', $Workflow, '--limit', '20')
+    $r = Invoke-Gh ($arguments + @('--json', 'databaseId,status,headSha,url', '--jq', $jq))
+    $others = @($r.Output | Where-Object { $_ -and ([string] $_ -split ' ')[0] -ne [string] $Run.Id })
+    if (-not $others) { return }
+    $message = "    ! Another $Workflow run holds the concurrency group; this run starts after it finishes:"
+    Write-Host $message -ForegroundColor Yellow
+    foreach ($line in $others) {
+        $id, $status, $sha, $url = ([string] $line) -split ' ', 4
+        $what = if ($status -eq 'waiting') { 'waits for an approval: approve or reject it' } else { $status }
+        Write-Host "      run $id at $sha, $($what): $url" -ForegroundColor Yellow
+    }
 }
 
 # --- The whole change ------------------------------------------------------------
@@ -932,5 +991,6 @@ Export-ModuleMember -Function @(
     'Expand-ChangeText', 'Get-StagedSourcePath', 'Resolve-CheckRun', 'ConvertFrom-RunList', 'Format-ReviewProgress', 'Invoke-ResultCheck',
     'Find-BoardItem', 'New-BoardItem', 'Get-BoardItem', 'Set-BoardItemField', 'Set-BoardItemState', 'Test-BoardComment', 'Add-BoardComment', 'Add-BoardAttachment',
     'Get-BlobId', 'Test-Baseline', 'Test-StagedBlob', 'Test-PullRequestHead', 'Test-WorkingTreeChange', 'Test-ChangeBranch', 'Update-MainBranch', 'Test-MainInOtherWorktree', 'Reset-PreparedFile', 'Copy-StagedFile', 'New-SignedCommit',
-    'Get-ChangePullRequest', 'New-ChangePullRequest', 'Wait-PullRequestCheck', 'Get-ReviewThreadCount', 'Wait-ReviewAndMerge', 'Wait-Deployment'
+    'Get-ChangePullRequest', 'New-ChangePullRequest', 'Wait-PullRequestCheck', 'Get-ReviewThreadCount', 'Wait-ReviewAndMerge', 'Wait-Deployment',
+    'Wait-WorkflowRun'
 )

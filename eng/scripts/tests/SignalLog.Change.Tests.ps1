@@ -713,28 +713,102 @@ Describe 'Test-BoardComment' {
 }
 
 Describe 'Wait-Deployment' {
+    BeforeEach {
+        Mock -ModuleName SignalLog.Change Start-Sleep { }
+    }
+
     It 'waits for the run to appear instead of watching run "null"' {
         $global:SignalLogChangeTestCalls = 0
-        Mock -ModuleName SignalLog.Change Start-Sleep { }
+        Mock -ModuleName SignalLog.Change Wait-WorkflowRun { 'success' }
         Mock -ModuleName SignalLog.Change Invoke-Gh {
-            if ($Arguments[1] -eq 'list') {
-                $global:SignalLogChangeTestCalls++
-                if ($global:SignalLogChangeTestCalls -lt 3) { [pscustomobject]@{ ExitCode = 0; Output = @() } }
-                else { [pscustomobject]@{ ExitCode = 0; Output = @('555 https://example.test/runs/555') } }
-            }
-            else { [pscustomobject]@{ ExitCode = 0; Output = @() } }
+            $global:SignalLogChangeTestCalls++
+            if ($global:SignalLogChangeTestCalls -lt 3) { [pscustomobject]@{ ExitCode = 0; Output = @() } }
+            else { [pscustomobject]@{ ExitCode = 0; Output = @('555 https://example.test/runs/555') } }
         }
         $run = Wait-Deployment -Sha 'abc' 6>$null
         $run.Id | Should -Be 555
-        Should -Invoke -ModuleName SignalLog.Change Invoke-Gh -ParameterFilter { $Arguments[1] -eq 'watch' -and $Arguments[2] -eq '555' } -Times 1
+        Should -Invoke -ModuleName SignalLog.Change Wait-WorkflowRun -ParameterFilter { $Run.Id -eq 555 } -Times 1
         Remove-Variable -Name SignalLogChangeTestCalls -Scope Global
     }
-    It 'throws when the run fails' {
+
+    It 'throws with the conclusion when the run does not succeed' {
+        Mock -ModuleName SignalLog.Change Wait-WorkflowRun { 'failure' }
         Mock -ModuleName SignalLog.Change Invoke-Gh {
-            if ($Arguments[1] -eq 'list') { [pscustomobject]@{ ExitCode = 0; Output = @('7 https://example.test/runs/7') } }
-            else { [pscustomobject]@{ ExitCode = 1; Output = @() } }
+            [pscustomobject]@{ ExitCode = 0; Output = @('7 https://example.test/runs/7') }
         }
-        { Wait-Deployment -Sha 'abc' 6>$null } | Should -Throw '*failed*'
+        { Wait-Deployment -Sha 'abc' 6>$null } | Should -Throw '*failed (failure)*'
+    }
+}
+
+Describe 'Wait-WorkflowRun (AB#68)' {
+    BeforeEach {
+        Mock -ModuleName SignalLog.Change Start-Sleep { }
+        $run = [pscustomobject]@{ Id = 900; Url = 'https://example.test/runs/900' }
+    }
+
+    It 'returns the conclusion of the completed run' {
+        Mock -ModuleName SignalLog.Change Invoke-Gh {
+            [pscustomobject]@{ ExitCode = 0; Output = @('completed success', 'completed|deploy (prod)') }
+        }
+        Wait-WorkflowRun -Run $run -Workflow 'iac.yml' 6>$null | Should -Be 'success'
+    }
+
+    It 'names the run that holds the concurrency group of a pending run, with its link' {
+        $global:SignalLogChangeTestViews = 0
+        Mock -ModuleName SignalLog.Change Invoke-Gh {
+            if ($Arguments[1] -eq 'list') {
+                return [pscustomobject]@{
+                    ExitCode = 0
+                    Output   = @(
+                        '900 pending 439652a https://example.test/runs/900'
+                        '800 waiting 6817060 https://example.test/runs/800'
+                    )
+                }
+            }
+            $global:SignalLogChangeTestViews++
+            if ($global:SignalLogChangeTestViews -eq 1) {
+                return [pscustomobject]@{ ExitCode = 0; Output = @('pending null', 'pending|what-if (prod)') }
+            }
+
+            return [pscustomobject]@{ ExitCode = 0; Output = @('completed success', 'completed|what-if (prod)') }
+        }
+        $output = Wait-WorkflowRun -Run $run -Workflow 'iac.yml' 6>&1 | ForEach-Object { "$_" }
+        $output | Should -Contain '      run 800 at 6817060, waits for an approval: approve or reject it: https://example.test/runs/800'
+        ($output -join "`n") | Should -Not -Match 'run 900 at'
+        Remove-Variable -Name SignalLogChangeTestViews -Scope Global
+    }
+
+    It 'asks for the approval once while a job waits for it' {
+        $global:SignalLogChangeTestViews = 0
+        Mock -ModuleName SignalLog.Change Invoke-Gh {
+            $global:SignalLogChangeTestViews++
+            if ($global:SignalLogChangeTestViews -le 3) {
+                return [pscustomobject]@{
+                    ExitCode = 0
+                    Output   = @('waiting null', 'completed|what-if (prod)', 'waiting|deploy (prod)')
+                }
+            }
+
+            return [pscustomobject]@{ ExitCode = 0; Output = @('completed success', 'completed|deploy (prod)') }
+        }
+        $output = Wait-WorkflowRun -Run $run -Workflow 'iac.yml' 6>&1 | ForEach-Object { "$_" }
+        $approval = @($output | Where-Object { $_ -match 'Waiting for your approval' })
+        $approval.Count | Should -Be 1
+        $approval[0] | Should -Match 'https://example.test/runs/900'
+        Should -Invoke -ModuleName SignalLog.Change Invoke-Gh -ParameterFilter { $Arguments[1] -eq 'list' } -Times 0
+        Remove-Variable -Name SignalLogChangeTestViews -Scope Global
+    }
+
+    It 'keeps polling when gh fails for a moment' {
+        $global:SignalLogChangeTestViews = 0
+        Mock -ModuleName SignalLog.Change Invoke-Gh {
+            $global:SignalLogChangeTestViews++
+            if ($global:SignalLogChangeTestViews -eq 1) { return [pscustomobject]@{ ExitCode = 1; Output = @() } }
+
+            return [pscustomobject]@{ ExitCode = 0; Output = @('completed failure', 'completed|deploy (prod)') }
+        }
+        Wait-WorkflowRun -Run $run -Workflow 'iac.yml' 6>$null | Should -Be 'failure'
+        Remove-Variable -Name SignalLogChangeTestViews -Scope Global
     }
 }
 
