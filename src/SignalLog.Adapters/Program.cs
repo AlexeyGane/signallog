@@ -1,3 +1,6 @@
+using Azure.Core;
+using Azure.Identity;
+
 using Microsoft.Azure.Functions.Worker.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -15,15 +18,18 @@ LocalConsole.SetTitle(typeof(Program).Assembly);
 
 const string ingressBaseAddress = $"{AppSettings.Ingress}__{nameof(IngressOptions.BaseAddress)}";
 const string ingressLifetime = $"{AppSettings.Ingress}__{nameof(IngressOptions.PooledConnectionLifetime)}";
+const string ingressAudience = $"{AppSettings.Ingress}__{nameof(IngressOptions.Audience)}";
 const string baseAddressMessage = $"The app setting {ingressBaseAddress} must be an absolute URL ending in a slash.";
 const string lifetimeMessage = $"The app setting {ingressLifetime} must be a positive time span, such as 00:02:00.";
+const string audienceMessage = $"The app setting {ingressAudience} must be empty or an absolute URI (api://<ID>).";
 
 // Checked when the first run needs it, not at start, so the host starts without the setting
 builder.Services
     .AddOptions<IngressOptions>()
     .BindConfiguration(AppSettings.Ingress)
     .Validate(static options => options.HasValidBaseAddress(), baseAddressMessage)
-    .Validate(static options => options.HasValidPooledConnectionLifetime(), lifetimeMessage);
+    .Validate(static options => options.HasValidPooledConnectionLifetime(), lifetimeMessage)
+    .Validate(static options => options.HasValidAudience(), audienceMessage);
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(new ReplayOptions());
@@ -34,7 +40,26 @@ builder.Services.AddSingleton<ITickPublisher>(static services =>
     Uri endpoint = new(options.BaseAddress!, IngressRoutes.TicksV1);
 
     // One long-lived client per process; the pooled connection lifetime lets it follow DNS changes
-    HttpClient client = new(new SocketsHttpHandler { PooledConnectionLifetime = options.PooledConnectionLifetime });
+    HttpMessageHandler handler = new SocketsHttpHandler { PooledConnectionLifetime = options.PooledConnectionLifetime };
+
+    // In Azure every request carries a token of the managed identity of the app for the gateway (ADR 0005)
+    if (options.Audience is not null)
+    {
+        ManagedIdentityCredential credential = new(ManagedIdentityId.SystemAssigned);
+        TokenRequestContext context = new([options.GetTokenScope()]);
+        handler = new BearerTokenHandler(
+            async cancellationToken =>
+            {
+                AccessToken token = await credential.GetTokenAsync(context, cancellationToken).ConfigureAwait(false);
+                return new BearerToken(token.Token, token.ExpiresOn);
+            },
+            services.GetRequiredService<TimeProvider>())
+        {
+            InnerHandler = handler,
+        };
+    }
+
+    HttpClient client = new(handler);
 
     return new HttpTickPublisher(client, endpoint);
 });

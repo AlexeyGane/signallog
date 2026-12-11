@@ -1,0 +1,29 @@
+<policies>
+  <inbound>
+    <base />
+    <validate-azure-ad-token tenant-id="__TENANT_ID__">
+      <audiences>
+        <audience>__API_CLIENT_ID__</audience>
+        <audience>api://__API_CLIENT_ID__</audience>
+      </audiences>
+      <required-claims>
+        <claim name="roles" match="any">
+          <value>Prices.Publish</value>
+        </claim>
+      </required-claims>
+    </validate-azure-ad-token>
+    <validate-content unspecified-content-type-action="prevent" max-size="65536" size-exceeded-action="prevent">
+      <content type="application/cloudevents+json" validate-as="json" schema-id="__SCHEMA_ID__" action="prevent" />
+    </validate-content>
+    <authentication-managed-identity resource="__INGRESS_CLIENT_ID__" />
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

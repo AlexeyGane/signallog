@@ -336,13 +336,22 @@ function Set-ApiApplication {
         lets Microsoft Entra ID issue tokens for the API in this directory. Safe to run again: an existing scope keeps
         its ID. Microsoft Graph takes a new scope and the client that it preauthorizes in two requests, because a
         client can be preauthorized only for a scope that exists.
+    .PARAMETER AppRole
+        Optional: the value of an app role of the API, which users and applications (managed identities too) can be
+        given; Microsoft Entra ID puts it in the roles claim of their tokens. An existing role keeps its ID.
+    .PARAMETER AppRoleDescription
+        What the app role allows; shown in Microsoft Entra ID.
     #>
-    param([Parameter(Mandatory)] [string] $DisplayName)
+    param(
+        [Parameter(Mandatory)] [string] $DisplayName,
+        [string] $AppRole = '',
+        [string] $AppRoleDescription = ''
+    )
     # The first-party application of the Azure CLI
     $azureCliAppId = '04b07795-8ddb-461a-bbee-02f9e1bf7b46'
     $scopeValue = 'user_impersonation'
 
-    $query = '[0].{appId: appId, id: id, scopes: api.oauth2PermissionScopes}'
+    $query = '[0].{appId: appId, id: id, scopes: api.oauth2PermissionScopes, roles: appRoles}'
     $json = (Invoke-AzCli @('ad', 'app', 'list', '--display-name', $DisplayName, '--query', $query,
             '--output', 'json')) -join "`n"
     $app = if ($json.Trim()) { $json | ConvertFrom-Json } else { $null }
@@ -368,9 +377,23 @@ function Set-ApiApplication {
         )
     }
     $url = "https://graph.microsoft.com/v1.0/applications/$($app.id)"
-    Invoke-GraphPatch -Url $url -Body @{ identifierUris = @("api://$($app.appId)"); api = $api }
+    $body = @{ identifierUris = @("api://$($app.appId)"); api = $api }
+    if ($AppRole) {
+        $role = @($app.PSObject.Properties['roles'] ? $app.roles : @()) | Where-Object { $_.value -eq $AppRole }
+        $body['appRoles'] = @(
+            @{
+                id                 = if ($role) { $role.id } else { [Guid]::NewGuid().ToString() }
+                value              = $AppRole
+                displayName        = $AppRole
+                description        = $AppRoleDescription
+                allowedMemberTypes = @('Application', 'User')
+                isEnabled          = $true
+            }
+        )
+    }
+    Invoke-GraphRequest -Method 'patch' -Url $url -Body $body
     $api['preAuthorizedApplications'] = @(@{ appId = $azureCliAppId; delegatedPermissionIds = @($scopeId) })
-    Invoke-GraphPatch -Url $url -Body @{ api = $api }
+    Invoke-GraphRequest -Method 'patch' -Url $url -Body @{ api = $api }
 
     $principal = "$(Invoke-AzCli @('ad', 'sp', 'list', '--filter', "appId eq '$($app.appId)'", '--query', '[0].id',
             '--output', 'tsv') | Select-Object -First 1)".Trim()
@@ -380,21 +403,64 @@ function Set-ApiApplication {
     return $app.appId
 }
 
-function Invoke-GraphPatch {
+function Add-AppRoleAssignment {
     <#
     .SYNOPSIS
-        Sends a PATCH with a JSON body to Microsoft Graph through az rest, which signs in as the current user.
+        Gives a principal, a user or a managed identity, an app role of an API, unless it has the role already.
+        Returns true when it added the assignment.
+    .DESCRIPTION
+        Microsoft Graph keeps the assignments of an API on its service principal (appRoleAssignedTo). Tokens issued
+        before the assignment don't carry the role: a client gets one with the role when it asks for a new token.
+    .PARAMETER ApiClientId
+        Client ID of the app registration of the API.
+    .PARAMETER AppRole
+        Value of the app role, for example Prices.Publish.
+    .PARAMETER PrincipalId
+        Object ID of the user or of the service principal of the managed identity.
+    #>
+    param(
+        [Parameter(Mandatory)] [string] $ApiClientId,
+        [Parameter(Mandatory)] [string] $AppRole,
+        [Parameter(Mandatory)] [string] $PrincipalId
+    )
+    $json = (Invoke-AzCli @('ad', 'sp', 'list', '--filter', "appId eq '$ApiClientId'", '--query',
+            '[0].{id: id, roles: appRoles}', '--output', 'json')) -join "`n"
+    $api = if ($json.Trim()) { $json | ConvertFrom-Json } else { $null }
+    if (-not $api) { throw "The API $ApiClientId has no service principal; run Set-ApiApplication first." }
+    $role = @($api.roles) | Where-Object { $_.value -eq $AppRole }
+    if (-not $role) { throw "The API $ApiClientId has no app role $AppRole." }
+
+    $url = "https://graph.microsoft.com/v1.0/servicePrincipals/$($api.id)/appRoleAssignedTo"
+    $query = "value[?principalId=='$PrincipalId' && appRoleId=='$($role.id)'].id"
+    $existing = "$(Invoke-AzCli @('rest', '--method', 'get', '--url', $url, '--query', $query, '--output', 'tsv') |
+        Select-Object -First 1)".Trim()
+    if ($existing) { return $false }
+
+    Invoke-GraphRequest -Method 'post' -Url $url -Body @{
+        principalId = $PrincipalId
+        resourceId  = $api.id
+        appRoleId   = $role.id
+    }
+    return $true
+}
+
+function Invoke-GraphRequest {
+    <#
+    .SYNOPSIS
+        Sends a PATCH or a POST with a JSON body to Microsoft Graph through az rest, which signs in as the current
+        user.
     .DESCRIPTION
         The body goes in a file, so no quoting of the command line can change it.
     #>
     param(
+        [Parameter(Mandatory)] [ValidateSet('patch', 'post')] [string] $Method,
         [Parameter(Mandatory)] [string] $Url,
         [Parameter(Mandatory)] [hashtable] $Body
     )
     $file = New-TemporaryFile
     try {
         $Body | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $file.FullName -Encoding utf8NoBOM
-        Invoke-AzCli @('rest', '--method', 'patch', '--url', $Url, '--headers', 'Content-Type=application/json',
+        Invoke-AzCli @('rest', '--method', $Method, '--url', $Url, '--headers', 'Content-Type=application/json',
             '--body', "@$($file.FullName)") | Out-Null
     }
     finally {
@@ -405,5 +471,5 @@ function Invoke-GraphPatch {
 Export-ModuleMember -Function @(
     'Invoke-AzCli', 'Get-AzureAccount', 'Resolve-BudgetContactEmail', 'Get-BudgetStartDate', 'Deploy-SubscriptionStack',
     'Get-StackOutput', 'Invoke-GhCli', 'Test-GitHubEnvironment', 'Set-GitHubEnvironmentSecret',
-    'Register-ResourceProvider', 'Wait-SubscriptionStack', 'Set-ApiApplication'
+    'Register-ResourceProvider', 'Wait-SubscriptionStack', 'Set-ApiApplication', 'Add-AppRoleAssignment'
 )

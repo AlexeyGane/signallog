@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-11-05 (revision of original ADR-005); revision 1, 2026-12-09 |
+| Status | Accepted 2026-11-05 (revision of original ADR-005); revision 1, 2026-12-09; revision 2, 2026-12-11 |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
 | Supersedes | ADR-005 (original one-line version) |
@@ -10,6 +10,8 @@
 | Traces to | NFR-SEC-01 (no static secrets), NFR-SEC-02 (least privilege), C4 L2 all containers |
 
 **Revision 1** (2026-12-09): the model is unchanged. The revision records how the function apps get their identities and roles in Azure, the one right that GitHub Actions gains to give them those roles, and how the ingress is protected until API Management exists ([Function apps in Azure](#function-apps-revision-1)).
+
+**Revision 2** (2026-12-11): the model is unchanged. The revision records how the adapters, the gateway and the ingress sign in to each other in Azure: the app registration *SignalLog Ingestion API* with its app role `Prices.Publish`, who gets the role and how, and the ingress that accepts only the identity of API Management ([Gateway in Azure](#gateway-revision-2)).
 
 ## Context and Problem Statement
 
@@ -69,6 +71,17 @@ The environment template (`infra/environment`, [0016](0016-environments-and-infr
 - **Ingress until API Management.** App Service authentication on the ingress accepts only Microsoft Entra access tokens whose audience is the app registration *SignalLog Ingress* and answers any other request with HTTP 401[^ms-app-service-auth-entra]. The registration accepts accounts of this directory only, asks for version 2 tokens and preauthorizes the Azure CLI for its scope `user_impersonation`, so the owner can call the ingress with `az account get-access-token`. An app registration lives in Microsoft Graph, outside Azure Resource Manager, so the owner creates it with `eng/azure/Initialize-IngressApplication.ps1` and the parameters file names its client ID. In [0010](0010-api-management-ingestion-gateway.md) API Management becomes the only caller.
 - **Adapters until API Management.** The replay adapter is deployed with its function disabled (`AzureWebJobs.ReplayAdapter.Disabled`): it has no way yet to get a token for the ingress.
 
+<a id="gateway-revision-2"></a>
+
+### Gateway in Azure (revision 2)
+
+API Management sits between the adapters and the ingress ([0010](0010-api-management-ingestion-gateway.md), revision 2). Three principals sign in along the path.
+
+- **SignalLog Ingestion API.** The API that the gateway protects is an app registration of its own, with the app role `Prices.Publish` for applications and for users. Microsoft Entra ID puts a role that a user or a service principal, a managed identity too, was given into the `roles` claim of its tokens[^ms-entra-app-roles]. Like *SignalLog Ingress*, the registration accepts accounts of this directory only, asks for version 2 tokens and preauthorizes the Azure CLI for its scope `user_impersonation`. The owner creates it with `eng/azure/Initialize-IngestionApi.ps1`, and the parameters file names its client ID.
+- **Adapters.** The adapter function app signs in with its system-assigned identity (revision 1) and asks for a token for `api://<client ID>/.default`. In the client credentials flow a client must ask for this scope and gets every app role that it was given for the API[^ms-identity-default-scope]. The adapter keeps the token until 5 minutes before it expires. The identity exists only after the deployment, and an app role assignment is a Microsoft Graph object, which a deployment stack cannot create, so the owner runs the same script again after the deployment, and again whenever the app is created anew.
+- **Owner.** The script also gives the role to the owner, so the owner can post a test tick through the gateway with a token of the Azure CLI (`Send-TestTick.ps1`). A token issued before the assignment has no role; the Azure CLI renews its token after about an hour.
+- **Ingress.** App Service authentication on the ingress now accepts only tokens for *SignalLog Ingress* whose `oid` claim is the object ID of the identity of API Management: a token of any other identity gets HTTP 403, a request without a token HTTP 401[^ms-app-service-auth-entra]. The template knows that object ID, so this needs no step by the owner.
+
 ### Consequences
 
 - Good, because no secret exists that could appear in a log, a repository or a leaked config file.
@@ -109,4 +122,6 @@ Revision 1 sources (checked 2026-12-09):
 [^ms-flex-deployment-settings]: [Microsoft Learn, Create and manage function apps in the Flex Consumption plan](../references/index.md#ms-flex-deployment-settings), section Configure deployment settings.
 [^ms-functions-iac-flex]: [Microsoft Learn, Automate resource deployment for your function app in Azure Functions](../references/index.md#ms-functions-iac-flex), Flex Consumption plan, sections Create storage account, Deployment sources and Application configuration.
 [^ms-delegate-role-conditions]: [Microsoft Learn, Examples to delegate Azure role assignment management with conditions](../references/index.md#ms-delegate-role-conditions), section Example: Constrain roles and principal types.
-[^ms-app-service-auth-entra]: [Microsoft Learn, Configure your App Service or Azure Functions app to use Microsoft Entra sign-in](../references/index.md#ms-app-service-auth-entra), sections Allowed token audiences and Configure authentication settings.
+[^ms-app-service-auth-entra]: [Microsoft Learn, Configure your App Service or Azure Functions app to use Microsoft Entra sign-in](../references/index.md#ms-app-service-auth-entra), sections Allowed token audiences, Configure authentication settings and Authorize requests.
+[^ms-entra-app-roles]: [Microsoft Learn, Add app roles to your application and receive them in the token](../references/index.md#ms-entra-app-roles), section Declare roles for an application.
+[^ms-identity-default-scope]: [Microsoft Learn, Scopes and permissions in the Microsoft identity platform](../references/index.md#ms-identity-default-scope), section The .default scope.

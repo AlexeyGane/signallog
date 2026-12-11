@@ -7,7 +7,9 @@ namespace SignalLog.Adapters.Core;
 
 /// <summary>
 /// Posts each event in CloudEvents structured mode to the ingress endpoint behind API Management, <c>/v1/ticks</c>
-/// (ADR 0010). Authentication with the managed identity is added together with the gateway.
+/// (ADR 0010), with the <c>traceparent</c> of the event as an HTTP header too, so the requests of the gateway and the
+/// ingress join the trace of the tick (ADR 0007). In Azure a <see cref="BearerTokenHandler"/> in the client adds the
+/// token of the managed identity.
 /// </summary>
 public sealed class HttpTickPublisher : ITickPublisher
 {
@@ -36,8 +38,19 @@ public sealed class HttpTickPublisher : ITickPublisher
 
         foreach (CloudEvent<PriceTickData> tick in events)
         {
-            using StringContent content = new(JsonSerializer.Serialize(tick, ContractJson.Options), Encoding.UTF8, CloudEventMediaTypes.StructuredJson);
-            using HttpResponseMessage response = await _httpClient.PostAsync(_endpoint, content, cancellationToken).ConfigureAwait(false);
+            string body = JsonSerializer.Serialize(tick, ContractJson.Options);
+            using HttpRequestMessage request = new(HttpMethod.Post, _endpoint)
+            {
+                Content = new StringContent(body, Encoding.UTF8, CloudEventMediaTypes.StructuredJson),
+            };
+
+            // The trace context of the body [w3c-trace-context]; HttpClient keeps a header that is set already
+            // [dotnet-diagnostics-handler]
+            _ = request.Headers.TryAddWithoutValidation(CloudEventAttributes.TraceParent, tick.TraceParent);
+
+            using HttpResponseMessage response = await _httpClient
+                .SendAsync(request, cancellationToken)
+                .ConfigureAwait(false);
             _ = response.EnsureSuccessStatusCode();
         }
     }

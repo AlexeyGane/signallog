@@ -25,9 +25,16 @@ param logRetentionDays int = 30
 @maxValue(1000)
 param cosmosThroughput int = 1000
 
-// The app registration comes from eng/azure/Initialize-IngressApplication.ps1, which the owner runs
+// The app registrations come from eng/azure/Initialize-IngressApplication.ps1 and Initialize-IngestionApi.ps1, which
+// the owner runs: a deployment stack cannot create them (ADR 0005)
 @description('Client ID of the app registration SignalLog Ingress: the audience of the tokens the ingress accepts.')
 param ingressClientId string
+
+@description('Client ID of SignalLog Ingestion API: the audience of the tokens that the gateway accepts (ADR 0010).')
+param ingestionApiClientId string
+
+@description('Address for the notifications of API Management, which the service requires.')
+param apiManagementPublisherEmail string
 
 // Workload name used in every resource name: <type>-signallog-<env> (ADR 0016, CAF abbreviations)
 var workload = 'signallog'
@@ -91,8 +98,22 @@ var adaptersName = 'func-${workload}-adapters-${environment}-${suffix}'
 // sign in with the identity of the app
 var serviceBusNamespaceSetting = { name: 'ServiceBus__fullyQualifiedNamespace', value: messaging.outputs.hostName }
 
-// Accepts a tick and sends it to the topic price-ticks; until API Management (AB#67) only Microsoft Entra tokens for
-// SignalLog Ingress reach it (ADR 0005)
+// The ingestion gateway (ADR 0010); its API follows the ingress, see ticks-api.bicep
+var tickSchemaName = 'price-tick-v1'
+
+module apiManagement 'modules/api-management.bicep' = {
+  name: 'api-management'
+  params: {
+    name: 'apim-${workload}-${environment}-${suffix}'
+    location: location
+    tags: tags
+    publisherEmail: apiManagementPublisherEmail
+    schemaName: tickSchemaName
+  }
+}
+
+// Accepts a tick and sends it to the topic price-ticks. Only API Management calls it: App Service authentication
+// accepts only tokens for SignalLog Ingress of the identity of the gateway (ADR 0005, ADR 0010)
 module ingress 'modules/function-app.bicep' = {
   name: 'function-app-ingress'
   params: {
@@ -109,6 +130,20 @@ module ingress 'modules/function-app.bicep' = {
     serviceBusNamespaceName: messaging.outputs.name
     serviceBusSenderTopic: messaging.outputs.topicName
     authenticationClientId: ingressClientId
+    authenticationAllowedPrincipalIds: [
+      apiManagement.outputs.principalId
+    ]
+  }
+}
+
+module ticksApi 'modules/ticks-api.bicep' = {
+  name: 'ticks-api'
+  params: {
+    serviceName: apiManagement.outputs.name
+    schemaName: tickSchemaName
+    apiClientId: ingestionApiClientId
+    ingressClientId: ingressClientId
+    ingressHostName: ingress.outputs.hostName
   }
 }
 
@@ -127,6 +162,9 @@ module ingestion 'modules/function-app.bicep' = {
       serviceBusNamespaceSetting
       { name: 'Cosmos__AccountEndpoint', value: database.outputs.endpoint }
       { name: 'Cosmos__DatabaseName', value: database.outputs.databaseName }
+      // Every completed message logs two HTTP calls at Information; in Azure they would fill the daily cap of Log
+      // Analytics (ADR 0007). Locally local.settings.json does the same
+      { name: 'Logging__LogLevel__System.Net.Http.HttpClient', value: 'Warning' }
     ]
     serviceBusNamespaceName: messaging.outputs.name
     serviceBusReceiverSubscription: '${messaging.outputs.topicName}/persist'
@@ -135,8 +173,10 @@ module ingestion 'modules/function-app.bicep' = {
   }
 }
 
-// The adapters send ticks to the ingress. The replay adapter stays disabled until it can sign in through API
-// Management (AB#67); it needs no data role
+// The adapters send ticks through the gateway with a token of their identity for SignalLog Ingestion API; the owner
+// gives that identity the app role Prices.Publish (Initialize-IngestionApi.ps1). The replay adapter stays disabled:
+// the owner turns it on for a test window with Set-ReplayAdapter.ps1, and the next deployment turns it off again
+// (ADR 0000). It needs no data role
 module adapters 'modules/function-app.bicep' = {
   name: 'function-app-adapters'
   params: {
@@ -148,7 +188,8 @@ module adapters 'modules/function-app.bicep' = {
     insightsName: monitoring.outputs.insightsName
     maximumInstanceCount: 1
     appSettings: [
-      { name: 'Ingress__BaseAddress', value: 'https://${ingress.outputs.hostName}/' }
+      { name: 'Ingress__BaseAddress', value: '${apiManagement.outputs.gatewayUrl}/' }
+      { name: 'Ingress__Audience', value: 'api://${ingestionApiClientId}' }
       { name: 'ReplayAdapterSchedule', value: '*/10 * * * * *' }
       { name: 'AzureWebJobs.ReplayAdapter.Disabled', value: 'true' }
     ]
@@ -174,5 +215,8 @@ output functionApps { name: string, project: string }[] = [
   { name: adapters.outputs.name, project: 'src/SignalLog.Adapters' }
 ]
 
-@description('Host name of the ingress, where a tick is posted.')
+@description('Host name of the ingress, which accepts only API Management.')
 output ingressHostName string = ingress.outputs.hostName
+
+@description('URL of the operation of the gateway where a tick is posted.')
+output ticksUrl string = ticksApi.outputs.ticksUrl

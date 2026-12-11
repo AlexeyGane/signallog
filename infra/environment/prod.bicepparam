@@ -8,3 +8,11 @@ param logDailyCapGb = '0.1'
 // The app registration SignalLog Ingress (eng/azure/Initialize-IngressApplication.ps1): not a secret, only the
 // audience of the tokens that the ingress accepts
 param ingressClientId = 'd7a0ca59-18ae-4d68-9aac-1902ad55f250'
+
+// The app registration SignalLog Ingestion API (eng/azure/Initialize-IngestionApi.ps1): the audience of the tokens
+// that the gateway accepts from the producers
+param ingestionApiClientId = '059a3002-5303-4e01-aa6a-91ab47c2b3d3'
+
+// API Management requires an address for its notifications; the no-reply address of the owner's GitHub account keeps
+// a personal address out of the repository
+param apiManagementPublisherEmail = '30959257+AlexeyGane@users.noreply.github.com'

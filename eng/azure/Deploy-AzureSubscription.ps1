@@ -57,6 +57,7 @@ $repository = (Import-PowerShellDataFile -LiteralPath (
 # The entries of the list environments in main.bicepparam, one per line
 # The providers of the types in infra/environment, which GitHub Actions cannot register itself (ADR 0016 revision 3)
 $environmentProviders = @(
+    'Microsoft.ApiManagement'
     'Microsoft.DocumentDB'
     'Microsoft.Insights'
     'Microsoft.OperationalInsights'

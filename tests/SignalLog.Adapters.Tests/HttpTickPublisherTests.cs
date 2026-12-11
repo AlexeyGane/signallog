@@ -35,6 +35,18 @@ public sealed class HttpTickPublisherTests
     }
 
     [Fact]
+    public async Task Sends_the_traceparent_of_each_event_as_a_header()
+    {
+        using RecordingHandler handler = new(HttpStatusCode.Accepted);
+        using HttpClient client = new(handler);
+        IReadOnlyList<CloudEvent<PriceTickData>> events = await NewEventsAsync();
+
+        await new HttpTickPublisher(client, Endpoint).PublishAsync(events, TestContext.Current.CancellationToken);
+
+        Assert.All(handler.Requests, static request => Assert.Equal(TraceParent, request.TraceParent));
+    }
+
+    [Fact]
     public async Task A_rejected_event_throws()
     {
         using RecordingHandler handler = new(HttpStatusCode.BadRequest);
@@ -60,7 +72,12 @@ public sealed class HttpTickPublisherTests
         return [.. ticks.Select(t => PriceTickEvents.Create(t, "/adapters/replay", TraceParent, time))];
     }
 
-    private sealed record RecordedRequest(HttpMethod Method, Uri? Uri, string? MediaType, string Body);
+    private sealed record RecordedRequest(
+        HttpMethod Method,
+        Uri? Uri,
+        string? MediaType,
+        string Body,
+        string? TraceParent);
 
     private sealed class RecordingHandler(HttpStatusCode status) : HttpMessageHandler
     {
@@ -69,7 +86,12 @@ public sealed class HttpTickPublisherTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             string body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
-            Requests.Add(new RecordedRequest(request.Method, request.RequestUri, request.Content?.Headers.ContentType?.MediaType, body));
+            const string header = CloudEventAttributes.TraceParent;
+            string? traceParent = request.Headers.TryGetValues(header, out IEnumerable<string>? found)
+                ? found.Single()
+                : null;
+            string? mediaType = request.Content?.Headers.ContentType?.MediaType;
+            Requests.Add(new RecordedRequest(request.Method, request.RequestUri, mediaType, body, traceParent));
             return new HttpResponseMessage(status);
         }
     }

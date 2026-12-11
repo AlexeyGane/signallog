@@ -1621,6 +1621,94 @@ stability = "living"
 note      = "allowed token audiences; HTTP 401 for unauthenticated requests to an API"
 
 [[source]]
+id        = "ms-apim-validate-azure-ad-token"
+type      = "webpage"
+title     = "Validate Microsoft Entra token"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/api-management/validate-azure-ad-token-policy"
+accessed  = "2026-12-11"
+tier      = 1
+stability = "living"
+note      = "all tiers, consumption included; audiences and required claims, HTTP 401 by default"
+
+[[source]]
+id        = "ms-apim-validate-content"
+type      = "webpage"
+title     = "Validate content"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/api-management/validate-content-policy"
+accessed  = "2026-12-11"
+tier      = 1
+stability = "living"
+note      = "all tiers; schema-id names a schema added to the instance; HTTP 400 with Body of the request does not conform in the inbound section; max-size up to 4 MB; the page names no JSON Schema draft"
+
+[[source]]
+id        = "ms-apim-global-schemas"
+type      = "webpage"
+title     = "Microsoft.ApiManagement service/schemas"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/templates/microsoft.apimanagement/service/schemas"
+accessed  = "2026-12-11"
+tier      = 1
+stability = "living"
+note      = "schemaType json takes the schema as the object document"
+
+[[source]]
+id        = "ms-apim-authentication-managed-identity"
+type      = "webpage"
+title     = "Authenticate with managed identity"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/api-management/authentication-managed-identity-policy"
+accessed  = "2026-12-11"
+tier      = 1
+stability = "living"
+note      = "all tiers; resource is the application ID of the backend API; sets Authorization: Bearer and caches the token until it expires"
+
+[[source]]
+id        = "ms-identity-default-scope"
+type      = "webpage"
+title     = "Scopes and permissions in the Microsoft identity platform"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/entra/identity-platform/scopes-oidc"
+accessed  = "2026-12-11"
+tier      = 1
+stability = "living"
+note      = "section The .default scope: the client credentials flow must ask for {resource}/.default and gets every app role granted for that API"
+
+[[source]]
+id        = "ms-entra-app-roles"
+type      = "webpage"
+title     = "Add app roles to your application and receive them in the token"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/entra/identity-platform/howto-add-app-roles-in-apps"
+accessed  = "2026-12-11"
+tier      = 1
+stability = "living"
+note      = "a roles claim for each role granted to a user or a service principal, managed identities included"
+
+[[source]]
+id        = "ms-functions-disable"
+type      = "webpage"
+title     = "How to disable functions in Azure Functions"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/disable-function"
+accessed  = "2026-12-11"
+tier      = 1
+stability = "living"
+note      = "app setting AzureWebJobs.<FUNCTION_NAME>.Disabled; changing an app setting restarts the app"
+
+[[source]]
+id        = "dotnet-diagnostics-handler"
+type      = "software"
+title     = "DiagnosticsHandler.cs, InjectHeaders"
+publisher = "dotnet/runtime on GitHub"
+issued    = "2026-12-11"
+url       = "https://github.com/dotnet/runtime/blob/8b8da032ef874ebf44900a377e1845eb1b049d2c/src/libraries/System.Net.Http/src/System/Net/Http/DiagnosticsHandler.cs"
+tier      = 1
+stability = "pinned"
+note      = "the head of release/10.0 on 2026-12-11; HttpClient adds a trace context header only when the request has none"
+
+[[source]]
 id        = "ms-deployment-stacks"
 type      = "webpage"
 title     = "Create and deploy Azure deployment stacks in Bicep"
