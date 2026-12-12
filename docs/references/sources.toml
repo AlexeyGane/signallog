@@ -1924,3 +1924,38 @@ accessed  = "2026-12-12"
 tier      = 1
 stability = "living"
 note      = "$dotenv reads a variable of a .env file in the project folder; ### separates requests; the format follows the REST Client extension of Visual Studio Code"
+
+# --- Debugging PowerShell in VS Code (AB#70) ---
+
+[[source]]
+id        = "ms-powershell-vscode"
+type      = "webpage"
+title     = "Using Visual Studio Code for PowerShell Development"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/powershell/scripting/dev-cross-plat/vscode/using-vscode"
+accessed  = "2026-12-13"
+tier      = 1
+stability = "living"
+note      = "workspace debugging: launch.json in .vscode with Launch Current File and Attach configurations; commit launch.json; pick the configuration in the Debug view"
+
+[[source]]
+id        = "gh-vscode-powershell-5208"
+type      = "software"
+title     = "Pull request #5208, changed files"
+publisher = "PowerShell/vscode-powershell on GitHub"
+url       = "https://github.com/PowerShell/vscode-powershell/pull/5208/files"
+accessed  = "2026-12-13"
+tier      = 1
+stability = "pinned"
+note      = "opened 2025-05-31; src/session.ts: the extension supports one temporary Extension Terminal at a time; createTemporaryIntegratedConsole creates a temporary terminal for each debug session"
+
+[[source]]
+id        = "ms-functions-debug-powershell"
+type      = "webpage"
+title     = "Debug PowerShell Azure Functions locally"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/functions-debug-powershell-local"
+accessed  = "2026-12-13"
+tier      = 1
+stability = "living"
+note      = "Wait-Debugger stops execution and waits for the debugger to attach"

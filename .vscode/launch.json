@@ -1,0 +1,28 @@
+{
+  // PowerShell debug configurations (docs/standards/change-workflow.md, "Debugging beside a long script").
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "PowerShell: Current File",
+      "type": "PowerShell",
+      "request": "launch",
+      "script": "${file}",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "PowerShell: Current File in a new process",
+      "type": "PowerShell",
+      "request": "launch",
+      "script": "${file}",
+      "cwd": "${workspaceFolder}",
+      "createTemporaryIntegratedConsole": true
+    },
+    {
+      "name": "PowerShell: Attach to a pwsh process",
+      "type": "PowerShell",
+      "request": "attach",
+      // Runspace 1 runs the commands typed into the terminal; without it the extension asks for a runspace
+      "runspaceId": 1
+    }
+  ]
+}
