@@ -410,6 +410,8 @@ FodyWeavers.xsd
 !.vscode/launch.json
 !.vscode/extensions.json
 !.vscode/*.code-snippets
+# Personal settings, such as the default Azure Functions project; after the exception above, so this one wins
+.vscode/settings.json
 
 # Local History for Visual Studio Code
 .history/

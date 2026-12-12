@@ -456,6 +456,13 @@
                             Tags               = 'ADR-0004; ADR-0007'
                             AcceptanceCriteria = 'ReplayAdapter logs through a static partial method marked [LoggerMessage] instead of the LoggerMessage.Define delegate, the only use of LoggerMessage.Define in src; the message, event id and level stay the same.<br><br>BannedSymbols.txt bans the overloads of LoggerMessage.Define without LogDefineOptions with a message that points to [LoggerMessage]; the overloads with LogDefineOptions stay allowed, because the source generator emits them and the banned-API analyzer also checks generated code (banning the whole type breaks the build of every [LoggerMessage] method). The banned-API probe (eng/Test-BannedApi.ps1) has a banned call and the allowed ones; Appendix A of the coding standard records the probes.<br><br>Section 12 of the coding standard requires the [LoggerMessage] source generator, cites Microsoft Learn (High-performance logging in .NET) by footnote to the bibliography, its example uses [LoggerMessage] and its Enforced by entry says Build; the sentence added in AB#50 about the recommendation is replaced.<br><br>The solution check and CI pass; the strict site build and check_references.py report no errors.'
                         }
+                        @{
+                            Type               = 'User Story'
+                            Title              = 'Debug a PowerShell script in its own process in VS Code'
+                            Area               = 'Platform'
+                            Tags               = 'ADR-0003'
+                            AcceptanceCriteria = 'A long script such as a publish script, which waits for the merge and the deployment, no longer blocks debugging another script in the same VS Code window. .vscode/launch.json holds three PowerShell configurations: the current file in the PowerShell Extension terminal, as F5 runs it today; the current file in a temporary extension terminal of its own (createTemporaryIntegratedConsole); and attaching the debugger to a pwsh process that runs in another terminal. .gitignore ignores .vscode/settings.json, so personal VS Code settings such as azureFunctions.projectSubpath never show up as a change in the working copy (the line in .git/info/exclude did not work, because the exception for the file in .gitignore wins). docs/standards/change-workflow.md says where to run a long script and how to debug another one beside it, with sources. A Pester test reads launch.json and checks the three configurations and the .gitignore rule.'
+                        }
                     )
                 }
                 @{

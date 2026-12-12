@@ -171,6 +171,18 @@ Invoke-Change @{
 
 `{id}` becomes the work item id and `{evidence}` the link to it. Without `FromWorkingTree` the files come from the staging folder (staging mode), and a change can name `StoryItem` (and `FeatureItem` with `EpicId`) instead of `Story` to find or create the work item in the same run. `Workflow` names the workflow that deploys the merge (default `docs.yml`; `$null` when nothing deploys).
 
+### Debugging beside a long script
+
+A publish script runs for many minutes while it waits for the checks, the merge and the deployment. Run it in a plain `pwsh` terminal of VS Code (the **+** button of the terminal panel), not with F5. F5 runs a script in the terminal of the PowerShell extension, which belongs to the debugger of the window; a second F5 there does not run beside the first script.
+
+`.vscode/launch.json` has three PowerShell configurations; pick one in the Run and Debug view, and F5 uses it from then on:[^ms-powershell-vscode]
+
+- **PowerShell: Current File** runs the active file in the terminal of the extension, as F5 does without a configuration.
+- **PowerShell: Current File in a new process** runs it in a temporary extension terminal of its own (`createTemporaryIntegratedConsole`), so it can be debugged while the main extension terminal is busy. The extension keeps one temporary terminal at a time,[^gh-vscode-powershell-5208] and it runs only a saved file there: save a script before you debug it this way.
+- **PowerShell: Attach to a pwsh process** attaches the debugger to a script started in another terminal; `Wait-Debugger` in the script stops it until the debugger is attached.[^ms-functions-debug-powershell] VS Code lists every `pwsh` process by its process ID: run `$PID` in the terminal of the script to know which one to pick. The configuration attaches to runspace 1, the one that runs what is typed into that terminal.
+
+Personal VS Code settings, such as the default Azure Functions project (`azureFunctions.projectSubpath`) that the Azure Functions extension asks for when it finds several function apps, go into `.vscode/settings.json`, which Git ignores; a change script stops on any other file in the working copy (step 4).
+
 ## 7. Safeguards
 
 | Check | Protects against | When it fires |
@@ -192,3 +204,6 @@ Two rules hold by the split of roles rather than by the script: nothing outside 
 [^ms-boards-link-github]: [Microsoft Learn, Link GitHub commits, pull requests, branches, and issues to work items](../references/index.md#ms-boards-link-github), section "Use AB# to link from GitHub to Azure Boards work items".
 [^ms-boards-link-github-merge]: [Microsoft Learn, Link GitHub commits, pull requests, branches, and issues to work items](../references/index.md#ms-boards-link-github), section "Automatic link updates".
 [^pope-2008]: [T. Pope, A Note About Git Commit Messages](../references/index.md#pope-2008).
+[^ms-powershell-vscode]: [Microsoft Learn, Using Visual Studio Code for PowerShell Development](../references/index.md#ms-powershell-vscode), section "Workspace debugging".
+[^gh-vscode-powershell-5208]: [PowerShell/vscode-powershell, pull request #5208, changed files](../references/index.md#gh-vscode-powershell-5208), `src/session.ts`.
+[^ms-functions-debug-powershell]: [Microsoft Learn, Debug PowerShell Azure Functions locally](../references/index.md#ms-functions-debug-powershell), section "Set the attach point".
