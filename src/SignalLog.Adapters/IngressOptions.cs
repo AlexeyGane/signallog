@@ -44,10 +44,29 @@ public sealed class IngressOptions
         return BaseAddress is { IsAbsoluteUri: true } address && address.AbsolutePath.EndsWith('/');
     }
 
+    /// <summary>
+    /// The default of <see cref="TokenRefreshBeforeExpiry"/>: 5 minutes, so a token never expires between the check and
+    /// the gateway, even with clocks that differ by a few minutes.
+    /// </summary>
+    public static readonly TimeSpan DefaultTokenRefreshBeforeExpiry = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// How long before it expires the adapter replaces a kept token for <see cref="Audience"/>, for example
+    /// <c>00:05:00</c>. Must be positive and shorter than the lifetime of a token, else the adapter asks for a new
+    /// token on every request.
+    /// </summary>
+    public TimeSpan TokenRefreshBeforeExpiry { get; set; } = DefaultTokenRefreshBeforeExpiry;
+
     /// <summary>True when <see cref="Audience"/> is empty or absolute.</summary>
     public bool HasValidAudience()
     {
         return Audience is null || Audience.IsAbsoluteUri;
+    }
+
+    /// <summary>True when <see cref="TokenRefreshBeforeExpiry"/> is positive.</summary>
+    public bool HasValidTokenRefreshBeforeExpiry()
+    {
+        return TokenRefreshBeforeExpiry > TimeSpan.Zero;
     }
 
     /// <summary>

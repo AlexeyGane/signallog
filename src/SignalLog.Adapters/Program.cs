@@ -19,9 +19,11 @@ LocalConsole.SetTitle(typeof(Program).Assembly);
 const string ingressBaseAddress = $"{AppSettings.Ingress}__{nameof(IngressOptions.BaseAddress)}";
 const string ingressLifetime = $"{AppSettings.Ingress}__{nameof(IngressOptions.PooledConnectionLifetime)}";
 const string ingressAudience = $"{AppSettings.Ingress}__{nameof(IngressOptions.Audience)}";
+const string ingressRefresh = $"{AppSettings.Ingress}__{nameof(IngressOptions.TokenRefreshBeforeExpiry)}";
 const string baseAddressMessage = $"The app setting {ingressBaseAddress} must be an absolute URL ending in a slash.";
 const string lifetimeMessage = $"The app setting {ingressLifetime} must be a positive time span, such as 00:02:00.";
 const string audienceMessage = $"The app setting {ingressAudience} must be empty or an absolute URI (api://<ID>).";
+const string refreshMessage = $"The app setting {ingressRefresh} must be a positive time span, such as 00:05:00.";
 
 // Checked when the first run needs it, not at start, so the host starts without the setting
 builder.Services
@@ -29,7 +31,8 @@ builder.Services
     .BindConfiguration(AppSettings.Ingress)
     .Validate(static options => options.HasValidBaseAddress(), baseAddressMessage)
     .Validate(static options => options.HasValidPooledConnectionLifetime(), lifetimeMessage)
-    .Validate(static options => options.HasValidAudience(), audienceMessage);
+    .Validate(static options => options.HasValidAudience(), audienceMessage)
+    .Validate(static options => options.HasValidTokenRefreshBeforeExpiry(), refreshMessage);
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(new ReplayOptions());
@@ -53,6 +56,7 @@ builder.Services.AddSingleton<ITickPublisher>(static services =>
                 AccessToken token = await credential.GetTokenAsync(context, cancellationToken).ConfigureAwait(false);
                 return new BearerToken(token.Token, token.ExpiresOn);
             },
+            options.TokenRefreshBeforeExpiry,
             services.GetRequiredService<TimeProvider>())
         {
             InnerHandler = handler,

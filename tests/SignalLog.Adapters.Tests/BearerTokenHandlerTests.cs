@@ -11,6 +11,7 @@ public sealed class BearerTokenHandlerTests
 {
     private static readonly Uri Endpoint = new("https://gateway.example/v1/ticks");
     private static readonly DateTimeOffset Start = new(2026, 12, 11, 9, 0, 0, TimeSpan.Zero);
+    private static readonly TimeSpan Refresh = TimeSpan.FromMinutes(5);
 
     [Fact]
     public async Task Adds_the_token_as_a_bearer_header()
@@ -18,7 +19,7 @@ public sealed class BearerTokenHandlerTests
         FakeTimeProvider time = new(Start);
         TokenSource tokens = new(time, TimeSpan.FromHours(1));
         using RecordingHandler inner = new();
-        using HttpClient client = new(new BearerTokenHandler(tokens.GetAsync, time) { InnerHandler = inner });
+        using HttpClient client = NewClient(tokens, Refresh, time, inner);
 
         await SendAsync(client);
 
@@ -31,10 +32,10 @@ public sealed class BearerTokenHandlerTests
         FakeTimeProvider time = new(Start);
         TokenSource tokens = new(time, TimeSpan.FromHours(1));
         using RecordingHandler inner = new();
-        using HttpClient client = new(new BearerTokenHandler(tokens.GetAsync, time) { InnerHandler = inner });
+        using HttpClient client = NewClient(tokens, Refresh, time, inner);
 
         await SendAsync(client);
-        time.Advance(TimeSpan.FromHours(1) - BearerTokenHandler.RefreshBeforeExpiry - TimeSpan.FromSeconds(1));
+        time.Advance(TimeSpan.FromHours(1) - Refresh - TimeSpan.FromSeconds(1));
         await SendAsync(client);
         time.Advance(TimeSpan.FromSeconds(1));
         await SendAsync(client);
@@ -49,13 +50,46 @@ public sealed class BearerTokenHandlerTests
         FakeTimeProvider time = new(Start);
         using RecordingHandler inner = new();
         using HttpClient client = new(new BearerTokenHandler(
-            static _ => throw new InvalidOperationException("No managed identity."), time)
+            static _ => throw new InvalidOperationException("No managed identity."), Refresh, time)
         {
             InnerHandler = inner,
         });
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => SendAsync(client));
         Assert.Empty(inner.Authorizations);
+    }
+
+    [Fact]
+    public async Task A_longer_margin_replaces_the_token_earlier()
+    {
+        FakeTimeProvider time = new(Start);
+        TokenSource tokens = new(time, TimeSpan.FromHours(1));
+        TimeSpan margin = TimeSpan.FromMinutes(30);
+        using RecordingHandler inner = new();
+        using HttpClient client = NewClient(tokens, margin, time, inner);
+
+        await SendAsync(client);
+        time.Advance(TimeSpan.FromMinutes(30));
+        await SendAsync(client);
+
+        Assert.Equal(["Bearer token-1", "Bearer token-2"], inner.Authorizations);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Refuses_a_margin_that_is_not_positive(int seconds)
+    {
+        FakeTimeProvider time = new(Start);
+        TokenSource tokens = new(time, TimeSpan.FromHours(1));
+
+        _ = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new BearerTokenHandler(tokens.GetAsync, TimeSpan.FromSeconds(seconds), time));
+    }
+
+    private static HttpClient NewClient(TokenSource tokens, TimeSpan margin, TimeProvider time, RecordingHandler inner)
+    {
+        return new HttpClient(new BearerTokenHandler(tokens.GetAsync, margin, time) { InnerHandler = inner });
     }
 
     private static async Task SendAsync(HttpClient client)
