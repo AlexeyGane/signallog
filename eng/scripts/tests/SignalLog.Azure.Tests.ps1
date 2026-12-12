@@ -22,6 +22,10 @@ BeforeAll {
     $messaging = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'messaging.bicep')
     $database = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'database.bicep')
     $functionApp = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'function-app.bicep')
+    $apiManagement = Get-Content -Raw -LiteralPath (
+        Join-Path -Path $environmentModules -ChildPath 'api-management.bicep')
+    $ticksApi = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'ticks-api.bicep')
+    $ticksPolicy = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'ticks-policy.xml')
     $workflows = Join-Path -Path (Join-Path -Path $root -ChildPath '.github') -ChildPath 'workflows'
     $iac = Get-Content -Raw -LiteralPath (Join-Path -Path $workflows -ChildPath 'iac.yml')
     $local = Join-Path -Path (Join-Path -Path $root -ChildPath 'eng') -ChildPath 'local'
@@ -256,7 +260,8 @@ Describe 'Register-ResourceProvider' {
         $script = Get-Content -Raw -LiteralPath (Join-Path -Path $azure -ChildPath 'Deploy-AzureSubscription.ps1')
         $listed = [regex]::Match($script, '(?s)\$environmentProviders = @\((.+?)\)').Groups[1].Value
         $names = @([regex]::Matches($listed, "'([A-Za-z.]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object)
-        $text = $environmentTemplate + $monitoring + $storage + $messaging + $database + $functionApp
+        $text = $environmentTemplate + $monitoring + $storage + $messaging + $database + $functionApp +
+            $apiManagement + $ticksApi
         # Microsoft.Authorization (role assignments) is registered in every subscription and cannot be unregistered
         $used = @([regex]::Matches($text, "'(Microsoft\.[A-Za-z]+)/") | ForEach-Object { $_.Groups[1].Value } |
                 Where-Object { $_ -ne 'Microsoft.Authorization' } | Sort-Object -Unique)
@@ -619,7 +624,7 @@ Describe 'Function apps (AB#66)' {
         $functionApp | Should -Match "(?s)scope: '\$\{cosmosAccount.id\}/dbs/\$\{cosmosDatabaseName\}'"
     }
 
-    It 'admits only Microsoft Entra tokens for SignalLog Ingress at the ingress until API Management' {
+    It 'admits only Microsoft Entra tokens for SignalLog Ingress at the ingress' {
         $ingressCall | Should -Match 'authenticationClientId: ingressClientId'
         $ingestionCall | Should -Not -Match 'authenticationClientId'
         $adaptersCall | Should -Not -Match 'authenticationClientId'
@@ -629,9 +634,8 @@ Describe 'Function apps (AB#66)' {
         $prodParameters | Should -Match "param ingressClientId = '[0-9a-f-]{36}'"
     }
 
-    It 'deploys the replay adapter with its function disabled until API Management (AB#67)' {
+    It 'deploys the replay adapter with its function disabled, so the owner turns it on for a test window (AB#67)' {
         $adaptersCall | Should -Match "name: 'AzureWebJobs.ReplayAdapter.Disabled', value: 'true'"
-        $adaptersCall | Should -Match "name: 'Ingress__BaseAddress', value: 'https://\$\{ingress.outputs.hostName\}/'"
     }
 
     It 'lets GitHub Actions assign exactly the roles of the function apps, and only to service principals' {
@@ -655,6 +659,128 @@ Describe 'Function apps (AB#66)' {
         $environmentTemplate | Should -Match "project: 'src/SignalLog.Ingress'"
         $environmentTemplate | Should -Match "project: 'src/SignalLog.Ingestion'"
         $environmentTemplate | Should -Match "project: 'src/SignalLog.Adapters'"
+    }
+}
+
+Describe 'API Management (AB#67)' {
+    BeforeAll {
+        function Get-ModuleCall([string] $Name, [string] $File) {
+            [regex]::Match($environmentTemplate, "(?s)module $Name 'modules/$File' = \{.+?\n\}").Value
+        }
+        $ingressCall = Get-ModuleCall 'ingress' 'function-app.bicep'
+        $ingestionCall = Get-ModuleCall 'ingestion' 'function-app.bicep'
+        $adaptersCall = Get-ModuleCall 'adapters' 'function-app.bicep'
+        $gatewayCall = Get-ModuleCall 'apiManagement' 'api-management.bicep'
+        $apiCall = Get-ModuleCall 'ticksApi' 'ticks-api.bicep'
+    }
+
+    It 'runs the gateway on the Consumption tier with a system-assigned identity (ADR 0000, ADR 0010)' {
+        $apiManagement | Should -Match "(?s)sku: \{\s+name: 'Consumption'\s+capacity: 0"
+        $apiManagement | Should -Match "(?s)identity: \{\s+type: 'SystemAssigned'"
+        $gatewayCall | Should -Match "name: 'apim-\$\{workload\}-\$\{environment\}-\$\{suffix\}'"
+    }
+
+    It 'validates ticks against the schema file of the contract, which the ingress embeds too' {
+        $apiManagement | Should -Match "schemaType: 'json'"
+        $schemaFile = "'\.\./\.\./\.\./contracts/schemas/price-tick/v1\.json'"
+        $apiManagement | Should -Match "document: loadJsonContent\($schemaFile\)"
+        $schema = Join-Path -Path (Join-Path -Path (Join-Path -Path (Join-Path -Path $root -ChildPath 'contracts') `
+                        -ChildPath 'schemas') -ChildPath 'price-tick') -ChildPath 'v1.json'
+        Test-Path -LiteralPath $schema | Should -BeTrue
+    }
+
+    It 'publishes POST /v1/ticks without a subscription key, which would be a shared secret (ADR 0005)' {
+        $ticksApi | Should -Match "path: 'v1'"
+        $ticksApi | Should -Match 'subscriptionRequired: false'
+        $ticksApi | Should -Match "(?s)method: 'POST'\s+urlTemplate: '/ticks'"
+        $ticksApi | Should -Match "serviceUrl: 'https://\$\{ingressHostName\}/v1'"
+        $ticksApi | Should -Match "contentType: 'application/cloudevents\+json'"
+        $ticksApi | Should -Match "loadTextContent\('ticks-policy.xml'\)"
+    }
+
+    It 'checks the token and its app role, then the body, then signs in to the ingress, in this order' {
+        $token = $ticksPolicy.IndexOf('<validate-azure-ad-token tenant-id="__TENANT_ID__">')
+        $content = $ticksPolicy.IndexOf('<validate-content unspecified-content-type-action="prevent"')
+        $identity = $ticksPolicy.IndexOf('<authentication-managed-identity resource="__INGRESS_CLIENT_ID__" />')
+        $token | Should -BeGreaterThan 0
+        $content | Should -BeGreaterThan $token
+        $identity | Should -BeGreaterThan $content
+        $ticksPolicy | Should -Match '(?s)<claim name="roles" match="any">\s+<value>Prices.Publish</value>'
+        $ticksPolicy | Should -Match '<audience>api://__API_CLIENT_ID__</audience>'
+        $ticksPolicy | Should -Match 'max-size="65536"'
+        $ticksPolicy | Should -Match 'schema-id="__SCHEMA_ID__" action="prevent"'
+        foreach ($placeholder in @('__TENANT_ID__', '__API_CLIENT_ID__', '__INGRESS_CLIENT_ID__', '__SCHEMA_ID__')) {
+            $ticksApi | Should -Match "'$placeholder'"
+        }
+    }
+
+    It 'lets only the identity of the gateway call the ingress (ADR 0005)' {
+        $ingressCall | Should -Match '(?s)authenticationAllowedPrincipalIds: \[\s+apiManagement.outputs.principalId'
+        $functionApp | Should -Match '(?s)defaultAuthorizationPolicy: \{\s+allowedPrincipals: \{\s+identities:'
+        $apiCall | Should -Match 'ingressHostName: ingress.outputs.hostName'
+        $apiCall | Should -Match 'ingressClientId: ingressClientId'
+    }
+
+    It 'sends the adapters through the gateway with a token for SignalLog Ingestion API' {
+        $adaptersCall | Should -Match "name: 'Ingress__BaseAddress', value: '\$\{apiManagement.outputs.gatewayUrl\}/'"
+        $adaptersCall | Should -Match "name: 'Ingress__Audience', value: 'api://\$\{ingestionApiClientId\}'"
+        $environmentTemplate | Should -Match 'output ticksUrl string = ticksApi.outputs.ticksUrl'
+    }
+
+    It 'names the real client ID of SignalLog Ingestion API in prod' {
+        $prodParameters | Should -Match "param ingestionApiClientId = '[0-9a-f-]{36}'"
+        $prodParameters | Should -Not -Match "param ingestionApiClientId = '00000000-0000-0000-0000-000000000000'"
+    }
+
+    It 'keeps the HTTP calls of completing messages out of the logs of the ingestion in Azure (ADR 0007)' {
+        $ingestionCall | Should -Match "name: 'Logging__LogLevel__System.Net.Http.HttpClient', value: 'Warning'"
+    }
+}
+
+Describe 'Add-AppRoleAssignment' {
+    BeforeEach {
+        $script:posts = [System.Collections.Generic.List[string]]::new()
+        Mock -ModuleName SignalLog.Azure Invoke-AzCli {
+            '{ "id": "api-sp", "roles": [ { "id": "role-1", "value": "Prices.Publish" } ] }'
+        } -ParameterFilter { ($Arguments[0..2] -join ' ') -eq 'ad sp list' }
+        Mock -ModuleName SignalLog.Azure Invoke-AzCli {
+            $file = ($Arguments[$Arguments.IndexOf('--body') + 1]).TrimStart('@')
+            $script:posts.Add((Get-Content -Raw -LiteralPath $file))
+        } -ParameterFilter { ($Arguments[0..2] -join ' ') -eq 'rest --method post' }
+    }
+
+    It 'assigns the role on the service principal of the API when the principal lacks it' {
+        Mock -ModuleName SignalLog.Azure Invoke-AzCli { } -ParameterFilter {
+            ($Arguments[0..2] -join ' ') -eq 'rest --method get'
+        }
+
+        Add-AppRoleAssignment -ApiClientId 'app-1' -AppRole 'Prices.Publish' -PrincipalId 'user-1' | Should -BeTrue
+
+        $script:posts.Count | Should -Be 1
+        $body = $script:posts[0] | ConvertFrom-Json
+        $body.principalId | Should -Be 'user-1'
+        $body.resourceId | Should -Be 'api-sp'
+        $body.appRoleId | Should -Be 'role-1'
+        Should -Invoke -ModuleName SignalLog.Azure Invoke-AzCli -Times 1 -Exactly -ParameterFilter {
+            ($Arguments[0..2] -join ' ') -eq 'rest --method post' -and
+            $Arguments[$Arguments.IndexOf('--url') + 1] -eq
+            'https://graph.microsoft.com/v1.0/servicePrincipals/api-sp/appRoleAssignedTo'
+        }
+    }
+
+    It 'adds nothing when the principal has the role' {
+        Mock -ModuleName SignalLog.Azure Invoke-AzCli { 'assignment-1' } -ParameterFilter {
+            ($Arguments[0..2] -join ' ') -eq 'rest --method get'
+        }
+
+        Add-AppRoleAssignment -ApiClientId 'app-1' -AppRole 'Prices.Publish' -PrincipalId 'user-1' | Should -BeFalse
+
+        $script:posts.Count | Should -Be 0
+    }
+
+    It 'stops when the API has no such role' {
+        { Add-AppRoleAssignment -ApiClientId 'app-1' -AppRole 'Prices.Read' -PrincipalId 'user-1' } |
+            Should -Throw '*no app role Prices.Read*'
     }
 }
 
@@ -717,5 +843,35 @@ Describe 'Set-ApiApplication' {
         Should -Invoke -ModuleName SignalLog.Azure Invoke-AzCli -Times 0 -Exactly -ParameterFilter {
             $Arguments[2] -eq 'create'
         }
+    }
+
+    It 'adds an app role for users and applications and keeps the ID of an existing one (AB#67)' {
+        Mock -ModuleName SignalLog.Azure Invoke-AzCli {
+            '{ "appId": "app-1", "id": "object-1",'
+            '  "roles": [ { "id": "22222222-2222-2222-2222-222222222222", "value": "Prices.Publish" } ] }'
+        } -ParameterFilter { ($Arguments[0..2] -join ' ') -eq 'ad app list' }
+        Mock -ModuleName SignalLog.Azure Invoke-AzCli { 'principal-1' } -ParameterFilter {
+            ($Arguments[0..2] -join ' ') -eq 'ad sp list'
+        }
+
+        Set-ApiApplication -DisplayName 'SignalLog Ingestion API' -AppRole 'Prices.Publish' | Should -Be 'app-1'
+
+        $role = ($script:patches[0] | ConvertFrom-Json).appRoles[0]
+        $role.id | Should -Be '22222222-2222-2222-2222-222222222222'
+        $role.value | Should -Be 'Prices.Publish'
+        $role.allowedMemberTypes | Should -Be @('Application', 'User')
+    }
+
+    It 'leaves the app roles alone without -AppRole' {
+        Mock -ModuleName SignalLog.Azure Invoke-AzCli { '{ "appId": "app-1", "id": "object-1" }' } -ParameterFilter {
+            ($Arguments[0..2] -join ' ') -eq 'ad app list'
+        }
+        Mock -ModuleName SignalLog.Azure Invoke-AzCli { 'principal-1' } -ParameterFilter {
+            ($Arguments[0..2] -join ' ') -eq 'ad sp list'
+        }
+
+        Set-ApiApplication -DisplayName 'SignalLog Ingress' | Out-Null
+
+        ($script:patches[0] | ConvertFrom-Json).PSObject.Properties.Name | Should -Not -Contain 'appRoles'
     }
 }

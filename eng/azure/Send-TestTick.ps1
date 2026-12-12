@@ -1,18 +1,22 @@
 #Requires -Version 7.2
 <#
 .SYNOPSIS
-    Sends one tick to the ingress in Azure with the owner's token and follows it into Cosmos DB through Application
-    Insights (AB#66).
+    Sends one tick through the ingestion gateway in Azure with the owner's token and follows it into Cosmos DB
+    through Application Insights (AB#66, AB#67).
 .DESCRIPTION
-    Run by the owner, signed in with the Azure CLI. The script:
-    1. reads the host name of the ingress from the deployment stack and the client ID of SignalLog Ingress from
-       infra/environment/<env>.bicepparam;
-    2. checks that the ingress answers HTTP 401 without a token (App Service authentication, ADR 0005);
-    3. gets a token for api://<client ID>/user_impersonation, which the Azure CLI may request without consent;
-    4. posts the sample tick of contracts/samples/price-tick/v1 with a new event ID, the current time and a new
-       trace ID, and expects HTTP 202;
-    5. asks Application Insights every 20 seconds, for up to 5 minutes, for the telemetry of that trace ID and stops
-       when the ingestion has logged "Stored tick <event ID>".
+    Run by the owner, signed in with the Azure CLI, after Initialize-IngestionApi.ps1 gave the owner the app role
+    Prices.Publish. The script:
+    1. reads the URL of the operation POST /v1/ticks of the gateway from the deployment stack and the client ID of
+       SignalLog Ingestion API from infra/environment/<env>.bicepparam;
+    2. checks that the ingress itself refuses a call that doesn't come from API Management (ADR 0005);
+    3. checks that the gateway answers HTTP 401 without a token (ADR 0010);
+    4. gets a token for api://<client ID>/user_impersonation, which the Azure CLI may request without consent;
+    5. posts a tick without its source and expects HTTP 400 from the gateway, whose schema check names the body as
+       not conforming;
+    6. posts the sample tick of contracts/samples/price-tick/v1 with a new event ID, the current time and a new
+       trace ID, in the body and in the traceparent header, and expects HTTP 202;
+    7. asks Application Insights every 20 seconds, for up to 5 minutes, for the telemetry of that trace ID and stops
+       when the ingestion has logged "Stored tick <event ID>"; the request of the ingress must be in the same trace.
     The query uses the Azure CLI extension application-insights; the script adds it when it is missing.
 .PARAMETER Environment
     The environment, prod by default.
@@ -30,51 +34,83 @@ Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath 'SignalLog.Azure.p
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $resourceGroup = "rg-signallog-$Environment"
 $stack = "stack-signallog-$Environment"
+$mediaType = 'application/cloudevents+json'
 
 function Write-Step([string] $Text) { Write-Host ''; Write-Host "==> $Text" -ForegroundColor Cyan }
 function Write-Ok([string] $Text) { Write-Host "    + $Text" -ForegroundColor Green }
 
-Write-Step '1. Ingress and app registration'
+function Send-Tick([string] $Body, [hashtable] $Headers = @{}) {
+    Invoke-WebRequest -Uri $url -Method Post -Body $Body -ContentType $mediaType -Headers $Headers -SkipHttpErrorCheck
+}
+
+Write-Step '1. Gateway and app registration'
 $outputs = (Invoke-AzCli @('stack', 'group', 'show', '--name', $stack, '--resource-group', $resourceGroup,
         '--query', 'outputs', '--output', 'json')) -join "`n" | ConvertFrom-Json
-$hostName = $outputs.ingressHostName.value
+$url = $outputs.ticksUrl.value
+$ingressHost = $outputs.ingressHostName.value
 $insightsId = $outputs.insightsId.value
 $parameterFile = Join-Path -Path (Join-Path -Path (Join-Path -Path $root -ChildPath 'infra') -ChildPath 'environment') `
     -ChildPath "$Environment.bicepparam"
 $parameterText = Get-Content -Raw -LiteralPath $parameterFile
-$clientId = [regex]::Match($parameterText, "param ingressClientId = '([^']+)'").Groups[1].Value
-# host.json sets no route prefix, so the route is the whole path (IngressRoutes.TicksV1)
-$url = "https://$hostName/v1/ticks"
+$clientId = [regex]::Match($parameterText, "param ingestionApiClientId = '([^']+)'").Groups[1].Value
 Write-Ok "POST $url, audience api://$clientId"
 
-Write-Step '2. Without a token'
-$anonymous = Invoke-WebRequest -Uri $url -Method Post -Body '{}' -ContentType 'application/cloudevents+json' `
+Write-Step '2. The ingress refuses a direct call'
+# host.json sets no route prefix, so the route is the whole path (IngressRoutes.TicksV1)
+$direct = Invoke-WebRequest -Uri "https://$ingressHost/v1/ticks" -Method Post -Body '{}' -ContentType $mediaType `
     -SkipHttpErrorCheck
-if ($anonymous.StatusCode -ne 401) {
-    throw "Without a token the ingress answered HTTP $($anonymous.StatusCode), not 401."
-}
-Write-Ok 'HTTP 401'
+if ($direct.StatusCode -ne 401) { throw "Without a token the ingress answered HTTP $($direct.StatusCode), not 401." }
+Write-Ok 'HTTP 401 from the ingress'
 
-Write-Step '3. With the owner''s token'
+Write-Step '3. The gateway without a token'
+$anonymous = Send-Tick -Body '{}'
+if ($anonymous.StatusCode -ne 401) {
+    throw "Without a token the gateway answered HTTP $($anonymous.StatusCode), not 401: $($anonymous.Content)"
+}
+Write-Ok 'HTTP 401 from the gateway'
+
+Write-Step '4. The owner''s token'
 $token = "$(Invoke-AzCli @('account', 'get-access-token', '--scope', "api://$clientId/user_impersonation",
         '--query', 'accessToken', '--output', 'tsv') | Select-Object -First 1)".Trim()
+$authorization = @{ Authorization = "Bearer $token" }
+Write-Ok 'token for SignalLog Ingestion API'
+
 $sample = Join-Path -Path (Join-Path -Path (Join-Path -Path (Join-Path -Path $root -ChildPath 'contracts') `
                 -ChildPath 'samples') -ChildPath 'price-tick') -ChildPath 'v1'
-$tick = Get-Content -Raw -LiteralPath (Join-Path -Path $sample -ChildPath 'valid-ttf-last.json') | ConvertFrom-Json
+$sampleText = Get-Content -Raw -LiteralPath (Join-Path -Path $sample -ChildPath 'valid-ttf-last.json')
+
+Write-Step '5. A tick without its source'
+$invalid = $sampleText | ConvertFrom-Json
+$invalid.PSObject.Properties.Remove('source')
+$refused = Send-Tick -Body ($invalid | ConvertTo-Json -Depth 5) -Headers $authorization
+if ($refused.StatusCode -eq 401) {
+    throw 'The gateway refused the token: a token from before the owner got Prices.Publish has no role. ' +
+        'Wait until the Azure CLI renews it (about an hour), or sign in again, and run this script again.'
+}
+# validate-content answers with "Body of the request does not conform to the definition ..."; the ingress, which
+# checks the schema too, never uses these words
+if ($refused.StatusCode -ne 400 -or "$($refused.Content)" -notmatch 'does not conform') {
+    throw "The gateway answered HTTP $($refused.StatusCode) to a tick without its source: $($refused.Content)"
+}
+Write-Ok 'HTTP 400 from the schema check of the gateway'
+
+Write-Step '6. A valid tick'
+$tick = $sampleText | ConvertFrom-Json
 $now = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
 $traceId = [Guid]::NewGuid().ToString('N')
 $tick.id = [Guid]::CreateVersion7().ToString()
 $tick.time = $now
 $tick.traceparent = "00-$traceId-$([Guid]::NewGuid().ToString('N').Substring(0, 16))-01"
 $tick.data.eventTimeUtc = $now
-$response = Invoke-WebRequest -Uri $url -Method Post -Body ($tick | ConvertTo-Json -Depth 5) `
-    -ContentType 'application/cloudevents+json' -Headers @{ Authorization = "Bearer $token" } -SkipHttpErrorCheck
+# The trace context in the header too, as the adapters send it, so the gateway and the ingress join the trace
+$headers = $authorization + @{ traceparent = $tick.traceparent }
+$response = Send-Tick -Body ($tick | ConvertTo-Json -Depth 5) -Headers $headers
 if ($response.StatusCode -ne 202) {
-    throw "The ingress answered HTTP $($response.StatusCode), not 202: $($response.Content)"
+    throw "The gateway answered HTTP $($response.StatusCode), not 202: $($response.Content)"
 }
 Write-Ok "HTTP 202 for tick $($tick.id), trace $traceId"
 
-Write-Step '4. Application Insights'
+Write-Step '7. Application Insights'
 $extension = "$(Invoke-AzCli @('extension', 'list', '--query', "[?name=='application-insights'].name",
         '--output', 'tsv') | Select-Object -First 1)".Trim()
 if (-not $extension) { Invoke-AzCli @('extension', 'add', '--name', 'application-insights') | Out-Null }
@@ -103,3 +139,7 @@ if (-not $stored) { throw "Application Insights shows no 'Stored tick $($tick.id
 $sameTrace = @($stored | Where-Object { $_.operation_Id -eq $traceId })
 if (-not $sameTrace) { throw "The tick is stored, but in operation $($stored[0].operation_Id), not in trace $traceId." }
 Write-Ok "stored in Cosmos DB by $($stored[0].role) in trace $traceId"
+$ingressRequest = @($rows | Where-Object { $_.itemType -eq 'request' -and $_.role -like '*ingress*' -and
+        $_.operation_Id -eq $traceId })
+if (-not $ingressRequest) { throw "The request of the ingress is not in trace $traceId." }
+Write-Ok "the request of the ingress is in trace $traceId too"

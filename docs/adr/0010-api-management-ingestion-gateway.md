@@ -2,13 +2,15 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-11-05 (revision 1, 2026-11-29) |
+| Status | Accepted 2026-11-05 (revision 1, 2026-11-29; revision 2, 2026-12-11) |
 | Date | 2026-10-18 (revised same day after tier verification) |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
 | Related | [0000](0000-cost-optimization-strategy.md), [0005](0005-identity-and-access.md), [0006](0006-compute-hosting.md), [0009](0009-event-driven-ingestion.md), [0012](0012-message-contract-and-versioning.md) |
 | Traces to | NFR-SEC-01, NFR-SEC-04 (input validation at the boundary), C4 L2: Ingestion Gateway, Ingress Function |
 
 **Revision 1** (2026-11-29): the decision is unchanged. The ingress function also checks every tick against the JSON Schema the gateway uses, so the local path, which has no API Management, refuses what the gateway would refuse, and a call that bypasses the gateway in Azure cannot put a malformed tick on the topic ([Ingress function](#ingress-function-revision-1)). Authentication stays with the gateway and App Service authentication; it is tested against API Management in Azure.
+
+**Revision 2** (2026-12-11): the decision is unchanged. The revision records how the environment template deploys the gateway, how its policy is written, how a tick keeps its trace through the gateway, and how the replay adapter is turned on for a test ([The gateway in Azure](#gateway-in-azure-revision-2)).
 
 ## Context and Problem Statement
 
@@ -79,6 +81,19 @@ Adapter ──(MI token, app role Prices.Publish)──► APIM Consumption
 - The function sends with `ServiceBusClient`: the isolated-worker Service Bus output binding cannot send a `ServiceBusMessage`, so it cannot set `MessageId`.
 - Protected by built-in App Service authentication (Entra ID): only tokens issued to APIM's managed identity are accepted. Consumption-tier APIM has no static outbound IP ([IP addresses](https://learn.microsoft.com/azure/api-management/api-management-howto-ip-addresses)), so IP restrictions are not used.
 
+<a id="gateway-in-azure-revision-2"></a>
+
+### The gateway in Azure (revision 2)
+
+- **Template.** `infra/environment/modules/api-management.bicep` deploys the instance on the Consumption tier with a system-assigned identity and the schema of a tick; `ticks-api.bicep` deploys the API `v1` with the operation `POST /ticks`, without a subscription key. They are two modules because the ingress accepts only the identity of the instance, while the API calls the ingress: one module for both would depend on itself.
+- **Policy** (`ticks-policy.xml`, in this order):
+  1. `validate-azure-ad-token`: a token of this directory for *SignalLog Ingestion API*, its client ID or `api://<client ID>` as the audience, with `Prices.Publish` in the `roles` claim, else HTTP 401[^ms-apim-validate-azure-ad-token];
+  2. `validate-content`: the body of `application/cloudevents+json`, at most 64 KB, against the global schema `price-tick-v1`, else HTTP 400[^ms-apim-validate-content]. The template loads the schema from `contracts/schemas/price-tick/v1.json`, the file the ingress embeds, as the document of the schema[^ms-apim-global-schemas], so the two checks still cannot drift apart;
+  3. `authentication-managed-identity` with the client ID of *SignalLog Ingress*: the gateway replaces the token of the producer with a token of its own identity[^ms-apim-authentication-managed-identity], the only one that the ingress accepts ([0005](0005-identity-and-access.md), revision 2).
+- **Open point: the JSON Schema draft.** The schema uses draft 2020-12 (`$defs`, `const`). The page on `validate-content` names no draft that the policy supports[^ms-apim-validate-content]. `Send-TestTick.ps1` checks it on every run: a tick without its source must get HTTP 400 from the gateway with the words "does not conform", and the sample tick HTTP 202. If the first run fails there, the schema or the policy changes in a follow-up of this story before any adapter is turned on.
+- **Trace.** An adapter sends the `traceparent` of the tick as an HTTP header too, not only in the body. `HttpClient` adds its own trace context only to a request that has none[^dotnet-diagnostics-handler], so the header is the one of the tick. The gateway passes the other headers to the ingress, whose request joins the trace of the tick; `Send-TestTick.ps1` fails when the request of the ingress isn't in that trace.
+- **Replay adapter.** The template keeps the function `ReplayAdapter` disabled (`AzureWebJobs.ReplayAdapter.Disabled`), so it costs nothing while nobody watches ([0000](0000-cost-optimization-strategy.md)). `eng/azure/Set-ReplayAdapter.ps1` turns it on for a number of minutes and then off; changing the app setting restarts the app[^ms-functions-disable], and the next deployment turns it off too. On, it publishes 6 ticks a minute, 8,640 a day: far below the 1 million operations a month that the Consumption tier includes.
+
 ### Consequences
 
 - Good, because there is no fixed gateway charge; Consumption includes the first 1 million operations per month ([pricing](https://azure.microsoft.com/pricing/details/api-management/), to re-check with [0000](0000-cost-optimization-strategy.md)).
@@ -121,3 +136,10 @@ Adapter ──(MI token, app role Prices.Publish)──► APIM Consumption
 - `validate-content` policy: https://learn.microsoft.com/azure/api-management/validate-content-policy
 - IP addresses by tier (Consumption and v2 tiers have no dedicated IP): https://learn.microsoft.com/azure/api-management/api-management-howto-ip-addresses
 - API Management pricing: https://azure.microsoft.com/pricing/details/api-management/
+
+[^ms-apim-validate-azure-ad-token]: [Microsoft Learn, Validate Microsoft Entra token](../references/index.md#ms-apim-validate-azure-ad-token), sections Attributes and Elements.
+[^ms-apim-validate-content]: [Microsoft Learn, Validate content](../references/index.md#ms-apim-validate-content), sections Attributes, Schemas for content validation and Validation errors.
+[^ms-apim-global-schemas]: [Microsoft Learn, Microsoft.ApiManagement service/schemas](../references/index.md#ms-apim-global-schemas), section GlobalSchemaContractProperties.
+[^ms-apim-authentication-managed-identity]: [Microsoft Learn, Authenticate with managed identity](../references/index.md#ms-apim-authentication-managed-identity), sections Attributes and Usage.
+[^dotnet-diagnostics-handler]: [dotnet/runtime, DiagnosticsHandler.cs](../references/index.md#dotnet-diagnostics-handler), method InjectHeaders.
+[^ms-functions-disable]: [Microsoft Learn, How to disable functions in Azure Functions](../references/index.md#ms-functions-disable), section Disable a function.

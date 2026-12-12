@@ -72,10 +72,26 @@ Each app has its own Flex Consumption plan and a system-assigned identity with o
 pwsh -File eng/azure/Initialize-IngressApplication.ps1
 ```
 
-The script prints the client ID that `prod.bicepparam` names in `ingressClientId`. Until API Management exists (AB#67), the ingress answers HTTP 401 to a request without a token for this registration, and the replay adapter is deployed with its function disabled.
+The script prints the client ID that `prod.bicepparam` names in `ingressClientId`.
 
-To check the whole path after a deployment, send one tick with your own token and follow it into Cosmos DB through Application Insights:
+### Ingestion gateway
+
+API Management on the Consumption tier is the only way in: it checks the token of the producer and its app role `Prices.Publish`, then the tick against the schema, and calls the ingress with its own identity, the only one that the ingress accepts ([ADR 0010, The gateway in Azure](../docs/adr/0010-api-management-ingestion-gateway.md#gateway-in-azure-revision-2)). As an owner of the directory, create the app registration *SignalLog Ingestion API*, which gives you the role too:
+
+```powershell
+pwsh -File eng/azure/Initialize-IngestionApi.ps1
+```
+
+The script prints the client ID that `prod.bicepparam` names in `ingestionApiClientId`. After the deployment, run it again: it then gives the role to the identity of the adapter function app, which exists only from then on.
+
+To check the whole path, send one tick through the gateway with your own token and follow it into Cosmos DB through Application Insights. The script also checks that the ingress refuses a direct call, that the gateway refuses a call without a token and a tick that doesn't match the schema, and that the request of the ingress is in the trace of the tick:
 
 ```powershell
 pwsh -File eng/azure/Send-TestTick.ps1
+```
+
+The replay adapter is deployed with its function disabled. Turn it on for a few minutes, here five; the next deployment turns it off as well:
+
+```powershell
+pwsh -File eng/azure/Set-ReplayAdapter.ps1 -State On -Minutes 5
 ```

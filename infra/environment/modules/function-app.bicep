@@ -47,6 +47,9 @@ param cosmosDatabaseName string = ''
 @description('Client ID of the app registration whose tokens App Service authentication accepts. Empty: none.')
 param authenticationClientId string = ''
 
+@description('Object IDs of the only identities whose tokens App Service authentication accepts. Empty: any.')
+param authenticationAllowedPrincipalIds string[] = []
+
 // Built-in roles (Azure built-in roles): the host keeps its leases and the deployment package in blobs; the app
 // sends telemetry with its identity; the data roles of ADR 0005
 var storageBlobDataOwnerRoleId = 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'
@@ -142,7 +145,8 @@ resource site 'Microsoft.Web/sites@2024-11-01' = {
 }
 
 // App Service authentication: only Microsoft Entra access tokens for the app registration reach the functions; any
-// other request gets HTTP 401 (ADR 0005, ADR 0010)
+// other request gets HTTP 401 (ADR 0005, ADR 0010). With allowed principals, a token of any other identity gets
+// HTTP 403: the check compares the oid claim of the token with the list (ADR 0005 revision 2)
 resource authentication 'Microsoft.Web/sites/config@2024-11-01' = if (!empty(authenticationClientId)) {
   parent: site
   name: 'authsettingsV2'
@@ -161,12 +165,24 @@ resource authentication 'Microsoft.Web/sites/config@2024-11-01' = if (!empty(aut
           clientId: authenticationClientId
           openIdIssuer: '${environment().authentication.loginEndpoint}${tenant().tenantId}/v2.0'
         }
-        validation: {
-          allowedAudiences: [
-            authenticationClientId
-            'api://${authenticationClientId}'
-          ]
-        }
+        // The policy only when there are principals: Azure may refuse a property sent as null (AB#65)
+        validation: union(
+          {
+            allowedAudiences: [
+              authenticationClientId
+              'api://${authenticationClientId}'
+            ]
+          },
+          empty(authenticationAllowedPrincipalIds)
+            ? {}
+            : {
+                defaultAuthorizationPolicy: {
+                  allowedPrincipals: {
+                    identities: authenticationAllowedPrincipalIds
+                  }
+                }
+              }
+        )
       }
     }
     login: {
