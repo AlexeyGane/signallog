@@ -1220,6 +1220,20 @@ tier      = 2
 stability = "pinned"
 
 [[source]]
+id        = "rfc-6750"
+type      = "standard"
+title     = "The OAuth 2.0 Authorization Framework: Bearer Token Usage"
+author    = ["M. Jones", "D. Hardt"]
+publisher = "IETF (Standards Track)"
+number    = "RFC 6750"
+issued    = "2012-10"
+url       = "https://www.rfc-editor.org/rfc/rfc6750"
+accessed  = "2026-12-12"
+tier      = 1
+stability = "pinned"
+note      = "section 2.1: the Authorization request header field with the scheme Bearer"
+
+[[source]]
 id        = "rfc-9562"
 type      = "standard"
 title     = "Universally Unique IDentifiers (UUIDs)"

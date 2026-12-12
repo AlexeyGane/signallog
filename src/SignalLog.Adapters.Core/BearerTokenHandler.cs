@@ -13,6 +13,7 @@ namespace SignalLog.Adapters.Core;
 /// </remarks>
 public sealed class BearerTokenHandler : DelegatingHandler
 {
+    // The authentication scheme of a bearer token in the Authorization header [rfc-6750] (section 2.1)
     private const string Scheme = "Bearer";
 
     private readonly Func<CancellationToken, ValueTask<BearerToken>> _getToken;
