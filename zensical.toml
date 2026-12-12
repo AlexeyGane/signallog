@@ -38,6 +38,7 @@ nav = [
       "adr/0019-market-status-events.md",
       "adr/0020-documentation-site.md",
       "adr/0021-citation-and-reference-model.md",
+      "adr/0022-web-ui-framework.md",
       "adr/template.md",
   ] },
   { "Requirements" = [
