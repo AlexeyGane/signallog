@@ -1776,3 +1776,116 @@ accessed  = "2026-12-04"
 tier      = 1
 stability = "living"
 note      = "register a provider only when it is used; a template deployment registers the providers of its types"
+
+# --- Web UI framework (ADR 0022) ---
+
+[[source]]
+id        = "so-survey-2026-technology"
+type      = "report"
+title     = "2026 Developer Survey: Technology"
+publisher = "Stack Overflow"
+issued    = "2026"
+url       = "https://survey.stackoverflow.co/2026/technology/data"
+accessed  = "2026-12-12"
+tier      = 1
+stability = "pinned"
+note      = "web frameworks: extensive development work over the past year, 10,281 respondents; React 41.5 %, Angular 16.0 %, Blazor 6.7 %"
+
+[[source]]
+id        = "tradingview-lightweight-charts"
+type      = "webpage"
+title     = "Lightweight Charts"
+publisher = "TradingView"
+url       = "https://www.tradingview.com/lightweight-charts/"
+accessed  = "2026-12-12"
+tier      = 1
+stability = "living"
+note      = "open source under the Apache License 2.0, streaming updates for custom data"
+
+[[source]]
+id        = "json-schema-to-typescript"
+type      = "software"
+title     = "json-schema-to-typescript"
+publisher = "bcherny on GitHub"
+url       = "https://github.com/bcherny/json-schema-to-typescript"
+accessed  = "2026-12-12"
+tier      = 1
+stability = "living"
+note      = "compiles JSON Schema to TypeScript typings; CLI json2ts and API compileFromFile"
+
+[[source]]
+id        = "ms-blazor-js-interop"
+type      = "webpage"
+title     = "Call JavaScript functions from .NET methods in ASP.NET Core Blazor"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/aspnet/core/blazor/javascript-interoperability/call-javascript-from-dotnet"
+accessed  = "2026-12-12"
+tier      = 1
+stability = "living"
+note      = "IJSRuntime.InvokeAsync calls a JavaScript function with JSON-serializable arguments"
+
+[[source]]
+id        = "ms-blazor-hosting-models"
+type      = "webpage"
+title     = "ASP.NET Core Blazor hosting models"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/aspnet/core/blazor/hosting-models"
+accessed  = "2026-12-12"
+tier      = 1
+stability = "living"
+note      = "Blazor WebAssembly downloads the .NET runtime; download size is larger and components take longer to load"
+
+[[source]]
+id        = "ms-signalr-functions-config"
+type      = "webpage"
+title     = "Azure Functions development and configuration with Azure SignalR Service"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-signalr/signalr-concept-serverless-development-config"
+accessed  = "2026-12-12"
+tier      = 1
+stability = "living"
+note      = "clients negotiate through a negotiate function; client SDKs for .NET, JavaScript and Java; a browser client needs CORS"
+
+[[source]]
+id        = "ms-swa-front-end-frameworks"
+type      = "webpage"
+title     = "Configure front-end frameworks and libraries with Azure Static Web Apps"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/static-web-apps/front-end-frameworks"
+accessed  = "2026-12-12"
+tier      = 1
+stability = "living"
+note      = "output locations for Angular, Blazor (WASM), React and others"
+
+[[source]]
+id        = "ms-swa-overview"
+type      = "webpage"
+title     = "What is Azure Static Web Apps?"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/static-web-apps/overview"
+accessed  = "2026-12-12"
+tier      = 1
+stability = "living"
+note      = "authentication provider integrations with Microsoft Entra ID and GitHub"
+
+[[source]]
+id        = "gh-dependabot-ecosystems"
+type      = "webpage"
+title     = "Dependabot supported ecosystems and repositories"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/enterprise-cloud@latest/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories"
+accessed  = "2026-12-12"
+tier      = 1
+stability = "living"
+note      = "npm is a supported package ecosystem (YAML value npm)"
+
+[[source]]
+id        = "codeql-supported-languages"
+type      = "webpage"
+title     = "Supported languages and frameworks"
+publisher = "CodeQL documentation"
+url       = "https://codeql.github.com/docs/codeql-overview/supported-languages-and-frameworks/"
+accessed  = "2026-12-12"
+tier      = 1
+stability = "living"
+note      = "JavaScript and TypeScript are supported; TypeScript 2.6-7.0 with the standard compiler"

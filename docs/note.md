@@ -109,7 +109,7 @@ flowchart TB
     PER --> DB[("Cosmos DB:<br/>история, последние цены")]
     PUSH --> SR["SignalR Service:<br/>push в браузер"]
     DB --> API["Query API:<br/>цены при открытии веб-страницы"]
-    API --> UI["Веб-интерфейс:<br/>Blazor WebAssembly"]
+    API --> UI["Веб-интерфейс:<br/>React и TypeScript"]
     SR --> UI
     subgraph CC["Сквозные сервисы"]
         ENTRA["Entra ID<br/>managed identity, OIDC"]
@@ -128,7 +128,7 @@ flowchart TB
 2. **Шлюз API Management** проверяет токен и JSON схему сообщения; невалидное сообщение отклоняется с кодом HTTP 400.
 3. **Ingress-функция** публикует событие в топик Service Bus.
 4. **Подписки топика** раздают событие независимым потребителям: функция сохранения пишет в Cosmos DB, функция рассылки отправляет цену в браузеры через SignalR.
-5. **Веб-интерфейс** (Blazor WebAssembly) показывает цену, её возраст, источник (`LIVE` или `REPLAY`) и статус рынка.
+5. **Веб-интерфейс** (React и TypeScript) показывает цену, её возраст, источник (`LIVE` или `REPLAY`) и статус рынка.
 
 Свойства, которые заложены в архитектуру:
 
@@ -143,12 +143,12 @@ flowchart TB
 
 | Область | Технология | Почему | ADR |
 | --- | --- | --- | --- |
-| Язык и платформа | C#, .NET 10 (SDK — Software Development Kit, 10.0.402) | Долгосрочная поддержка, один язык для бэкенда и пользовательского интерфейса | — |
+| Язык и платформа | C#, .NET 10 (SDK — Software Development Kit, 10.0.402); TypeScript для веб-интерфейса | Долгосрочная поддержка .NET для бэкенда; для интерфейса — самый востребованный на рынке фреймворк | [0022](adr/0022-web-ui-framework.md) |
 | Вычисления | Azure Functions (isolated worker, Flex Consumption) | Оплата за использование; план Linux Consumption не поддерживает .NET новее 9-й версии | [0006](adr/0006-compute-hosting.md) |
 | Сообщения | Azure Service Bus Standard, топики и подписки | Рассылка нескольким потребителям, дедупликация, dead-letter | [0009](adr/0009-event-driven-ingestion.md) |
 | Шлюз | Azure API Management (Consumption) | Аутентификация и валидация схемы на границе системы | [0010](adr/0010-api-management-ingestion-gateway.md) |
 | Хранилище | Azure Cosmos DB (бесплатный уровень) | Идемпотентный upsert, change feed, время жизни записей (TTL, Time To Live) для истории | [0008](adr/0008-data-storage.md) |
-| Интерфейс | Blazor WebAssembly, Azure Static Web Apps, Azure SignalR Service | Push цен в реальном времени без опроса базы | [0015](adr/0015-ui-and-real-time-push.md) |
+| Интерфейс | React и TypeScript, Azure Static Web Apps, Azure SignalR Service | Push цен в реальном времени без опроса базы | [0015](adr/0015-ui-and-real-time-push.md), [0022](adr/0022-web-ui-framework.md) |
 | Идентификация | Microsoft Entra ID, managed identities, OIDC | Ни одного статического секрета | [0005](adr/0005-identity-and-access.md) |
 | Наблюдаемость | OpenTelemetry, Application Insights | Сквозная трассировка, переносимая на любой бэкенд OpenTelemetry | [0007](adr/0007-observability.md) |
 | Инфраструктура как код | Bicep | Окружение с нуля без ручных шагов в портале | [0016](adr/0016-environments-and-infrastructure-as-code.md) |
@@ -221,12 +221,13 @@ flowchart TB
 | [0012](adr/0012-message-contract-and-versioning.md) | Контракт сообщений | CloudEvents, JSON Schema, UUIDv7, правила совместимости версий |
 | [0013](adr/0013-adapter-control-plane.md) | Управление адаптерами | Остановка и запуск без деплоя, политики устойчивости |
 | [0014](adr/0014-instrument-domain-model.md) | Модель инструментов и периодов поставки | Идентификатор `{MIC}.{продукт}.{период}`, относительные сроки (DA — day-ahead, M+1 — следующий месяц) вычисляются |
-| [0015](adr/0015-ui-and-real-time-push.md) | Пользовательский интерфейс и push в реальном времени | Blazor WebAssembly + SignalR |
+| [0015](adr/0015-ui-and-real-time-push.md) | Пользовательский интерфейс и push в реальном времени | SignalR Service, Static Web Apps; фреймворк заменён решением 0022 |
 | [0016](adr/0016-environments-and-infrastructure-as-code.md) | Окружения и IaC (Infrastructure as Code) | Bicep, окружения local, dev, prod |
 | [0017](adr/0017-time-and-timezones.md) | Время, часовые пояса, периоды поставки | UTC в данных, правила в местном времени, сутки в 23/24/25 часов |
 | [0018](adr/0018-latency-and-freshness-targets.md) | Целевые значения задержек и свежести данных | Временные пороги с указанием происхождения и процедура их калибровки |
 | [0019](adr/0019-market-status-events.md) | События статуса рынка | Отдельный тип события; пауза торгов не вызывает ложных алертов |
 | [0020](adr/0020-documentation-site.md) | Сайт документации | Zensical на GitHub Pages, строгая проверка ссылок и якорей, заменяет 0001 |
+| [0022](adr/0022-web-ui-framework.md) | Фреймворк веб-интерфейса | React и TypeScript вместо Blazor WebAssembly: спрос на рынке, графики цен; заменяет 0015 в части фреймворка |
 
 Первоначальные версии части решений были пересмотрены после проверки по документации, и причины записаны в реестре. Например, бюджет USD 10 оказался несовместим с архитектурой: один Service Bus Standard стоит около USD 10 в месяц. А выбранная сначала политика API Management недоступна на уровне Consumption.
 
