@@ -16,3 +16,8 @@ param ingestionApiClientId = '059a3002-5303-4e01-aa6a-91ab47c2b3d3'
 // API Management requires an address for its notifications; the no-reply address of the owner's GitHub account keeps
 // a personal address out of the repository
 param apiManagementPublisherEmail = '30959257+AlexeyGane@users.noreply.github.com'
+
+// The owner reads the data of prod with his own account (ADR 0005 revision 3): an object ID, not a secret
+param dataReaderPrincipalIds = [
+  '7d64b9e5-306f-45b5-a7b5-a29b48562dd2'
+]

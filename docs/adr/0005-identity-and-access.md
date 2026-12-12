@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-11-05 (revision of original ADR-005); revision 1, 2026-12-09; revision 2, 2026-12-11 |
+| Status | Accepted 2026-11-05 (revision of original ADR-005); revision 1, 2026-12-09; revision 2, 2026-12-11; revision 3, 2026-12-12 |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
 | Supersedes | ADR-005 (original one-line version) |
@@ -12,6 +12,8 @@
 **Revision 1** (2026-12-09): the model is unchanged. The revision records how the function apps get their identities and roles in Azure, the one right that GitHub Actions gains to give them those roles, and how the ingress is protected until API Management exists ([Function apps in Azure](#function-apps-revision-1)).
 
 **Revision 2** (2026-12-11): the model is unchanged. The revision records how the adapters, the gateway and the ingress sign in to each other in Azure: the app registration *SignalLog Ingestion API* with its app role `Prices.Publish`, who gets the role and how, and the ingress that accepts only the identity of API Management ([Gateway in Azure](#gateway-revision-2)).
+
+**Revision 3** (2026-12-12): the model is unchanged. The revision records how a person reads the data of an environment in the portal with their own account, and the one role that GitHub Actions may now give a user ([Data readers](#data-readers-revision-3)).
 
 ## Context and Problem Statement
 
@@ -43,8 +45,9 @@ The original ADR selected Entra ID, OAuth 2.0 client credentials, RBAC and Key V
 | Ingress function | Service Bus | Managed identity | `Azure Service Bus Data Sender` on the `price-ticks` topic |
 | Ingestion Function | Service Bus, Cosmos DB | Managed identity | `Azure Service Bus Data Receiver` on its subscription; Cosmos DB built-in data contributor role scoped to the SignalLog database |
 | Admin/Query API | Cosmos DB, Service Bus, ARM | Managed identity | Cosmos DB built-in data reader role (plus contributor on `adapter-status`); `Data Sender` on `adapter-commands`; custom role limited to updating app settings on adapter Function apps ([0013](0013-adapter-control-plane.md)) |
+| Data readers | Cosmos DB, Service Bus | Their own Microsoft Entra account in the portal | Cosmos DB Built-in Data Reader on the account; `Azure Service Bus Data Receiver` on the namespace (revision 3) |
 | Human users | UI and API | Entra ID sign-in ([OIDC, authorization code + PKCE](../standards/concepts-and-sources.md#oauth)) | App roles `SignalLog.Viewer`, `SignalLog.Admin` |
-| GitHub Actions | Azure Resource Manager | OIDC workload identity federation ([0004](0004-ci-cd-platform.md)) | Contributor on the environment's resource group only, and there the right to assign the roles of the function apps and no others (revision 1) |
+| GitHub Actions | Azure Resource Manager | OIDC workload identity federation ([0004](0004-ci-cd-platform.md)) | Contributor on the environment's resource group only, and there the right to assign the roles of the function apps and no others (revision 1), and to users only the role of the data readers on Service Bus (revision 3) |
 
 Key Vault remains for genuinely secret material that cannot be replaced by identity (for example, a third-party market data API key in [0011](0011-market-data-sourcing-and-licensing.md)). Access via Key Vault references and RBAC, not access policies.
 
@@ -67,7 +70,7 @@ The environment template (`infra/environment`, [0016](0016-environments-and-infr
   | adapters | — | no data role until API Management ([0010](0010-api-management-ingestion-gateway.md)) |
 
   The names of the role assignments are derived from the resource ID of the app, which is known before the deployment starts, so the what-if of a pull request shows them. If an app is deleted and created again, its new identity cannot take over an assignment of the same name: the owner removes the old assignment first.
-- **Delegation to GitHub Actions.** Contributor cannot create role assignments. The identity that deploys an environment is therefore also Role Based Access Control Administrator on the environment's resource group, with a condition from the template *Constrain roles and principal types*: it may add or remove assignments of the four Azure roles in the table above, and only for service principals[^ms-delegate-role-conditions]. It cannot give itself, a user or a group any role, nor give anyone a broader role. The subscription baseline deploys this assignment, so a workflow cannot change it. The Cosmos DB role is not an Azure role but a role of the account's own data plane; Contributor creates it, so the condition does not limit it, and review of the template does.
+- **Delegation to GitHub Actions.** Contributor cannot create role assignments. The identity that deploys an environment is therefore also Role Based Access Control Administrator on the environment's resource group, with a condition from the template *Constrain roles and principal types*: it may add or remove assignments of the four Azure roles in the table above, and only for service principals[^ms-delegate-role-conditions]. It cannot give itself, a user or a group any role, nor give anyone a broader role; revision 3 lets it give users one role on Service Bus. The subscription baseline deploys this assignment, so a workflow cannot change it. The Cosmos DB role is not an Azure role but a role of the account's own data plane; Contributor creates it, so the condition does not limit it, and review of the template does.
 - **Ingress until API Management.** App Service authentication on the ingress accepts only Microsoft Entra access tokens whose audience is the app registration *SignalLog Ingress* and answers any other request with HTTP 401[^ms-app-service-auth-entra]. The registration accepts accounts of this directory only, asks for version 2 tokens and preauthorizes the Azure CLI for its scope `user_impersonation`, so the owner can call the ingress with `az account get-access-token`. An app registration lives in Microsoft Graph, outside Azure Resource Manager, so the owner creates it with `eng/azure/Initialize-IngressApplication.ps1` and the parameters file names its client ID. In [0010](0010-api-management-ingestion-gateway.md) API Management becomes the only caller.
 - **Adapters until API Management.** The replay adapter is deployed with its function disabled (`AzureWebJobs.ReplayAdapter.Disabled`): it has no way yet to get a token for the ingress.
 
@@ -81,6 +84,24 @@ API Management sits between the adapters and the ingress ([0010](0010-api-manage
 - **Adapters.** The adapter function app signs in with its system-assigned identity (revision 1) and asks for a token for `api://<client ID>/.default`. In the client credentials flow a client must ask for this scope and gets every app role that it was given for the API[^ms-identity-default-scope]. It sends the token in the `Authorization` header with the scheme `Bearer`[^rfc-6750]. The adapter keeps the token until shortly before it expires: 5 minutes by default, set by the app setting `Ingress__TokenRefreshBeforeExpiry`. The identity exists only after the deployment, and an app role assignment is a Microsoft Graph object, which a deployment stack cannot create, so the owner runs the same script again after the deployment, and again whenever the app is created anew.
 - **Owner.** The script also gives the role to the owner, so the owner can post a test tick through the gateway with a token of the Azure CLI (`Send-TestTick.ps1`). A token issued before the assignment has no role; the Azure CLI renews its token after about an hour.
 - **Ingress.** App Service authentication on the ingress now accepts only tokens for *SignalLog Ingress* whose `oid` claim is the object ID of the identity of API Management: a token of any other identity gets HTTP 403, a request without a token HTTP 401[^ms-app-service-auth-entra]. The template knows that object ID, so this needs no step by the owner.
+
+<a id="data-readers-revision-3"></a>
+
+### Data readers (revision 3)
+
+The keys of Cosmos DB and the shared access signatures of Service Bus are turned off (Confirmation), so the owner can't look at the data of prod in the portal with a key either: Data Explorer and Service Bus Explorer need a role for the owner's own account.
+
+- **Roles.** The parameter `dataReaderPrincipalIds` of the environment template lists the object IDs of the people who read the data; `prod.bicepparam` lists the owner. Each of them gets two roles, both from the template, so the what-if of a pull request shows them:
+
+  | Role | Scope | What it allows |
+  |---|---|---|
+  | Cosmos DB Built-in Data Reader | the Cosmos DB account | read metadata and items, run queries, read the change feed[^ms-cosmos-data-plane-roles] |
+  | Azure Service Bus Data Receiver | the Service Bus namespace | receive operations, peek and purge included, in Service Bus Explorer with Microsoft Entra ID authentication[^ms-service-bus-explorer] |
+
+  Service Bus has no built-in role that allows peek and nothing else. A data reader can therefore also receive and purge, which removes messages: the owner uses Peek Mode only, which leaves the messages where they are[^ms-service-bus-explorer]. The Cosmos DB role is a role of the account's data plane, which Contributor creates, like the role of the ingestion (revision 1).
+- **Delegation to GitHub Actions.** The condition of revision 1 now has a rule for each principal type: service principals may get the four roles of the function apps, users only `Azure Service Bus Data Receiver`. GitHub Actions still can't give a group any role, nor a user any other role, itself included[^ms-delegate-role-conditions].
+- **Manual assignments.** Before this revision the owner gave himself both roles by hand. He removes these assignments before the first deployment with the template, so that each role is given once, by the template, and a change of `dataReaderPrincipalIds` also takes it away.
+- **Gateway requests.** For requests to the gateway by hand, `eng/azure/gateway.http` works in Visual Studio and in REST Client of Visual Studio Code. It reads the URL, the owner's token and a new event from `eng/azure/.env`, which `eng/azure/Update-GatewayToken.ps1` writes and Git ignores, so no token is ever in the repository[^ms-vs-http-files].
 
 ### Consequences
 
@@ -126,3 +147,9 @@ Revision 1 sources (checked 2026-12-09):
 [^ms-entra-app-roles]: [Microsoft Learn, Add app roles to your application and receive them in the token](../references/index.md#ms-entra-app-roles), section Declare roles for an application.
 [^ms-identity-default-scope]: [Microsoft Learn, Scopes and permissions in the Microsoft identity platform](../references/index.md#ms-identity-default-scope), section The .default scope.
 [^rfc-6750]: [RFC 6750, The OAuth 2.0 Authorization Framework: Bearer Token Usage](../references/index.md#rfc-6750), section 2.1.
+
+Revision 3 sources (checked 2026-12-12):
+
+[^ms-cosmos-data-plane-roles]: [Microsoft Learn, Azure Cosmos DB for NoSQL data plane security reference](../references/index.md#ms-cosmos-data-plane-roles), section Built-in roles.
+[^ms-service-bus-explorer]: [Microsoft Learn, Use Service Bus Explorer to run data operations on Service Bus](../references/index.md#ms-service-bus-explorer), sections Prerequisites, Switch authentication type and Peek a message.
+[^ms-vs-http-files]: [Microsoft Learn, Use .http files in Visual Studio 2022](../references/index.md#ms-vs-http-files), sections Requests and .env files.

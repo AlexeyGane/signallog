@@ -638,7 +638,7 @@ Describe 'Function apps (AB#66)' {
         $adaptersCall | Should -Match "name: 'AzureWebJobs.ReplayAdapter.Disabled', value: 'true'"
     }
 
-    It 'lets GitHub Actions assign exactly the roles of the function apps, and only to service principals' {
+    It 'lets GitHub Actions assign exactly the roles of the function apps to service principals' {
         $delegated = [regex]::Match($template, '(?s)var appRoleIds = \[(.+?)\]').Groups[1].Value
         $allowed = @([regex]::Matches($delegated, "'([0-9a-f-]{36})'") | ForEach-Object { $_.Groups[1].Value })
         # Cosmos DB roles are data-plane roles of the account, not Azure roles: Contributor creates them
@@ -647,7 +647,7 @@ Describe 'Function apps (AB#66)' {
         ($allowed | Sort-Object) | Should -Be ($needed | Sort-Object)
         $administrator = "var roleBasedAccessControlAdministratorRoleId = 'f58310d9-a9f6-439a-9e8d-f62e7b41a168'"
         $template | Should -Match ([regex]::Escape($administrator))
-        $template | Should -Match "StringEqualsIgnoreCase \{\\'ServicePrincipal\\'\}"
+        $template | Should -Match "\{ principalType: 'ServicePrincipal', roleIds: appRoleIds \}"
         $template | Should -Match "(?s)module pipelineDelegation .+?for \(identity, i\) in deployIdentitySpecs"
         $roleModule | Should -Match "empty\(condition\) \? \{\} : \{ condition: condition, conditionVersion: '2.0' \}"
     }
@@ -734,6 +734,79 @@ Describe 'API Management (AB#67)' {
 
     It 'keeps the HTTP calls of completing messages out of the logs of the ingestion in Azure (ADR 0007)' {
         $ingestionCall | Should -Match "name: 'Logging__LogLevel__System.Net.Http.HttpClient', value: 'Warning'"
+    }
+
+    It 'keeps the HTTP calls to the gateway out of the logs of the adapters in Azure (AB#69)' {
+        $adaptersCall | Should -Match "name: 'Logging__LogLevel__System.Net.Http.HttpClient', value: 'Warning'"
+    }
+}
+
+Describe 'Data readers (AB#69)' {
+    BeforeAll {
+        $dataReaders = Get-Content -Raw -LiteralPath (
+            Join-Path -Path $environmentModules -ChildPath 'data-readers.bicep')
+        $readersCall = [regex]::Match($environmentTemplate,
+            "(?s)module dataReaders 'modules/data-readers.bicep' = \{.+?\n\}").Value
+        $receiverRoleId = '4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0'
+    }
+
+    It 'takes the object IDs of the people who read the data, none by default' {
+        $environmentTemplate | Should -Match 'param dataReaderPrincipalIds string\[\] = \[\]'
+        $readersCall | Should -Match 'principalIds: dataReaderPrincipalIds'
+        $readersCall | Should -Match 'cosmosAccountName: database.outputs.name'
+        $readersCall | Should -Match 'serviceBusNamespaceName: messaging.outputs.name'
+    }
+
+    It 'names the owner as the one reader of prod' {
+        $owner = [regex]::Match($prodParameters, '(?s)param dataReaderPrincipalIds = \[(.+?)\]').Groups[1].Value
+        @([regex]::Matches($owner, "'([0-9a-f-]{36})'")).Count | Should -Be 1
+    }
+
+    It 'gives each reader Cosmos DB Built-in Data Reader on the whole account' {
+        $dataReaders | Should -Match "var cosmosDataReaderRoleId = '00000000-0000-0000-0000-000000000001'"
+        $dataReaders | Should -Match "sqlRoleAssignments@[0-9-]+' = \[\s+for principalId in principalIds:"
+        $dataReaders | Should -Match ([regex]::Escape(
+                "roleDefinitionId: '`${cosmosAccount.id}/sqlRoleDefinitions/`${cosmosDataReaderRoleId}'"))
+        $dataReaders | Should -Match '(?m)^\s+scope: cosmosAccount\.id\s*$'
+        $dataReaders | Should -Not -Match '0000-000000000002'
+    }
+
+    It 'gives each reader Azure Service Bus Data Receiver on the namespace, as a user' {
+        $dataReaders | Should -Match "var serviceBusDataReceiverRoleId = '$receiverRoleId'"
+        $dataReaders | Should -Match "roleAssignments@[0-9-]+' = \[\s+for principalId in principalIds:"
+        $dataReaders | Should -Match '(?m)^\s+scope: namespace\s*$'
+        $dataReaders | Should -Match "principalType: 'User'"
+    }
+
+    It 'names each assignment after the resource, the reader and the role, so what-if can show it' {
+        $dataReaders | Should -Match 'name: guid\(cosmosAccount\.id, principalId, cosmosDataReaderRoleId\)'
+        $dataReaders | Should -Match 'name: guid\(namespace\.id, principalId, serviceBusDataReceiverRoleId\)'
+    }
+
+    It 'lets GitHub Actions give a user only Azure Service Bus Data Receiver (ADR 0005 revision 3)' {
+        $userRoles = [regex]::Match($template, '(?s)var userRoleIds = \[(.+?)\]').Groups[1].Value
+        @([regex]::Matches($userRoles, "'([0-9a-f-]{36})'") | ForEach-Object { $_.Groups[1].Value }) |
+            Should -Be @($receiverRoleId)
+        $template | Should -Match "\{ principalType: 'User', roleIds: userRoleIds \}"
+        $rules = [regex]::Match($template,
+            '(?s)var delegationRules delegationRuleSpec\[\] = \[(.+?)\n\]').Groups[1].Value
+        @([regex]::Matches($rules, 'principalType:')).Count | Should -Be 2
+        $template | Should -Not -Match "principalType: 'Group'"
+        # Each clause checks the role and the principal type of the same assignment, for adding and for removing
+        $template | Should -Match "ForAnyOfAnyValues:GuidEquals \{\$\{join\(rule\.roleIds, ', '\)\}\}"
+        $template | Should -Match "ForAnyOfAnyValues:StringEqualsIgnoreCase \{\\'\$\{rule\.principalType\}\\'\}"
+        $template | Should -Match "delegationClause\('write', 'Request', assignmentAttribute, delegationRules\)"
+        $template | Should -Match "delegationClause\('delete', 'Resource', assignmentAttribute, delegationRules\)"
+    }
+
+    It 'keeps the token for the gateway requests out of the repository' {
+        $http = Get-Content -Raw -LiteralPath (Join-Path -Path $azure -ChildPath 'gateway.http')
+        $http | Should -Match 'Authorization: Bearer \{\{\$dotenv GATEWAY_TOKEN\}\}'
+        $http | Should -Not -Match 'eyJ'
+        $helper = Get-Content -Raw -LiteralPath (Join-Path -Path $azure -ChildPath 'Update-GatewayToken.ps1')
+        $helper | Should -Match "Join-Path -Path \`$PSScriptRoot -ChildPath '\.env'"
+        $ignore = Get-Content -Raw -LiteralPath (Join-Path -Path $root -ChildPath '.gitignore')
+        $ignore | Should -Match '(?m)^\*\.env\s*$'
     }
 }
 

@@ -64,6 +64,12 @@ gh workflow run iac.yml --ref main
 
 Service Bus Standard has a base charge of about USD 10 a month from the moment the namespace exists; it is the largest line of [ADR 0000](../docs/adr/0000-cost-optimization-strategy.md). Cosmos DB stays free: the account has the free tier and refuses any throughput above 1000 RU/s.
 
+### Data readers
+
+Keys and shared access signatures are off, so you read the data in Data Explorer of Cosmos DB and in Service Bus Explorer with your own account. `prod.bicepparam` lists your object ID in `dataReaderPrincipalIds`, and the template gives you Cosmos DB Built-in Data Reader on the account and Azure Service Bus Data Receiver on the namespace ([ADR 0005, Data readers](../docs/adr/0005-identity-and-access.md#data-readers-revision-3)). Get the object ID of another person with `az ad user show --id <user principal name> --query id --output tsv`.
+
+In Service Bus Explorer, switch the authentication to Microsoft Entra ID in **Settings** and use **Peek Mode**: the role also allows receive and purge, which remove messages.
+
 ### Function apps
 
 Each app has its own Flex Consumption plan and a system-assigned identity with only the roles of [ADR 0005, Function apps in Azure](../docs/adr/0005-identity-and-access.md#function-apps-revision-1). Before the first deployment, create the app registration that the ingress accepts tokens for, once, as an owner of the directory:
@@ -94,4 +100,10 @@ The replay adapter is deployed with its function disabled. Turn it on for a few 
 
 ```powershell
 pwsh -File eng/azure/Set-ReplayAdapter.ps1 -State On -Minutes 5
+```
+
+To send requests to the gateway by hand, open `eng/azure/gateway.http` in Visual Studio or in Visual Studio Code with the REST Client extension. Write your token, the URL and a new event to `eng/azure/.env` first, which Git ignores; the token comes from `az account get-access-token`, as in `Send-TestTick.ps1`. Run the script again when the token expires, after about an hour, and before each new event:
+
+```powershell
+pwsh -File eng/azure/Update-GatewayToken.ps1
 ```

@@ -1,7 +1,8 @@
 // The resources of one environment in rg-signallog-<env> (ADR 0016): monitoring, the storage of the function apps,
-// messaging, the database, and the function apps of the ingress, the ingestion and the adapters with their roles
-// (ADR 0005, ADR 0006). GitHub Actions deploys it as the deployment stack stack-signallog-<env> with the identity of
-// the environment and then publishes the code of the apps (iac.yml); a pull request shows its what-if.
+// messaging, the database, the roles of the people who read its data, and the function apps of the ingress, the
+// ingestion and the adapters with their roles (ADR 0005, ADR 0006). GitHub Actions deploys it as the deployment
+// stack stack-signallog-<env> with the identity of the environment and then publishes the code of the apps
+// (iac.yml); a pull request shows its what-if.
 targetScope = 'resourceGroup'
 
 @description('The environment (ADR 0016).')
@@ -35,6 +36,9 @@ param ingestionApiClientId string
 
 @description('Address for the notifications of API Management, which the service requires.')
 param apiManagementPublisherEmail string
+
+@description('Object IDs of the people who read the data in Cosmos DB and Service Bus (ADR 0005 revision 3).')
+param dataReaderPrincipalIds string[] = []
 
 // Workload name used in every resource name: <type>-signallog-<env> (ADR 0016, CAF abbreviations)
 var workload = 'signallog'
@@ -86,6 +90,15 @@ module database 'modules/database.bicep' = {
     location: location
     tags: tags
     throughput: cosmosThroughput
+  }
+}
+
+module dataReaders 'modules/data-readers.bicep' = {
+  name: 'data-readers'
+  params: {
+    principalIds: dataReaderPrincipalIds
+    cosmosAccountName: database.outputs.name
+    serviceBusNamespaceName: messaging.outputs.name
   }
 }
 
@@ -192,6 +205,8 @@ module adapters 'modules/function-app.bicep' = {
       { name: 'Ingress__Audience', value: 'api://${ingestionApiClientId}' }
       { name: 'ReplayAdapterSchedule', value: '*/10 * * * * *' }
       { name: 'AzureWebJobs.ReplayAdapter.Disabled', value: 'true' }
+      // Every request to the gateway logs about a dozen lines at Information, as the ingestion does (ADR 0007)
+      { name: 'Logging__LogLevel__System.Net.Http.HttpClient', value: 'Warning' }
     ]
   }
 }
