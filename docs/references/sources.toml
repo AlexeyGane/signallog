@@ -1889,3 +1889,38 @@ accessed  = "2026-12-12"
 tier      = 1
 stability = "living"
 note      = "JavaScript and TypeScript are supported; TypeScript 2.6-7.0 with the standard compiler"
+
+# --- Owner's access to the data (ADR 0005 revision 3) ---
+
+[[source]]
+id        = "ms-cosmos-data-plane-roles"
+type      = "webpage"
+title     = "Azure Cosmos DB for NoSQL data plane security reference"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/reference-data-plane-security"
+accessed  = "2026-12-12"
+tier      = 1
+stability = "living"
+note      = "built-in roles: Cosmos DB Built-in Data Reader (ID ...0001) reads metadata and items, queries and reads the change feed; data-plane roles are distinct from Azure RBAC roles"
+
+[[source]]
+id        = "ms-service-bus-explorer"
+type      = "webpage"
+title     = "Use Service Bus Explorer to run data operations on Service Bus"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/service-bus-messaging/explorer"
+accessed  = "2026-12-12"
+tier      = 1
+stability = "living"
+note      = "send or receive operations, peek and purge included, need Data Owner, Data Sender or Data Receiver; Microsoft Entra ID authentication in Settings; peek doesn't remove messages"
+
+[[source]]
+id        = "ms-vs-http-files"
+type      = "webpage"
+title     = "Use .http files in Visual Studio 2022"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/aspnet/core/test/http-files"
+accessed  = "2026-12-12"
+tier      = 1
+stability = "living"
+note      = "$dotenv reads a variable of a .env file in the project folder; ### separates requests; the format follows the REST Client extension of Visual Studio Code"

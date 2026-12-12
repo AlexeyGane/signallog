@@ -1,0 +1,59 @@
+# Requests to the ingestion gateway in Azure, for Visual Studio and for REST Client of Visual Studio Code (AB#69).
+# Before sending, run eng/azure/Update-GatewayToken.ps1: it writes the URL, your token and a new event to
+# eng/azure/.env, which Git ignores. Run it again when the token expires (about an hour) and for each new event.
+# The expected answers are those of eng/azure/Send-TestTick.ps1 (ADR 0010).
+
+### A valid PriceTick v1: HTTP 202
+POST {{$dotenv TICKS_URL}}
+Authorization: Bearer {{$dotenv GATEWAY_TOKEN}}
+Content-Type: application/cloudevents+json
+traceparent: {{$dotenv TRACEPARENT}}
+
+{
+  "specversion": "1.0",
+  "id": "{{$dotenv EVENT_ID}}",
+  "source": "/adapters/replay",
+  "type": "signallog.price.tick.v1",
+  "time": "{{$dotenv EVENT_TIME}}",
+  "datacontenttype": "application/json",
+  "dataschema": "https://raw.githubusercontent.com/AlexeyGane/signallog/main/contracts/schemas/price-tick/v1.json",
+  "traceparent": "{{$dotenv TRACEPARENT}}",
+  "data": {
+    "instrumentId": "NDEX.TFM.2026-12",
+    "price": 38.415,
+    "currency": "EUR",
+    "unit": "MWh",
+    "priceType": "LAST",
+    "eventTimeUtc": "{{$dotenv EVENT_TIME}}",
+    "sourceKind": "REPLAY"
+  }
+}
+
+### The same tick without its source: HTTP 400 from the schema check of the gateway
+POST {{$dotenv TICKS_URL}}
+Authorization: Bearer {{$dotenv GATEWAY_TOKEN}}
+Content-Type: application/cloudevents+json
+
+{
+  "specversion": "1.0",
+  "id": "{{$dotenv EVENT_ID}}",
+  "type": "signallog.price.tick.v1",
+  "time": "{{$dotenv EVENT_TIME}}",
+  "dataschema": "https://raw.githubusercontent.com/AlexeyGane/signallog/main/contracts/schemas/price-tick/v1.json",
+  "traceparent": "{{$dotenv TRACEPARENT}}",
+  "data": {
+    "instrumentId": "NDEX.TFM.2026-12",
+    "price": 38.415,
+    "currency": "EUR",
+    "unit": "MWh",
+    "priceType": "LAST",
+    "eventTimeUtc": "{{$dotenv EVENT_TIME}}",
+    "sourceKind": "REPLAY"
+  }
+}
+
+### No token: HTTP 401
+POST {{$dotenv TICKS_URL}}
+Content-Type: application/cloudevents+json
+
+{}

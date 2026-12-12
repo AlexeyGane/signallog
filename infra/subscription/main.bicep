@@ -107,24 +107,50 @@ var appRoleIds = [
   '69a216fc-b8fb-44d8-bc22-1f3c2cd27a39' // Azure Service Bus Data Sender
   '4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0' // Azure Service Bus Data Receiver
 ]
+// The Azure role that the template gives the people who read the data (infra/environment/modules/data-readers.bicep):
+// the only role that the identity may give a user (ADR 0005 revision 3). The Cosmos DB role of these people is a
+// data-plane role of the account, which Contributor creates.
+var userRoleIds = [
+  '4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0' // Azure Service Bus Data Receiver
+]
 var roleBasedAccessControlAdministratorRoleId = 'f58310d9-a9f6-439a-9e8d-f62e7b41a168'
-var appRoleList = join(appRoleIds, ', ')
 var assignmentAttribute = 'Microsoft.Authorization/roleAssignments'
-// The condition template "Constrain roles and principal types": one clause for adding a role assignment, which
-// reads the request, and one for removing it, which reads the existing assignment
-var delegationClauses = [
-  for action in [
-    { name: 'write', source: 'Request' }
-    { name: 'delete', source: 'Resource' }
-  ]: join(
+// The roles that a principal type may get: one rule per type
+type delegationRuleSpec = { principalType: string, roleIds: string[] }
+var delegationRules delegationRuleSpec[] = [
+  { principalType: 'ServicePrincipal', roleIds: appRoleIds }
+  { principalType: 'User', roleIds: userRoleIds }
+]
+
+// One rule of the condition: the role is one of roleIds and the principal is of principalType. source is Request
+// when an assignment is added and Resource when it is removed
+func delegationRule(source string, attribute string, rule delegationRuleSpec) string =>
+  join(
     [
-      '((!(ActionMatches{\'${assignmentAttribute}/${action.name}\'})) OR '
-      '(@${action.source}[${assignmentAttribute}:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {${appRoleList}}'
-      ' AND @${action.source}[${assignmentAttribute}:PrincipalType]'
-      ' ForAnyOfAnyValues:StringEqualsIgnoreCase {\'ServicePrincipal\'}))'
+      '(@${source}[${attribute}:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {${join(rule.roleIds, ', ')}}'
+      ' AND @${source}[${attribute}:PrincipalType]'
+      ' ForAnyOfAnyValues:StringEqualsIgnoreCase {\'${rule.principalType}\'})'
     ],
     ''
   )
+
+// The condition template "Constrain roles and principal types" for one action: any other action passes, and this
+// one only when one of the rules holds
+func delegationClause(name string, source string, attribute string, rules delegationRuleSpec[]) string =>
+  join(
+    [
+      '((!(ActionMatches{\'${attribute}/${name}\'})) OR ('
+      join(map(rules, rule => delegationRule(source, attribute, rule)), ' OR ')
+      '))'
+    ],
+    ''
+  )
+
+// One clause for adding a role assignment, which reads the request, and one for removing it, which reads the
+// existing assignment
+var delegationClauses = [
+  delegationClause('write', 'Request', assignmentAttribute, delegationRules)
+  delegationClause('delete', 'Resource', assignmentAttribute, delegationRules)
 ]
 var delegationCondition = join(delegationClauses, ' AND ')
 
