@@ -8,10 +8,11 @@ afterEach(cleanup);
 
 describe('PriceTable', () => {
   it('shows each price with its source badge and age', () => {
-    const live = { ...fixtureEvents[0]!, id: 'live', data: { ...fixtureEvents[0]!.data, sourceKind: 'LIVE' as const } };
-    const now = new Date(Date.parse(fixtureEvents[0]!.data.eventTimeUtc) + 90_000);
+    const sample = fixtureEvents[0]!;
+    const live = { ...sample, id: 'live', data: { ...sample.data, sourceKind: 'LIVE' as const } };
+    const now = new Date(Date.parse(sample.data.eventTimeUtc) + 90_000);
 
-    render(<PriceTable rows={toRows([fixtureEvents[0]!, live])} now={now} />);
+    render(<PriceTable rows={toRows([sample, live])} now={now} />);
 
     expect(screen.getByText('LIVE')).toBeDefined();
     expect(screen.getByText('REPLAY')).toBeDefined();
