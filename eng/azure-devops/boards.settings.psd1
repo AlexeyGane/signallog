@@ -470,6 +470,13 @@
                             Tags               = 'ADR-0003'
                             AcceptanceCriteria = 'A long script such as a publish script, which waits for the merge and the deployment, no longer blocks debugging another script in the same VS Code window. .vscode/launch.json holds three PowerShell configurations: the current file in the PowerShell Extension terminal, as F5 runs it today; the current file in a temporary extension terminal of its own (createTemporaryIntegratedConsole); and attaching the debugger to a pwsh process that runs in another terminal. .gitignore ignores .vscode/settings.json, so personal VS Code settings such as azureFunctions.projectSubpath never show up as a change in the working copy (the line in .git/info/exclude did not work, because the exception for the file in .gitignore wins). docs/standards/change-workflow.md says where to run a long script and how to debug another one beside it, with sources. A Pester test reads launch.json and checks the three configurations and the .gitignore rule.'
                         }
+                        @{
+                            Type               = 'User Story'
+                            Title              = 'Commit a change whose deletions are already staged'
+                            Area               = 'Platform'
+                            Tags               = 'ADR-0003'
+                            AcceptanceCriteria = 'In branch mode the publish script commits a change whose deleted files are already staged as deleted, as Visual Studio and VS Code stage a deletion, as well as one whose deleted files are deleted only on disk. New-SignedCommit stages added and changed files with git add and deleted files with git rm --cached --ignore-unmatch (Add-ChangeFile), because git add stops on a path that is in neither the working copy nor the index and then stages nothing (AB#71: "pathspec ... did not match any files"). A Pester test runs both kinds of deletion in a Git repository in the temp folder and fails on the old git add. change-workflow.md says that both kinds count.'
+                        }
                     )
                 }
                 @{
