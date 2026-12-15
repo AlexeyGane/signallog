@@ -477,6 +477,13 @@
                             Tags               = 'ADR-0003'
                             AcceptanceCriteria = 'In branch mode the publish script commits a change whose deleted files are already staged as deleted, as Visual Studio and VS Code stage a deletion, as well as one whose deleted files are deleted only on disk. New-SignedCommit stages added and changed files with git add and deleted files with git rm --cached --ignore-unmatch (Add-ChangeFile), because git add stops on a path that is in neither the working copy nor the index and then stages nothing (AB#71: "pathspec ... did not match any files"). A Pester test runs both kinds of deletion in a Git repository in the temp folder and fails on the old git add. change-workflow.md says that both kinds count.'
                         }
+                        @{
+                            Type               = 'User Story'
+                            Title              = 'Deploy the function apps separately from the infrastructure'
+                            Area               = 'Platform'
+                            Tags               = 'ADR-0004; ADR-0005; ADR-0016; ADR-0023'
+                            AcceptanceCriteria = 'The code of the function apps reaches prod apart from the infrastructure, as ADR 0023 ''Deployment pipelines'' decides; ADR 0016 gets a revision that points to it. iac.yml runs only for infra/** and itself, keeps the what-if and the approval, and no longer publishes code. A new workflow functions.yml runs on main for the projects of the function apps, contracts/schemas, Directory.*.props and global.json, builds each app, publishes its package to /api/publish of the app with a Microsoft Entra token and waits for the deployment to succeed, then checks that each app lists its functions; it asks no one to approve. It signs in as a new identity id-signallog-github-prod-code from the GitHub Environment prod-code, which admits only main, with a custom role that may only read the sites and the stack, publish code and list functions: no host keys, no app settings, no other resources. The subscription baseline deploys the identity and the role, and repository.settings.psd1 the GitHub Environment. Before the publish step leaves iac.yml, a deployment of the stack alone is shown to keep the deployed packages (Send-TestTick.ps1 passes after it). change-workflow.md says that a change that needs both a new resource or app setting and code goes as two pull requests, infrastructure first. Pester tests cover the role, the identity and both workflows.'
+                        }
                     )
                 }
                 @{

@@ -45,7 +45,9 @@
     # Environment of the same name, and the environment admits only the listed branches (ADR 0016 revision 2).
     # A deployment to prod waits for the owner to approve it (ADR 0016); the owner may approve a run that the owner
     # started, because the owner is the only reviewer. prod-plan previews a pull request with an identity that only
-    # reads, so it admits any branch and asks no one. Reviewers are user IDs (gh api users/AlexeyGane --jq .id).
+    # reads, so it admits any branch and asks no one. prod-code publishes the code of the function apps with an identity
+    # that can change no resource, so it admits only main and asks no one (ADR 0023). Reviewers are user IDs
+    # (gh api users/AlexeyGane --jq .id).
     # Wait timers are not managed. The secrets AZURE_* are written by eng/azure/Deploy-AzureSubscription.ps1.
     Environments        = @(
         @{
@@ -59,6 +61,12 @@
             name                     = 'prod-plan'
             deployment_branch_policy = $null
             branch_policies          = @()
+            reviewers                = @()
+        }
+        @{
+            name                     = 'prod-code'
+            deployment_branch_policy = @{ protected_branches = $false; custom_branch_policies = $true }
+            branch_policies          = @('main')
             reviewers                = @()
         }
     )

@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed; revision 4, 2026-12-10 |
+| Status | Proposed; revision 5, 2026-12-15 |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
-| Related | [0000](0000-cost-optimization-strategy.md), [0004](0004-ci-cd-platform.md), [0005](0005-identity-and-access.md), [0008](0008-data-storage.md) |
+| Related | [0000](0000-cost-optimization-strategy.md), [0004](0004-ci-cd-platform.md), [0005](0005-identity-and-access.md), [0008](0008-data-storage.md), [0023](0023-deployment-pipelines.md) |
 | Traces to | NFR-DEL-01 (repeatable environments), NFR-SEC-02 |
 
 **Revision 1** (2026-12-04): the decision is unchanged. The first Azure story deploys `prod` alone and adds `dev` later, and records how the subscription itself is prepared: the resource groups, their tags and the budget of [0000](0000-cost-optimization-strategy.md) ([Subscription baseline](#subscription-baseline-revision-1)).
@@ -15,6 +15,8 @@
 **Revision 3** (2026-12-08): the decision is unchanged. The platform resources of an environment are one template that GitHub Actions deploys as a deployment stack after the owner approves the run; a pull request gets its what-if from a second identity that only reads ([Environment template and pipeline](#environment-template-revision-3)).
 
 **Revision 4** (2026-12-10): the decision is unchanged. A run on `main` also computes the what-if of the commit it deploys and asks for the approval only after it, so the owner approves with the preview on the same page ([What-if before the approval](#what-if-before-approval-revision-4)).
+
+**Revision 5** (2026-12-15): the decision is unchanged. `iac.yml` deploys the resources and their app settings only; the code of the function apps reaches an environment with its own workflow and identity, as [0023](0023-deployment-pipelines.md) decides. The subscription baseline deploys that identity, `id-signallog-github-<env>-code`, beside the other two ([Code of the function apps](#code-of-the-function-apps-revision-5)).
 
 ## Context and Problem Statement
 
@@ -82,7 +84,7 @@ GitHub Actions signs in to Azure as one user-assigned managed identity per envir
 
 ### Environment template and pipeline (revision 3)
 
-The platform resources of an environment are one template, `infra/environment/main.bicep`, with one parameters file per environment (`prod.bicepparam`). Since 2026-12-09 it also holds the function apps with their identities and roles ([0005](0005-identity-and-access.md) revision 1); the deployment job publishes their code after the stack.
+The platform resources of an environment are one template, `infra/environment/main.bicep`, with one parameters file per environment (`prod.bicepparam`). Since 2026-12-09 it also holds the function apps with their identities and roles ([0005](0005-identity-and-access.md) revision 1); from 2026-12-09 to revision 5 the deployment job published their code after the stack.
 
 - **Resources.** Log Analytics with a daily cap and a workspace-based Application Insights component ([0007](0007-observability.md)); a storage account for the function apps ([0006](0006-compute-hosting.md)); a Service Bus Standard namespace with the topic `price-ticks` and the subscriptions `persist` and `live-push` ([0009](0009-event-driven-ingestion.md)); a Cosmos DB for NoSQL account on the free tier with the database `signallog` and the containers `price-ticks` and `latest-prices`, as the local emulator has them ([0008](0008-data-storage.md)). Names follow `<type>-signallog-<env>`; names that must be unique in all of Azure end with six characters derived from the resource group.
 - **Sign-in.** Shared keys are off on the storage account, Service Bus and Cosmos DB, so only Microsoft Entra ID can sign in ([0005](0005-identity-and-access.md)).
@@ -101,6 +103,14 @@ Until revision 4 the job `what-if (prod)` ran only on a pull request, so the run
 - **Summary.** The job writes the what-if to its summary on every run, with the commit it previews; a pull request still gets it as a comment as well. When a job finishes, GitHub shows its summary on the summary page of the run[^gh-actions-workflow-commands].
 - **Order.** The job `deploy (prod)` needs `what-if (prod)`. A job that references an environment proceeds only after its protection rules pass[^gh-actions-environments], and it starts only after the jobs it needs, so the request to approve appears on the page of the run after the what-if, next to its summary. A failed what-if fails the run before the request.
 - **Concurrency.** On `main` the what-if joins the concurrency group `iac-prod` of the deployment, so it doesn't run while a deployment of an earlier run is still running, and it previews what that deployment left in Azure. A deployment that waits for its approval holds the group too: on 2026-12-11 the what-if of run 48631695807 stayed pending until the owner cancelled run 48575884588, whose deployment had waited for an approval since the day before. This is intended, since the newer what-if can't know whether the older run will deploy; approve or reject the older run first. The publish script of the change workflow names the run that holds the group, with its link. A group has at most one running job, and a newly queued job replaces the pending one[^gh-actions-concurrency]: of two runs that wait, only the newer deploys, and it deploys the newer commit. On a pull request a new push still cancels the older what-if.
+
+<a id="code-of-the-function-apps-revision-5"></a>
+
+### Code of the function apps (revision 5)
+
+- **Resources only.** `iac.yml` runs for the template, `infra/bicepconfig.json`, `contracts/schemas/**` (the schema that API Management validates against) and itself. It no longer builds or publishes code, so a change of code alone needs no approval.
+- **Third identity.** The subscription baseline deploys `id-signallog-github-<env>-code` in `rg-signallog-cicd`, trusted by the GitHub Environment `<env>-code`, with the custom role `SignalLog function code publisher` on `rg-signallog-<env>`; [0023](0023-deployment-pipelines.md) gives its actions and why. `Deploy-AzureSubscription.ps1` checks the GitHub Environment `<env>-code` and writes its secrets, as it does for `<env>` and `<env>-plan`.
+- **The stack names the apps.** The output `functionApps` of the stack still lists each app and its project; `functions.yml` reads it with the role, so the names live in one place.
 
 ### Pipeline integration
 

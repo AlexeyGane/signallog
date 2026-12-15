@@ -5,7 +5,7 @@ The Azure resources of SignalLog in Bicep ([ADR 0016](../docs/adr/0016-environme
 | Folder | Scope | Deployed by |
 |---|---|---|
 | `subscription` | the subscription: one resource group per environment, their tags, the monthly budget and the identities of GitHub Actions | the subscription owner, with `eng/azure/Deploy-AzureSubscription.ps1` |
-| `environment` | one environment in `rg-signallog-<env>`: monitoring, storage, Service Bus, Cosmos DB and the function apps of the ingress, the ingestion and the adapters | GitHub Actions, with `.github/workflows/iac.yml`, after the owner approves the run |
+| `environment` | one environment in `rg-signallog-<env>`: monitoring, storage, Service Bus, Cosmos DB and the function apps of the ingress, the ingestion and the adapters | GitHub Actions, with `.github/workflows/iac.yml`, after the owner approves the run; the code of the function apps with `.github/workflows/functions.yml` ([ADR 0023](../docs/adr/0023-deployment-pipelines.md)) |
 
 `bicepconfig.json` raises the linter rules that guard against mistakes to errors. CI compiles every `.bicep` and `.bicepparam` file under `infra` with a pinned Bicep version and fails on any error.
 
@@ -36,7 +36,7 @@ pwsh -File eng/azure/Deploy-AzureSubscription.ps1
 
 The script deploys the template as the deployment stack `stack-signallog-subscription` and lists what the stack manages. It is safe to run again. The budget alerts go to the address you are signed in with; pass `-BudgetEmail` to use another one. The address is handed to Bicep in the environment variable `SIGNALLOG_BUDGET_EMAIL` and is not stored in the repository. When the budget exists already, the script reads its first day and hands it over in `SIGNALLOG_BUDGET_START`, so a run in a later month never moves the start of the budget.
 
-For each environment the script also deploys two identities in `rg-signallog-cicd` and writes `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` to their GitHub Environments as secrets: `id-signallog-github-<env>`, Contributor on `rg-signallog-<env>`, where it may also assign the roles of the function apps to their identities and no other role, for the GitHub Environment `<env>`, and `id-signallog-github-<env>-plan` for `<env>-plan`, which may only read there and write the what-if results of deployment stacks (the custom role `SignalLog stack what-if reader`). Why the identity lives apart, and which subject it trusts: [ADR 0016, GitHub Actions identity](../docs/adr/0016-environments-and-infrastructure-as-code.md#github-actions-identity-revision-2).
+For each environment the script also deploys three identities in `rg-signallog-cicd` and writes `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` to their GitHub Environments as secrets: `id-signallog-github-<env>`, Contributor on `rg-signallog-<env>`, where it may also assign the roles of the function apps to their identities and no other role, for the GitHub Environment `<env>`, and `id-signallog-github-<env>-plan` for `<env>-plan`, which may only read there and write the what-if results of deployment stacks (the custom role `SignalLog stack what-if reader`), and `id-signallog-github-<env>-code` for `<env>-code`, which may only publish the code of the function apps there and list their functions (the custom role `SignalLog function code publisher`, [ADR 0023](../docs/adr/0023-deployment-pipelines.md)). Why the identity lives apart, and which subject it trusts: [ADR 0016, GitHub Actions identity](../docs/adr/0016-environments-and-infrastructure-as-code.md#github-actions-identity-revision-2).
 
 To check the sign-in, run the workflow `iac` on `main` and watch it:
 
@@ -47,19 +47,27 @@ gh run watch
 
 The job asks you to approve it on the GitHub Environment `prod`, signs in as the identity, fails unless the identity sees exactly `rg-signallog-prod`, and deploys the environment template. If the sign-in fails with AADSTS700213, the error names the subject that GitHub sent; compare it with the subject that the script printed.
 
-To check the result in the portal: **Resource groups** shows `rg-signallog-prod` with the tags `app`, `env` and `repo`; **Cost Management** > **Budgets** shows `budget-signallog-monthly` with four alert conditions; `rg-signallog-cicd` holds `id-signallog-github-prod` and `id-signallog-github-prod-plan`, whose **Federated credentials** list `github-environment-prod` and `github-environment-prod-plan`.
+To check the result in the portal: **Resource groups** shows `rg-signallog-prod` with the tags `app`, `env` and `repo`; **Cost Management** > **Budgets** shows `budget-signallog-monthly` with four alert conditions; `rg-signallog-cicd` holds `id-signallog-github-prod`, `id-signallog-github-prod-plan` and `id-signallog-github-prod-code`, whose **Federated credentials** list `github-environment-prod`, `github-environment-prod-plan` and `github-environment-prod-code`.
 
 ## Environment
 
 What the template creates and how it is deployed is described in [ADR 0016, Environment template and pipeline](../docs/adr/0016-environments-and-infrastructure-as-code.md#environment-template-revision-3). Nobody deploys it by hand:
 
-- A pull request that changes `infra/environment`, `infra/bicepconfig.json` or `iac.yml` runs the job `what-if (prod)` as the identity that only reads. It previews the deployment stack `stack-signallog-prod`, so the result leaves out what has not changed since the last deployment and names what would be detached. The what-if appears as a comment on the pull request and in the summary of the run.
-- After the merge, `main` runs `what-if (prod)` again, for the commit it deploys, and then the job `deploy (prod)`; a change under `src` runs both too. The deployment waits until you approve it: open the run, read the what-if in its summary on the same page, and select **Review deployments**, then **Approve and deploy**. If the what-if fails, the run stops before it asks. If an earlier run of `iac` still waits for an approval, the new what-if waits for it: approve or reject the earlier run first (the publish script prints its link) ([ADR 0016, What-if before the approval](../docs/adr/0016-environments-and-infrastructure-as-code.md#what-if-before-approval-revision-4)). It deploys the template as the deployment stack `stack-signallog-prod`, which detaches, and never deletes, a resource that leaves the template, then publishes the three function apps from `src` and lists both in the summary of the run.
+- A pull request that changes `infra/environment`, `infra/bicepconfig.json`, `contracts/schemas` or `iac.yml` runs the job `what-if (prod)` as the identity that only reads. It previews the deployment stack `stack-signallog-prod`, so the result leaves out what has not changed since the last deployment and names what would be detached. The what-if appears as a comment on the pull request and in the summary of the run.
+- After the merge, `main` runs `what-if (prod)` again, for the commit it deploys, and then the job `deploy (prod)`. The deployment waits until you approve it: open the run, read the what-if in its summary on the same page, and select **Review deployments**, then **Approve and deploy**. If the what-if fails, the run stops before it asks. If an earlier run of `iac` still waits for an approval, the new what-if waits for it: approve or reject the earlier run first (the publish script prints its link) ([ADR 0016, What-if before the approval](../docs/adr/0016-environments-and-infrastructure-as-code.md#what-if-before-approval-revision-4)). It deploys the template as the deployment stack `stack-signallog-prod`, which detaches, and never deletes, a resource that leaves the template, and lists the resources of the stack in the summary of the run. It deploys no code.
 
 To deploy again without a change, run the workflow on `main`:
 
 ```powershell
 gh workflow run iac.yml --ref main
+```
+
+### Code of the function apps
+
+A merge that changes a function app, a project it references, `contracts/schemas`, `Directory.Build.props`, `Directory.Packages.props` or `global.json` runs `functions.yml` from the GitHub Environment `prod-code`, without an approval ([ADR 0023](../docs/adr/0023-deployment-pipelines.md)). It reads the apps from the output `functionApps` of the stack, builds each project, publishes the package to the app and checks that the app lists the functions of the package. A change that needs a new resource or app setting goes first, in its own pull request, through `iac.yml`. To publish again without a change, or to roll back, run the workflow on `main` or run a good earlier run again:
+
+```powershell
+gh workflow run functions.yml --ref main
 ```
 
 Service Bus Standard has a base charge of about USD 10 a month from the moment the namespace exists; it is the largest line of [ADR 0000](../docs/adr/0000-cost-optimization-strategy.md). Cosmos DB stays free: the account has the free tier and refuses any throughput above 1000 RU/s.

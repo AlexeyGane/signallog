@@ -11,8 +11,10 @@
     id-signallog-github-<env> in rg-signallog-cicd, which the jobs of the GitHub Environment <env> sign in with and
     which is Contributor on rg-signallog-<env> and may assign there the roles of the function apps, and the identity
     id-signallog-github-<env>-plan, which the jobs of <env>-plan sign in with and which may only read there and write
-    the what-if results of stacks; then it writes AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID to each
-    GitHub Environment as secrets (ADR 0004, ADR 0005, ADR 0016 revisions 2 and 3).
+    the what-if results of stacks, and the identity id-signallog-github-<env>-code, which the jobs of <env>-code sign
+    in with and which may only publish the code of the function apps there and list their functions; then it writes
+    AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID to each GitHub Environment as secrets (ADR 0004,
+    ADR 0005, ADR 0016 revisions 2 and 3, ADR 0023).
     The GitHub Environments must exist first: eng/github/Initialize-GitHubSettings.ps1 creates them. The script
     also registers the resource providers that infra/environment uses, and only those: GitHub Actions deploys that
     template with rights on a resource group, and registration is an action at subscription scope.
@@ -83,8 +85,9 @@ if ($env:SIGNALLOG_BUDGET_START) {
 else {
     Write-Ok "budget $budgetName is new and starts this month"
 }
-# Each environment deploys from the GitHub Environment <env> and previews pull requests from <env>-plan
-foreach ($environment in @($environments | ForEach-Object { $_; "$_-plan" })) {
+# Each environment deploys from the GitHub Environment <env>, previews pull requests from <env>-plan and gets the code
+# of its function apps from <env>-code (ADR 0023)
+foreach ($environment in @($environments | ForEach-Object { $_; "$_-plan"; "$_-code" })) {
     if (Test-GitHubEnvironment -Repository $repository -Environment $environment) {
         Write-Ok "GitHub Environment $environment exists in $repository"
     }

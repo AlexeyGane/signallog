@@ -1959,3 +1959,71 @@ accessed  = "2026-12-13"
 tier      = 1
 stability = "living"
 note      = "Wait-Debugger stops execution and waits for the debugger to attach"
+
+# --- Deployment pipelines (ADR 0023) ---
+
+[[source]]
+id        = "ms-kudu-rbac"
+type      = "webpage"
+title     = "Kudu service overview"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/app-service/resources-kudu"
+accessed  = "2026-12-15"
+tier      = 1
+stability = "living"
+note      = "with Microsoft Entra authentication, Kudu needs a role with Microsoft.Web/sites/publish/Action, such as Website Contributor"
+
+[[source]]
+id        = "ms-website-contributor"
+type      = "webpage"
+title     = "Azure built-in roles for Web and Mobile"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/web-and-mobile"
+accessed  = "2026-12-15"
+tier      = 1
+stability = "living"
+note      = "Website Contributor: Microsoft.Web/sites/* and more; does not allow assigning roles"
+
+[[source]]
+id        = "ms-functions-package-deployment"
+type      = "webpage"
+title     = "Package-based deployment for Azure Functions"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/deployment-zip-push"
+accessed  = "2026-12-15"
+tier      = 1
+stability = "living"
+note      = "Flex Consumption: clients send the package to /api/publish on the scm host; the deployment service stores it in the deployment container; uploading to the container directly deploys nothing"
+
+[[source]]
+id        = "azure-cli-2-94-1-appservice"
+type      = "software"
+title     = "src/azure-cli/azure/cli/command_modules/appservice/custom.py at azure-cli-2.94.1"
+publisher = "Azure/azure-cli on GitHub"
+url       = "https://github.com/Azure/azure-cli/blob/azure-cli-2.94.1/src/azure-cli/azure/cli/command_modules/appservice/custom.py"
+accessed  = "2026-12-15"
+tier      = 1
+stability = "pinned"
+note      = "config-zip on Flex Consumption: POST to /api/publish with a token for App Service, then /api/deployments/latest (status 4 success, 3 failure); check_flex_app_after_deployment reads the master key of the host"
+
+[[source]]
+id        = "ms-functions-rollback"
+type      = "webpage"
+title     = "Recover from a bad Flex Consumption plan app deployment"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/functions-rollback-deployments"
+accessed  = "2026-12-15"
+tier      = 1
+stability = "living"
+note      = "each deployment overwrites the package; no revision history and no slots; roll back by running the last good run again; apply app settings (for example with Bicep) before the code"
+
+[[source]]
+id        = "gh-actions-workflow-syntax"
+type      = "webpage"
+title     = "Workflow syntax for GitHub Actions"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax"
+accessed  = "2026-12-15"
+tier      = 1
+stability = "living"
+note      = "paths: a negative pattern (!) after a positive match excludes the path; a path with ! needs at least one without"

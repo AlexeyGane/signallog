@@ -76,7 +76,36 @@ resource stackWhatIfRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = 
   }
 }
 
-// Two identities per environment: one deploys from the GitHub Environment <env>, which admits only main and asks
+// The code of the function apps reaches an environment apart from its resources (ADR 0023), as a third identity that
+// may change no resource: it reads the stack for the names of the apps, publishes a package to the deployment endpoint
+// of an app (the Kudu publish API, which needs Microsoft.Web/sites/publish/Action) and lists the functions of the app
+// to check it. It may not read host keys or app settings: the Azure CLI command config-zip reads the master key of
+// the host after a Flex Consumption deployment, so the workflow calls the publish API itself
+resource functionCodePublisherRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
+  name: guid(subscription().id, 'signallog-function-code-publisher')
+  properties: {
+    roleName: 'SignalLog function code publisher'
+    description: 'Read the function apps and the deployment stack, publish code to the apps and list their functions.'
+    type: 'CustomRole'
+    permissions: [
+      {
+        actions: [
+          'Microsoft.Resources/subscriptions/resourceGroups/read'
+          'Microsoft.Resources/deploymentStacks/read'
+          'Microsoft.Web/sites/read'
+          'Microsoft.Web/sites/publish/Action'
+          'Microsoft.Web/sites/functions/read'
+        ]
+        notActions: []
+      }
+    ]
+    assignableScopes: [
+      subscription().id
+    ]
+  }
+}
+
+// Three identities per environment: one deploys from the GitHub Environment <env>, which admits only main and asks
 // the owner to approve; one previews a pull request from <env>-plan, which admits any branch, and only reads
 var deployIdentitySpecs = [
   for environment in environments: {
@@ -96,7 +125,18 @@ var previewIdentitySpecs = [
     roleDescription: 'GitHub Actions previews the changes to the ${environment} environment (ADR 0016).'
   }
 ]
-var pipelineIdentitySpecs = concat(deployIdentitySpecs, previewIdentitySpecs)
+// The third publishes the code of the function apps from <env>-code, which admits only main and asks no one (ADR 0023)
+var codeIdentitySpecs = [
+  for environment in environments: {
+    environment: environment
+    githubEnvironment: '${environment}-code'
+    assignmentName: 'github-function-code-${environment}'
+    roleId: functionCodePublisherRole.name
+    roleDescription: 'GitHub Actions publishes the code of the function apps of ${environment} (ADR 0023).'
+  }
+]
+// The deploying identities come first: pipelineDelegation finds them by the same index
+var pipelineIdentitySpecs = concat(deployIdentitySpecs, previewIdentitySpecs, codeIdentitySpecs)
 
 // The roles that the environment template gives the function apps (infra/environment/modules/function-app.bicep).
 // The identity that deploys may assign these and no others, and only to service principals: the managed identities

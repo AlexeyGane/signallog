@@ -28,8 +28,8 @@ BeforeAll {
       "required_review_thread_resolution": true, "require_extra_approval_for_unattributed_changes": true,
       "allowed_merge_methods": ["squash"] } } ] }
 '@ | ConvertFrom-Json
-        # The GitHub Environments that the settings file manages since the OIDC story (prod) and the platform story
-        # (prod-plan, and the reviewer of prod), as Get-GitHubEnvironment returns them
+        # The GitHub Environments that the settings file manages since the OIDC story (prod), the platform story
+        # (prod-plan, and the reviewer of prod) and ADR 0023 (prod-code), as Get-GitHubEnvironment returns them
         $environment = [pscustomobject]@{
             name                     = 'prod'
             deployment_branch_policy = [pscustomobject]@{ protected_branches = $false; custom_branch_policies = $true }
@@ -44,13 +44,20 @@ BeforeAll {
             reviewers                = @()
             prevent_self_review      = $null
         }
+        $code = [pscustomobject]@{
+            name                     = 'prod-code'
+            deployment_branch_policy = [pscustomobject]@{ protected_branches = $false; custom_branch_policies = $true }
+            branch_policies          = @('main')
+            reviewers                = @()
+            prevent_self_review      = $null
+        }
         $snapshot = @{
             Repository = $repository
             Workflow   = ('{ "default_workflow_permissions": "read", "can_approve_pull_request_reviews": false }' | ConvertFrom-Json)
             Pages      = ('{ "build_type": "workflow", "html_url": "https://alexeygane.github.io/signallog/" }' | ConvertFrom-Json)
             Rulesets   = @($ruleset)
         }
-        $snapshot['Environments'] = @($environment, $plan)
+        $snapshot['Environments'] = @($environment, $plan, $code)
         return $snapshot
     }
 
@@ -184,9 +191,16 @@ Describe 'GitHub Environments' {
         @($plan.reviewers).Count | Should -Be 0
     }
 
+    It 'admits only main to prod-code and asks no one (ADR 0023)' {
+        $code = $desired.Environments | Where-Object { $_.name -eq 'prod-code' }
+        $code.deployment_branch_policy.custom_branch_policies | Should -BeTrue
+        $code.branch_policies | Should -Be @('main')
+        @($code.reviewers).Count | Should -Be 0
+    }
+
     It 'reports an environment missing on GitHub' {
         $snapshot = Add-StatusChecks (New-Snapshot)
-        $snapshot.Environments = @($snapshot.Environments[1])
+        $snapshot.Environments = @($snapshot.Environments | Where-Object { $_.name -ne 'prod' })
 
         $drift = Get-SettingsDrift -Desired $desired -Actual $snapshot
 
@@ -284,7 +298,7 @@ Describe 'GitHub Environments' {
     It 'creates prod-plan for every branch without reading branch policies' {
         Mock -ModuleName SignalLog.GitHubSettings Invoke-GhApi { }
         $snapshot = Add-StatusChecks (New-Snapshot)
-        $snapshot.Environments = @($snapshot.Environments[0])
+        $snapshot.Environments = @($snapshot.Environments | Where-Object { $_.name -ne 'prod-plan' })
         $drift = Get-SettingsDrift -Desired $desired -Actual $snapshot
 
         Set-GitHubState -Desired $desired -Actual $snapshot -Drift $drift 6>$null

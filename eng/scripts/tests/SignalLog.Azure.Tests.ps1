@@ -1,5 +1,6 @@
 # Pester 5 tests for the subscription baseline and the environment template (eng/azure, infra; ADR 0000, ADR 0004 to
-# ADR 0009, ADR 0016) and for the workflow iac.yml that deploys the environment.
+# ADR 0009, ADR 0016, ADR 0023) and for the workflows iac.yml and functions.yml that deploy the environment and the
+# code of its function apps.
 # The Azure CLI and the GitHub CLI are replaced by mocks: nothing here signs in to Azure or GitHub or deploys.
 # Run: Invoke-Pester -Path eng/scripts/tests -Output Detailed
 
@@ -28,6 +29,7 @@ BeforeAll {
     $ticksPolicy = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'ticks-policy.xml')
     $workflows = Join-Path -Path (Join-Path -Path $root -ChildPath '.github') -ChildPath 'workflows'
     $iac = Get-Content -Raw -LiteralPath (Join-Path -Path $workflows -ChildPath 'iac.yml')
+    $functions = Get-Content -Raw -LiteralPath (Join-Path -Path $workflows -ChildPath 'functions.yml')
     $local = Join-Path -Path (Join-Path -Path $root -ChildPath 'eng') -ChildPath 'local'
     $localCosmos = Get-Content -Raw -LiteralPath (Join-Path -Path $local -ChildPath 'cosmos-config.json') |
         ConvertFrom-Json
@@ -387,12 +389,81 @@ Describe 'What-if identity (ADR 0016 revision 3)' {
             'Microsoft.Resources/deploymentStacksWhatIfResults/whatIf/action'
         )
         $template | Should -Match '(?s)assignableScopes: \[\s+subscription\(\).id\s+\]'
-        $template | Should -Match 'var pipelineIdentitySpecs = concat\(deployIdentitySpecs, previewIdentitySpecs\)'
+        $template | Should -Match ('var pipelineIdentitySpecs = ' +
+            'concat\(deployIdentitySpecs, previewIdentitySpecs, codeIdentitySpecs\)')
     }
 
-    It 'checks and fills the GitHub Environments <env> and <env>-plan' {
+    It 'checks and fills the GitHub Environments <env>, <env>-plan and <env>-code' {
         $script = Get-Content -Raw -LiteralPath (Join-Path -Path $azure -ChildPath 'Deploy-AzureSubscription.ps1')
-        $script | Should -Match 'ForEach-Object \{ \$_; "\$_-plan" \}'
+        $script | Should -Match 'ForEach-Object \{ \$_; "\$_-plan"; "\$_-code" \}'
+    }
+}
+
+Describe 'Function code identity (ADR 0023)' {
+    It 'gives each environment a third identity, trusted by <env>-code, with the role of the code publisher' {
+        $template | Should -Match ("(?s)var codeIdentitySpecs = .+?githubEnvironment: '\$\{environment\}-code'\s+" +
+            "assignmentName: 'github-function-code-\$\{environment\}'\s+roleId: functionCodePublisherRole.name")
+    }
+
+    It 'may read the apps and the stack, publish code and list functions, and nothing else' {
+        $pattern = '(?s)resource functionCodePublisherRole .+?actions: \[(.+?)\]'
+        $role = [regex]::Match($template, $pattern).Groups[1].Value
+        $actions = @([regex]::Matches($role, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value })
+        $actions | Should -Be @(
+            'Microsoft.Resources/subscriptions/resourceGroups/read'
+            'Microsoft.Resources/deploymentStacks/read'
+            'Microsoft.Web/sites/read'
+            'Microsoft.Web/sites/publish/Action'
+            'Microsoft.Web/sites/functions/read'
+        )
+        $role | Should -Not -Match 'listkeys|config|write|\*'
+    }
+
+    It 'keeps the deploying identities first, where pipelineDelegation finds them by index' {
+        $template | Should -Match "(?s)module pipelineDelegation .+?for \(identity, i\) in deployIdentitySpecs"
+        $template | Should -Match 'concat\(deployIdentitySpecs, '
+    }
+}
+
+Describe 'Workflow functions.yml (ADR 0023)' {
+    It 'runs on a push to main for the function apps and what builds them, not for the web UI' {
+        $functions | Should -Match '(?s)on:\s+push:\s+branches:\s+- main'
+        foreach ($path in @("'src/\*\*'", "'!src/SignalLog.Web/\*\*'", "'contracts/schemas/\*\*'",
+                "'Directory.Build.props'", "'Directory.Packages.props'", "'global.json'")) {
+            $functions | Should -Match "(?m)^      - $path\s*$"
+        }
+        $functions | Should -Match '(?m)^  workflow_dispatch:\s*$'
+        $functions | Should -Not -Match 'pull_request:'
+    }
+
+    It 'leaves its own file out of the paths, so a merge never runs it beside iac.yml' {
+        $functions | Should -Not -Match "- '.github/workflows/functions.yml'"
+    }
+
+    It 'signs in from prod-code and publishes one merge at a time' {
+        $functions | Should -Match '(?m)^    environment: prod-code\s*$'
+        $functions | Should -Match '(?m)^      group: functions-prod\s*$'
+        $functions | Should -Match '(?m)^      cancel-in-progress: false\s*$'
+        $functions | Should -Match 'id-token: write'
+    }
+
+    It 'publishes to the publish API of each app with a token for App Service, without the host keys' {
+        # The comments name config-zip to say why the workflow does not use it
+        $commands = ($functions -split '\n' | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
+        $commands | Should -Match "outputs.functionApps.value\[\]\.\[name, project\]"
+        $commands | Should -Match 'az account get-access-token --resource https://appservice.azure.com'
+        $commands | Should -Match 'api/publish\?RemoteBuild=false'
+        $commands | Should -Match 'api/deployments/latest'
+        $commands | Should -Not -Match 'config-zip|listkeys|host-key|keys list'
+    }
+
+    It 'checks after the deployment that each app lists the functions of its package' {
+        $functions | Should -Match 'functions.metadata'
+        $functions | Should -Match 'az functionapp function list'
+    }
+
+    It 'runs bash with pipefail' {
+        $functions | Should -Match '(?s)defaults:\s+run:\s+.*?shell: bash'
     }
 }
 
@@ -526,6 +597,12 @@ Describe 'Workflow iac.yml' {
         $iac | Should -Match '(?s)defaults:\s+run:\s+.*?shell: bash'
     }
 
+    It 'deploys the resources only; the code of the function apps goes with functions.yml (ADR 0023)' {
+        $iac | Should -Not -Match "- 'src/\*\*'"
+        $iac | Should -Not -Match 'config-zip|dotnet publish|setup-dotnet'
+        $iac | Should -Match "(?s)push:.+?- 'contracts/schemas/\*\*'"
+    }
+
     It 'compiles with the Bicep version of ci.yml' {
         $ci = Get-Content -Raw -LiteralPath (Join-Path -Path $workflows -ChildPath 'ci.yml')
         $version = [regex]::Match($ci, 'BICEP_VERSION: (v[0-9.]+)').Groups[1].Value
@@ -652,10 +729,8 @@ Describe 'Function apps (AB#66)' {
         $roleModule | Should -Match "empty\(condition\) \? \{\} : \{ condition: condition, conditionVersion: '2.0' \}"
     }
 
-    It 'publishes the code of the three apps from main after the stack (iac.yml)' {
-        $iac | Should -Match "(?s)push:.+?- 'src/\*\*'"
-        $iac | Should -Match "outputs.functionApps.value\[\]\.\[name, project\]"
-        $iac | Should -Match 'az functionapp deployment source config-zip'
+    It 'names the project of each app in the stack, for functions.yml (ADR 0023)' {
+        $environmentTemplate | Should -Match 'functions.yml publishes to them'
         $environmentTemplate | Should -Match "project: 'src/SignalLog.Ingress'"
         $environmentTemplate | Should -Match "project: 'src/SignalLog.Ingestion'"
         $environmentTemplate | Should -Match "project: 'src/SignalLog.Adapters'"
