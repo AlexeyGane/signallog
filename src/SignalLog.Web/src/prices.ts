@@ -1,6 +1,6 @@
 import type { PriceTick, SignallogPriceTickV1 } from './contracts/price-tick-v1';
 
-/** One line of the price table: the tick data and when the event reached the UI. */
+/** One line of the price table: the event id and its tick data. */
 export interface PriceRow {
   readonly id: string;
   readonly tick: PriceTick;
