@@ -84,9 +84,9 @@ The catalogue of quality requirements referenced by the [ADRs](../adr/README.md)
 <a id="nfr-sec-03"></a>
 #### NFR-SEC-03 — Supply-chain security
 
-- **Scenario:** a dependency (NuGet package, GitHub Action) has a published vulnerability or is changed upstream.
-- **Target:** no pull request merges with a known high or critical vulnerability (NuGet audit warnings `NU1903` and `NU1904`, high and critical, fail the build under `TreatWarningsAsErrors`, while `NU1901` and `NU1902` stay warnings[^ms-nuget-auditing]); Dependabot monitors NuGet and GitHub Actions; secret scanning and push protection are on; CodeQL runs on pull requests ([ADR 0002](../adr/0002-source-control-platform.md), [ADR 0004](../adr/0004-ci-cd-platform.md)).
-- **Verification:** CI build (NuGet audit, `TreatWarningsAsErrors`); repository security settings; CodeQL workflow.
+- **Scenario:** a dependency (NuGet package, npm package of the web UI, GitHub Action) has a published vulnerability or is changed upstream.
+- **Target:** no pull request merges with a known high or critical vulnerability (NuGet audit warnings `NU1903` and `NU1904`, high and critical, fail the build under `TreatWarningsAsErrors`, while `NU1901` and `NU1902` stay warnings[^ms-nuget-auditing]; `npm audit --audit-level=high` fails the job `web` on a high or critical vulnerability of an npm package[^npm-audit]); Dependabot monitors NuGet, npm and GitHub Actions[^gh-dependabot-options]; secret scanning and push protection are on; CodeQL analyses C#, JavaScript and TypeScript, and the workflows on pull requests ([ADR 0002](../adr/0002-source-control-platform.md), [ADR 0004](../adr/0004-ci-cd-platform.md)).
+- **Verification:** CI build (NuGet audit, `TreatWarningsAsErrors`) and the job `web` (`npm audit`), both required checks of the ruleset of `main`; repository security settings; CodeQL workflow.
 - **Action pinning:** every action is pinned to a full-length commit SHA and the repository policy requires it ([ADR 0004](../adr/0004-ci-cd-platform.md), pull request #6). GitHub's secure use reference recommends a SHA for repositories that do not use a workflow lockfile, and calls the lockfile the strongest protection, which supersedes SHA pinning.[^gh-actions-secure-use] Workflow dependency lockfiles entered public preview on 2026-10-14[^gh-2026-10-14-workflow-lockfiles] and became generally available, also on the Free plan, on 2026-10-28;[^gh-2026-10-28-workflow-lockfiles] they are a review trigger in ADR 0004. *Updated 2026-11-04: the earlier "known gap" (major tags) was closed by pull request #6.*
 - **Status:** Agreed.
 
@@ -286,6 +286,8 @@ The catalogue of quality requirements referenced by the [ADRs](../adr/README.md)
 - Vendor limits and recommendations behind individual targets are cited in the ADRs listed for each NFR.
 
 [^ms-nuget-auditing]: [Auditing package dependencies](../references/index.md#ms-nuget-auditing): `NU1901`–`NU1904` are low, moderate, high and critical; with `TreatWarningsAsErrors`, `WarningsNotAsErrors` keeps the lower codes from failing the build.
+[^npm-audit]: [npm Docs, npm audit](../references/index.md#npm-audit): `--audit-level` sets the lowest severity that makes the command fail.
+[^gh-dependabot-options]: [GitHub Docs, Dependabot options reference](../references/index.md#gh-dependabot-options), options `groups` and `ignore`.
 [^gh-actions-secure-use]: [GitHub, Secure use reference](../references/index.md#gh-actions-secure-use).
 [^gh-2026-10-14-workflow-lockfiles]: [GitHub Changelog, 2026-10-14](../references/index.md#gh-2026-10-14-workflow-lockfiles).
 [^gh-2026-10-28-workflow-lockfiles]: [GitHub Changelog, 2026-10-28](../references/index.md#gh-2026-10-28-workflow-lockfiles).

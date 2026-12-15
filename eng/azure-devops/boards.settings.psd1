@@ -217,6 +217,13 @@
                             Tags               = 'ADR-0022'
                             AcceptanceCriteria = 'docs/standards/typescript.md records how TypeScript is written in src/SignalLog.Web and, for every rule, what enforces it: the type check (tsc), the linter (ESLint), the formatter (Prettier) or the review, in the form of the C# coding standard, with sources cited by key. The TypeScript configuration is split by where the code runs: tsconfig.app.json for the page (browser, vite/client types), tsconfig.node.json for the tool configuration and the scripts (Node types), and tsconfig.json only references the two; the type check also covers scripts/generate-contracts.mjs. The compiler options include noPropertyAccessFromIndexSignature, so a misspelt property of an open contract type ([k: string]: unknown) fails the type check. ESLint uses the strictTypeChecked and stylisticTypeChecked configurations of typescript-eslint with type information; a default export in src fails the lint (named exports only). Prettier formats every file of the project with a line width of 120, and the job web of ci.yml fails when a file would change. The standard records when to move to TypeScript 7: after 7.1, once typescript-eslint supports it. The existing code passes all checks; README says how to run them.'
                         }
+                        @{
+                            Type               = 'User Story'
+                            Title              = 'Update and scan the web UI dependencies in CI'
+                            Area               = 'Web'
+                            Tags               = 'ADR-0004; ADR-0022'
+                            AcceptanceCriteria = 'Dependabot updates the npm dependencies of src/SignalLog.Web weekly, with grouped pull requests for packages that must move together, and does not offer TypeScript 7 while typescript-eslint does not support it (TypeScript coding standard, section 8). CodeQL analyses JavaScript and TypeScript next to C# and the workflows, with the same query suite. The job web of ci.yml fails on a known high or critical vulnerability of an npm dependency (npm audit), and NFR-SEC-03 names npm next to NuGet and GitHub Actions. The ruleset of main requires the check web, set from eng/github/repository.settings.psd1 and covered by its Pester tests; the change workflow and the TypeScript coding standard name the new required check. The current dependencies have no high or critical vulnerability.'
+                        }
                     )
                 }
                 @{

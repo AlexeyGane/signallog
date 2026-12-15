@@ -1,5 +1,6 @@
 # ADR 0004 — CodeQL code scanning (advanced setup), NFR-SEC-03. Analyses C# (build mode none: no build
-# needed, the source is extracted directly) and the GitHub Actions workflows themselves. Results go to
+# needed, the source is extracted directly), JavaScript and TypeScript (the web UI, ADR 0022) and the
+# GitHub Actions workflows themselves. Results go to
 # the repository's Security tab as code scanning alerts. GitHub's default setup must stay off: it cannot
 # run next to an advanced-setup workflow.
 name: codeql
@@ -21,7 +22,8 @@ concurrency:
 
 jobs:
   analyze:
-    # Check names are matched by name in rulesets; "analyze (csharp)" and "analyze (actions)" are unique
+    # Check names are matched by name in rulesets; "analyze (csharp)", "analyze (javascript-typescript)" and
+    # "analyze (actions)" are unique
     name: analyze (${{ matrix.language }})
     runs-on: ubuntu-latest
     permissions:
@@ -32,6 +34,8 @@ jobs:
       matrix:
         include:
           - language: csharp
+            build-mode: none
+          - language: javascript-typescript
             build-mode: none
           - language: actions
             build-mode: none

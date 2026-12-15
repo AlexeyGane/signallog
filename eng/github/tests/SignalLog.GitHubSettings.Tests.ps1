@@ -61,7 +61,7 @@ BeforeAll {
         return $snapshot
     }
 
-    function Add-StatusChecks($Snapshot, [string[]] $Contexts = @('pr-title', 'build', 'review-threads')) {
+    function Add-StatusChecks($Snapshot, [string[]] $Contexts = @('pr-title', 'build', 'web', 'review-threads')) {
         $checks = foreach ($c in $Contexts) { [pscustomobject]@{ context = $c; integration_id = 15368 } }
         $rule = [pscustomobject]@{ type = 'required_status_checks'; parameters = [pscustomobject]@{
                 strict_required_status_checks_policy = $false; do_not_enforce_on_create = $false; required_status_checks = @($checks) } }
@@ -82,10 +82,17 @@ Describe 'Module and settings file' {
             $errors | Should -BeNullOrEmpty -Because $file
         }
     }
-    It 'requires pr-title, build and the review gate, all from GitHub Actions, on main' {
+    It 'requires pr-title, build, web and the review gate, all from GitHub Actions, on main' {
         $rule = $desired.Rulesets[0].rules | Where-Object { $_.type -eq 'required_status_checks' }
-        @($rule.parameters.required_status_checks | ForEach-Object { $_.context }) | Should -Be @('pr-title', 'build', 'review-threads')
-        @($rule.parameters.required_status_checks | ForEach-Object { $_.integration_id }) | Should -Be @(15368, 15368, 15368)
+        @($rule.parameters.required_status_checks | ForEach-Object { $_.context }) |
+            Should -Be @('pr-title', 'build', 'web', 'review-threads')
+        @($rule.parameters.required_status_checks | ForEach-Object { $_.integration_id }) | Should -Be @(15368, 15368, 15368, 15368)
+    }
+    It 'requires the jobs of ci.yml by their names' {
+        $workflow = Get-Content -LiteralPath (Join-Path (Split-Path -Parent (Split-Path -Parent $root)) '.github/workflows/ci.yml') -Raw
+        foreach ($job in @('pr-title', 'build', 'web')) {
+            $workflow | Should -Match "(?m)^  $([regex]::Escape($job)):\r?\n    name: $([regex]::Escape($job))\r?$" -Because $job
+        }
     }
     It 'requires every review thread to be resolved (the review gate)' {
         $pr = $desired.Rulesets[0].rules | Where-Object { $_.type -eq 'pull_request' }
@@ -140,7 +147,7 @@ Describe 'Get-SettingsDrift' {
         (Get-SettingsDrift -Desired $desired -Actual (Add-StatusChecks (New-Snapshot))).Count | Should -Be 0
     }
     It 'reports a missing required check by name' {
-        $drift = Get-SettingsDrift -Desired $desired -Actual (Add-StatusChecks (New-Snapshot) @('pr-title', 'build'))
+        $drift = Get-SettingsDrift -Desired $desired -Actual (Add-StatusChecks (New-Snapshot) @('pr-title', 'build', 'review-threads'))
         $drift.Count | Should -Be 1
         $drift[0].Name | Should -Be 'rules.required_status_checks.required_status_checks'
     }
@@ -340,7 +347,7 @@ Describe 'ConvertTo-RulesetBody' {
         @($body.conditions.ref_name.include).Count | Should -Be 1
         $body.conditions.ref_name.include[0] | Should -Be '~DEFAULT_BRANCH'
         ($body.rules | Where-Object { $_.type -eq 'pull_request' }).parameters.allowed_merge_methods | Should -Be @('squash')
-        @(($body.rules | Where-Object { $_.type -eq 'required_status_checks' }).parameters.required_status_checks).Count | Should -Be 3
+        @(($body.rules | Where-Object { $_.type -eq 'required_status_checks' }).parameters.required_status_checks).Count | Should -Be 4
     }
 }
 

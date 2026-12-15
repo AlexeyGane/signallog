@@ -115,6 +115,10 @@ jobs:
       - name: Install
         run: npm ci
 
+      # NFR-SEC-03: a known high or critical vulnerability of a dependency fails the job
+      - name: Audit
+        run: npm audit --audit-level=high
+
       - name: Contract types are current
         run: npm run contracts:check
 
