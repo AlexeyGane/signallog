@@ -223,7 +223,7 @@ output serviceBusHostName string = messaging.outputs.hostName
 @description('Endpoint of the Cosmos DB account, for the account endpoint of the ingestion.')
 output cosmosEndpoint string = database.outputs.endpoint
 
-@description('Names of the function apps and the projects that iac.yml publishes to them.')
+@description('Names of the function apps and the projects that functions.yml publishes to them (ADR 0023).')
 output functionApps { name: string, project: string }[] = [
   { name: ingress.outputs.name, project: 'src/SignalLog.Ingress' }
   { name: ingestion.outputs.name, project: 'src/SignalLog.Ingestion' }

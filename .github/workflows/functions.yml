@@ -1,0 +1,154 @@
+# ADR 0023 — the code of the function apps reaches prod apart from its resources. A push to main that changes a
+# function app, or what builds it, builds each app, publishes its package and checks that the app lists the functions
+# of the package. The job signs in with OpenID Connect and no secret as id-signallog-github-prod-code, from the GitHub
+# Environment prod-code, which admits only main and asks no one: the identity may only read the apps and the stack,
+# publish code and list functions (ADR 0005). The resources and app settings come from iac.yml; a change that needs
+# both goes as two pull requests, infrastructure first (change-workflow.md). Job names are unique across workflows.
+name: functions
+
+on:
+  push:
+    branches:
+      - main
+    # The projects of the function apps and what they reference; the web UI deploys with a workflow of its own
+    paths:
+      - 'src/**'
+      - '!src/SignalLog.Web/**'
+      - 'contracts/schemas/**'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
+  # A change to this workflow alone deploys nothing on its merge, so it never runs beside the iac.yml run of the same
+  # merge; run it by hand after that run
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # With an explicit shell, GitHub runs bash with pipefail, so a failed command before a pipe fails the step
+    shell: bash
+
+env:
+  AZURE_CORE_NO_COLOR: 'true'
+  RESOURCE_GROUP: rg-signallog-prod
+  STACK: stack-signallog-prod
+
+jobs:
+  publish:
+    name: publish (prod)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The federated credential of id-signallog-github-prod-code accepts only the jobs of this GitHub Environment
+    environment: prod-code
+    # One publish at a time, never cancelled midway: a newer merge waits, and it replaces an older one that waits too,
+    # because it carries that code as well
+    concurrency:
+      group: functions-prod
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # the OIDC token that Microsoft Entra ID exchanges for a token of the identity
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Sign in to Azure with OpenID Connect
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Check that the identity sees only its resource group
+        run: |
+          groups="$(az group list --query '[].name' --output tsv | sort | paste -sd ' ')"
+          echo "Resource groups the identity can read: ${groups:-none}"
+          if [[ "$groups" != "$RESOURCE_GROUP" ]]; then
+            echo "::error::The identity must see $RESOURCE_GROUP only (ADR 0005), but sees: ${groups:-none}"
+            exit 1
+          fi
+
+      - name: Read the function apps from the stack
+        # The stack of iac.yml names each app and the project that it runs
+        run: |
+          az stack group show --name "$STACK" --resource-group "$RESOURCE_GROUP" \
+            --query 'outputs.functionApps.value[].[name, project]' --output tsv > apps.tsv
+          cat apps.tsv
+          if [[ ! -s apps.tsv ]]; then
+            echo "::error::The stack $STACK names no function apps"
+            exit 1
+          fi
+
+      - name: Build the packages
+        run: |
+          mapfile -t apps < apps.tsv
+          for app in "${apps[@]}"; do
+            IFS=$'\t' read -r name project <<< "$app"
+            dotnet publish "$project" --configuration Release --output "publish/$name"
+            (cd "publish/$name" && zip -q -r "../$name.zip" .)
+          done
+
+      - name: Publish the packages
+        # The publish API of a Flex Consumption app, called as az functionapp deployment source config-zip calls it,
+        # with a Microsoft Entra token for App Service. The command itself then reads the master key of the host, which
+        # this identity may not do (ADR 0023). A deployment with status 4 succeeded; 3 failed, -1 and 5 were cancelled
+        run: |
+          token="$(az account get-access-token --resource https://appservice.azure.com \
+            --query accessToken --output tsv)"
+          echo "::add-mask::$token"
+          echo "### Function apps" >> "$GITHUB_STEP_SUMMARY"
+          mapfile -t apps < apps.tsv
+          for app in "${apps[@]}"; do
+            IFS=$'\t' read -r name project <<< "$app"
+            scm="$(az resource show --resource-group "$RESOURCE_GROUP" --name "$name" \
+              --resource-type Microsoft.Web/sites \
+              --query "properties.hostNameSslStates[?hostType=='Repository'].name | [0]" --output tsv)"
+            code="$(curl --silent --show-error --output response.txt --write-out '%{http_code}' \
+              --request POST --header "Authorization: Bearer $token" --header 'Content-Type: application/zip' \
+              --data-binary "@publish/$name.zip" "https://$scm/api/publish?RemoteBuild=false&Deployer=github_actions")"
+            if [[ "$code" != 202 ]]; then
+              echo "::error::Publishing $name answered HTTP $code: $(cat response.txt)"
+              exit 1
+            fi
+            status=0
+            for attempt in $(seq 1 120); do
+              sleep 5
+              status="$(curl --silent --header "Authorization: Bearer $token" \
+                "https://$scm/api/deployments/latest" | jq -r '.status // 0')"
+              if [[ "$status" =~ ^(4|3|-1|5|6)$ ]]; then
+                break
+              fi
+            done
+            if [[ "$status" != 4 ]]; then
+              echo "::error::The deployment of $name ended with status $status after $attempt checks"
+              exit 1
+            fi
+            echo "- \`$name\` from \`$project\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Check that each app lists the functions of its package
+        # The host indexes the new package after the deployment; ARM lists the functions that it found
+        run: |
+          mapfile -t apps < apps.tsv
+          for app in "${apps[@]}"; do
+            IFS=$'\t' read -r name _ <<< "$app"
+            expected="$(jq -r '.[].name' "publish/$name/functions.metadata" | sort | paste -sd ' ')"
+            for _ in $(seq 1 18); do
+              listed="$(az functionapp function list --resource-group "$RESOURCE_GROUP" --name "$name" \
+                --query '[].name' --output tsv | sed "s#^$name/##" | sort | paste -sd ' ')"
+              if [[ "$listed" == "$expected" ]]; then
+                break
+              fi
+              sleep 10
+            done
+            echo "$name: $listed"
+            if [[ "$listed" != "$expected" ]]; then
+              echo "::error::$name lists '${listed:-no functions}', but its package has '$expected'"
+              exit 1
+            fi
+          done
