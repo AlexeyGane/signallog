@@ -5,7 +5,7 @@
 | Status | Active |
 | Owner | Solution Architect |
 | Implements | [ADR 0004](../adr/0004-ci-cd-platform.md) (quality gates in CI), [ADR 0012](../adr/0012-message-contract-and-versioning.md) (identifiers, decimal prices, banned APIs), [ADR 0017](../adr/0017-time-and-timezones.md) (time), [ADR 0007](../adr/0007-observability.md) (logging and tracing) |
-| Related | [Change workflow](change-workflow.md) (the solution check before every commit), [Documentation standard](documentation.md), [Concepts and their sources](concepts-and-sources.md) |
+| Related | [TypeScript coding standard](typescript.md) (the same form for the web UI), [Change workflow](change-workflow.md) (the solution check before every commit), [Documentation standard](documentation.md), [Concepts and their sources](concepts-and-sources.md) |
 
 This standard records how C# is written in SignalLog and, for every rule, **what enforces it**. The rules come from three files in the repository root (`.editorconfig`, `Directory.Build.props`, `BannedSymbols.txt`) and from the code as it is; where the two differ, this page says which one wins. It changes through a normal pull request without a new ADR.
 

@@ -96,6 +96,7 @@ jobs:
 
   # ADR 0022: the web UI in React with TypeScript. Node.js comes from .nvmrc, the dependencies from
   # package-lock.json (npm ci); the contract types must match contracts/schemas.
+  # The checks are the enforcers of the TypeScript coding standard (docs/standards/typescript.md).
   web:
     name: web
     runs-on: ubuntu-latest
@@ -122,6 +123,10 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      # docs/standards/typescript.md, section 6
+      - name: Format
+        run: npm run format:check
 
       - name: Test
         run: npm test

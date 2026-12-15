@@ -437,6 +437,7 @@ Feature — узел связи: он вытекает из Epic, обоснов
 - [Стандарт ветвления и релизов](standards/branching-and-release.md)
 - [Стандарт процесса изменений](standards/change-workflow.md)
 - [Стандарт кода C#](standards/coding.md): правила и то, что проверяет каждое из них, — сборка, `dotnet format` или ревью
+- [Стандарт кода TypeScript](standards/typescript.md): то же для веб-интерфейса — проверка типов, ESLint, Prettier или ревью
 
 **Внешние источники, упомянутые в записке**
 

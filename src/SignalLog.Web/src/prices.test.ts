@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SignallogPriceTickV1 } from './contracts/price-tick-v1';
-import { fixtureEvents } from './fixture';
+import { fixtureEvents, replayLastEvent } from './fixture';
 import { formatAge, formatPrice, toRows } from './prices';
 
 describe('formatAge', () => {
@@ -22,17 +22,17 @@ describe('formatAge', () => {
 
 describe('formatPrice', () => {
   it('writes the price with its currency per unit', () => {
-    expect(formatPrice(fixtureEvents[0]!.data)).toBe('38.415 EUR/MWh');
+    expect(formatPrice(replayLastEvent.data)).toBe('38.415 EUR/MWh');
   });
 });
 
 describe('toRows', () => {
   it('puts the newest price first', () => {
-    const older = { ...fixtureEvents[0]!, id: 'older' };
+    const older = { ...replayLastEvent, id: 'older' };
     const newer: SignallogPriceTickV1 = {
-      ...fixtureEvents[0]!,
+      ...replayLastEvent,
       id: 'newer',
-      data: { ...fixtureEvents[0]!.data, eventTimeUtc: '2027-01-01T00:00:00.000Z' },
+      data: { ...replayLastEvent.data, eventTimeUtc: '2027-01-01T00:00:00.000Z' },
     };
     expect(toRows([older, newer]).map((row) => row.id)).toEqual(['newer', 'older']);
   });

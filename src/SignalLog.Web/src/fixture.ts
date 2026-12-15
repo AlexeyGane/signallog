@@ -5,4 +5,9 @@ import unknownFields from '../../../contracts/samples/price-tick/v1/valid-unknow
 import type { SignallogPriceTickV1 } from './contracts/price-tick-v1';
 
 // A JSON import types "1.0" as string, not as the literal of the schema: the samples are valid by the tests above
-export const fixtureEvents = [replayLast, unknownFields] as SignallogPriceTickV1[];
+
+/** The LAST price of TTF from the replay source: the sample that a test changes to make its own events. */
+export const replayLastEvent = replayLast as SignallogPriceTickV1;
+
+/** Every sample of the contract. */
+export const fixtureEvents: readonly SignallogPriceTickV1[] = [replayLastEvent, unknownFields as SignallogPriceTickV1];
