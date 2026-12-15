@@ -2,7 +2,7 @@
 
 Cloud-native, event-driven commodity market data platform on Azure, built with .NET 10.
 
-SignalLog ingests futures prices for crude oil, natural gas and LNG from ICE Futures Europe, ICE Endex and EEX through pluggable adapters, transports them over Azure Service Bus, stores them in Azure Cosmos DB and pushes live updates to a Blazor WebAssembly UI.
+SignalLog ingests futures prices for crude oil, natural gas and LNG from ICE Futures Europe, ICE Endex and EEX through pluggable adapters, transports them over Azure Service Bus, stores them in Azure Cosmos DB and pushes live updates to a web UI in React with TypeScript.
 
 > The name is an anagram: **OIL + GAS + LNG → SIGNAL LOG**.
 
@@ -17,7 +17,7 @@ Documentation site: **https://alexeygane.github.io/signallog/** (built from `doc
 ```text
 Adapters (Functions, timer) ─► API Management ─► Ingress (Functions, HTTP)
    ─► Service Bus topic price-ticks ─► Ingestion (Functions) ─► Cosmos DB
-                                      └► live-push ─► SignalR ─► Blazor UI
+                                      └► live-push ─► SignalR ─► React UI
 ```
 
 ## Repository layout
@@ -31,7 +31,7 @@ src/
   SignalLog.Ingress         func-signallog-ingress   — HTTP → Service Bus behind APIM
   SignalLog.Ingestion       func-signallog-ingestion — persist and live-push subscriptions
   SignalLog.Api             func-signallog-api       — Query and Admin API
-  SignalLog.Web             Blazor WebAssembly UI
+  SignalLog.Web             web UI: React with TypeScript, built by Vite (ADR 0022)
 tests/
   SignalLog.Contracts.Tests
   Fitness/BannedApiProbe    must NOT compile; checked by eng/Test-BannedApi.ps1
@@ -49,6 +49,20 @@ dotnet format SignalLog.slnx --verify-no-changes
 ```
 
 Build rules applied to every project (`Directory.Build.props`): nullable reference types, warnings as errors, .NET analyzers at `latest-recommended`, code style enforced in build, NuGet audit of transitive packages, and banned APIs from `BannedSymbols.txt` reported as errors. Package versions are managed centrally in `Directory.Packages.props`.
+
+### Web UI
+
+`src/SignalLog.Web` is a React project with TypeScript, built by Vite (ADR 0022). It needs Node.js 26 (`.nvmrc`); the page shows the samples of the PriceTick v1 contract until the Query API serves prices.
+
+```powershell
+Set-Location -LiteralPath src/SignalLog.Web
+npm ci
+npm run dev              # the page on http://localhost:5173
+npm run typecheck
+npm run lint
+npm test
+npm run contracts:check  # the TypeScript types match contracts/schemas; npm run contracts regenerates them
+```
 
 ## Documentation
 
