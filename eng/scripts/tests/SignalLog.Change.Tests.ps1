@@ -189,6 +189,48 @@ Describe 'Copy-StagedFile and Reset-PreparedFile with a deleted file' {
     }
 }
 
+Describe 'Add-ChangeFile in a Git repository' {
+    # A real repository in the temp folder: the case it covers is how git itself treats a deletion in the index
+    BeforeEach {
+        $repo = Join-Path -Path ([IO.Path]::GetTempPath()) -ChildPath "signallog-add-$([guid]::NewGuid().ToString('N'))"
+        New-Item -ItemType Directory -Path $repo | Out-Null
+        Push-Location -LiteralPath $repo
+        git init --quiet
+        git config user.email 'test@example.com'
+        git config user.name 'Test'
+        git config commit.gpgsign false
+        Set-Content -LiteralPath 'a.md' -Value 'a'
+        Set-Content -LiteralPath 'gone.md' -Value 'gone'
+        Set-Content -LiteralPath 'staged-gone.md' -Value 'staged'
+        git add --all
+        git commit --quiet --message 'base'
+        Set-Content -LiteralPath 'a.md' -Value 'a2'
+        Set-Content -LiteralPath 'new.md' -Value 'new'
+        Remove-Item -LiteralPath 'gone.md'
+        git rm --quiet 'staged-gone.md'
+        $files = [ordered]@{
+            'a.md'           = @($null, "$(git hash-object 'a.md')".Trim())
+            'new.md'         = @($null, "$(git hash-object 'new.md')".Trim())
+            'gone.md'        = @($null, $null)
+            'staged-gone.md' = @($null, $null)
+        }
+    }
+    AfterEach {
+        Pop-Location
+        Remove-Item -LiteralPath $repo -Recurse -Force
+    }
+    It 'stages a deletion that is only in the working copy and one that is already staged' {
+        Add-ChangeFile -Files $files
+        { Test-StagedBlob -Files $files } | Should -Not -Throw
+        @(git diff --cached --name-status) | Sort-Object | Should -Be @("D`tgone.md", "D`tstaged-gone.md", "M`ta.md", "A`tnew.md" | Sort-Object)
+    }
+    It 'stages the same result when it runs again' {
+        Add-ChangeFile -Files $files
+        Add-ChangeFile -Files $files
+        { Test-StagedBlob -Files $files } | Should -Not -Throw
+    }
+}
+
 Describe 'Invoke-ResultCheck' {
     It 'counts failures, encodes names and treats a throwing check as failed' {
         $checks = [ordered]@{

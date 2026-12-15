@@ -613,6 +613,28 @@ function Copy-StagedFile {
     }
 }
 
+function Add-ChangeFile {
+    <#
+    .SYNOPSIS
+        Stages the files of a change: added and changed files with git add, deleted files with git rm --cached.
+    .DESCRIPTION
+        git add fails on a path that is neither in the working copy nor in the index, which is what a deletion
+        already staged in an editor leaves, and then stages nothing. git rm --cached --ignore-unmatch stages a
+        deletion that is only in the working copy and leaves one that is already staged as it is.
+    #>
+    param([Parameter(Mandatory)] [System.Collections.IDictionary] $Files)
+    $kept = @($Files.Keys | Where-Object { $null -ne $Files[$_][1] })
+    $deleted = @($Files.Keys | Where-Object { $null -eq $Files[$_][1] })
+    if ($kept.Count -gt 0) {
+        $r = Invoke-Git (@('add', '--') + $kept)
+        if ($r.ExitCode -ne 0) { throw "git add failed: $($r.Output -join ' ')" }
+    }
+    if ($deleted.Count -gt 0) {
+        $r = Invoke-Git (@('rm', '--cached', '--quiet', '--ignore-unmatch', '--') + $deleted)
+        if ($r.ExitCode -ne 0) { throw "git rm --cached failed: $($r.Output -join ' ')" }
+    }
+}
+
 function New-SignedCommit {
     <# Creates the branch, stages the files, checks their blobs, commits signed, verifies the signature and pushes. #>
     param(
@@ -626,8 +648,7 @@ function New-SignedCommit {
         $r = Invoke-Git @('switch', '-c', $Branch)
         if ($r.ExitCode -ne 0) { throw "git switch -c $Branch failed: $($r.Output -join ' ')" }
     }
-    $r = Invoke-Git (@('add', '--') + @($Files.Keys))
-    if ($r.ExitCode -ne 0) { throw "git add failed: $($r.Output -join ' ')" }
+    Add-ChangeFile -Files $Files
     Test-StagedBlob -Files $Files
     $messageFile = Join-Path -Path ([IO.Path]::GetTempPath()) -ChildPath 'signallog-commit-msg.txt'
     Set-Content -LiteralPath $messageFile -Value $Message -Encoding utf8NoBOM
@@ -990,7 +1011,7 @@ Export-ModuleMember -Function @(
     'Get-ToolingTestCommand', 'ConvertFrom-ToolingTestOutput', 'Invoke-ToolingTest', 'Copy-ChangeTestTree',
     'Expand-ChangeText', 'Get-StagedSourcePath', 'Resolve-CheckRun', 'ConvertFrom-RunList', 'Format-ReviewProgress', 'Invoke-ResultCheck',
     'Find-BoardItem', 'New-BoardItem', 'Get-BoardItem', 'Set-BoardItemField', 'Set-BoardItemState', 'Test-BoardComment', 'Add-BoardComment', 'Add-BoardAttachment',
-    'Get-BlobId', 'Test-Baseline', 'Test-StagedBlob', 'Test-PullRequestHead', 'Test-WorkingTreeChange', 'Test-ChangeBranch', 'Update-MainBranch', 'Test-MainInOtherWorktree', 'Reset-PreparedFile', 'Copy-StagedFile', 'New-SignedCommit',
+    'Get-BlobId', 'Test-Baseline', 'Test-StagedBlob', 'Test-PullRequestHead', 'Test-WorkingTreeChange', 'Test-ChangeBranch', 'Update-MainBranch', 'Test-MainInOtherWorktree', 'Reset-PreparedFile', 'Copy-StagedFile', 'Add-ChangeFile', 'New-SignedCommit',
     'Get-ChangePullRequest', 'New-ChangePullRequest', 'Wait-PullRequestCheck', 'Get-ReviewThreadCount', 'Wait-ReviewAndMerge', 'Wait-Deployment',
     'Wait-WorkflowRun'
 )
