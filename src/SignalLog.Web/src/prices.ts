@@ -14,7 +14,7 @@ const secondsPerDay = 24 * secondsPerHour;
 export function toRows(events: readonly SignallogPriceTickV1[]): PriceRow[] {
   return events
     .map((event) => ({ id: event.id, tick: event.data }))
-    .sort((left, right) => Date.parse(right.tick.eventTimeUtc) - Date.parse(left.tick.eventTimeUtc));
+    .toSorted((left, right) => Date.parse(right.tick.eventTimeUtc) - Date.parse(left.tick.eventTimeUtc));
 }
 
 /** The age of a price at the moment now, in its largest whole unit: "12 s", "5 min", "3 h", "36 d" (ADR 0015). */
