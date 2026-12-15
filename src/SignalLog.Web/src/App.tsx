@@ -10,8 +10,12 @@ export function App() {
   // The ages count up while the page is open
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), ageRefreshMilliseconds);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      setNow(new Date());
+    }, ageRefreshMilliseconds);
+    return () => {
+      clearInterval(timer);
+    };
   }, []);
 
   return (

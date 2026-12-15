@@ -52,14 +52,15 @@ Build rules applied to every project (`Directory.Build.props`): nullable referen
 
 ### Web UI
 
-`src/SignalLog.Web` is a React project with TypeScript, built by Vite (ADR 0022). It needs Node.js 26 (`.nvmrc`); the page shows the samples of the PriceTick v1 contract until the Query API serves prices.
+`src/SignalLog.Web` is a React project with TypeScript, built by Vite (ADR 0022). It needs Node.js 26 (`.nvmrc`); the page shows the samples of the PriceTick v1 contract until the Query API serves prices. The [TypeScript coding standard](docs/standards/typescript.md) says how the code is written and what checks each rule.
 
 ```powershell
 Set-Location -LiteralPath src/SignalLog.Web
 npm ci
 npm run dev              # the page on http://localhost:5173
-npm run typecheck
-npm run lint
+npm run typecheck        # tsc --build over tsconfig.app.json and tsconfig.node.json
+npm run lint             # ESLint with type information; a warning fails too
+npm run format:check     # Prettier; npm run format rewrites the files
 npm test
 npm run contracts:check  # the TypeScript types match contracts/schemas; npm run contracts regenerates them
 ```
