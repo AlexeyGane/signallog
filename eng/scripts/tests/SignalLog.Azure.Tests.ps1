@@ -885,6 +885,58 @@ Describe 'Data readers (AB#69)' {
     }
 }
 
+Describe 'Test-TickTelemetry' {
+    # The rows of the test tick of AB#73 on 2026-12-15: the ingestion sent its telemetry before the ingress, which had
+    # just started after functions.yml published it
+    BeforeAll {
+        $tickId = '01a27a2d-7201-71f9-8048-4fa62523aa38'
+        $traceId = '4a2d2be68fd447d8a24d37983f7e184f'
+        $ingestion = @(
+            [pscustomobject]@{
+                itemType = 'request'; role = 'func-signallog-ingestion-prod-kftewi'; operation_Id = $traceId
+                what     = 'PersistTick'
+            }
+            [pscustomobject]@{
+                itemType = 'trace'; role = 'func-signallog-ingestion-prod-kftewi'; operation_Id = $traceId
+                what     = "Stored tick $tickId of NDEX.TFM.2026-12 in trace $traceId"
+            }
+        )
+        $ingress = [pscustomobject]@{
+            itemType = 'request'; role = 'func-signallog-ingress-prod-kftewi'; operation_Id = $traceId
+            what     = 'IngestTick'
+        }
+    }
+
+    It 'is not complete while only the ingestion has sent its telemetry' {
+        $result = Test-TickTelemetry -Rows $ingestion -TickId $tickId -TraceId $traceId
+        $result.Stored | Should -BeTrue
+        $result.InTrace | Should -BeTrue
+        $result.IngressRequest | Should -BeFalse
+        $result.Complete | Should -BeFalse
+    }
+
+    It 'is complete when the request of the ingress is in the trace too' {
+        $result = Test-TickTelemetry -Rows ($ingestion + $ingress) -TickId $tickId -TraceId $traceId
+        $result.Complete | Should -BeTrue
+    }
+
+    It 'is not complete when the tick is stored in another operation' {
+        $other = @($ingestion[1] | Select-Object -Property * -ExcludeProperty operation_Id) |
+            Select-Object -Property *, @{ Name = 'operation_Id'; Expression = { 'another' } }
+        $result = Test-TickTelemetry -Rows (@($other) + $ingress) -TickId $tickId -TraceId $traceId
+        $result.Stored | Should -BeTrue
+        $result.InTrace | Should -BeFalse
+        $result.StoredIn | Should -Be 'another'
+        $result.Complete | Should -BeFalse
+    }
+
+    It 'takes no rows yet' {
+        $result = Test-TickTelemetry -Rows @() -TickId $tickId -TraceId $traceId
+        $result.Stored | Should -BeFalse
+        $result.Complete | Should -BeFalse
+    }
+}
+
 Describe 'Add-AppRoleAssignment' {
     BeforeEach {
         $script:posts = [System.Collections.Generic.List[string]]::new()

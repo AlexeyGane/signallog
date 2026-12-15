@@ -16,7 +16,8 @@
     6. posts the sample tick of contracts/samples/price-tick/v1 with a new event ID, the current time and a new
        trace ID, in the body and in the traceparent header, and expects HTTP 202;
     7. asks Application Insights every 20 seconds, for up to 5 minutes, for the telemetry of that trace ID and stops
-       when the ingestion has logged "Stored tick <event ID>"; the request of the ingress must be in the same trace.
+       when the ingestion has logged "Stored tick <event ID>" and the request of the ingress is in the same trace;
+       the apps send their telemetry on their own, so one can arrive minutes after the other (AB#73).
     The query uses the Azure CLI extension application-insights; the script adds it when it is missing.
 .PARAMETER Environment
     The environment, prod by default.
@@ -130,16 +131,15 @@ do {
             for ($i = 0; $i -lt $columns.Count; $i++) { $item[$columns[$i]] = $row[$i] }
             [pscustomobject]$item
         })
-    $stored = @($rows | Where-Object { $_.what -like "Stored tick $($tick.id)*" })
+    $telemetry = Test-TickTelemetry -Rows $rows -TickId $tick.id -TraceId $traceId
     Write-Host "    . $($rows.Count) item(s) so far" -ForegroundColor DarkGray
-} while (-not $stored -and [DateTime]::UtcNow -lt $deadline)
+} while (-not $telemetry.Complete -and [DateTime]::UtcNow -lt $deadline)
 
 $rows | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
-if (-not $stored) { throw "Application Insights shows no 'Stored tick $($tick.id)' within 5 minutes." }
-$sameTrace = @($stored | Where-Object { $_.operation_Id -eq $traceId })
-if (-not $sameTrace) { throw "The tick is stored, but in operation $($stored[0].operation_Id), not in trace $traceId." }
-Write-Ok "stored in Cosmos DB by $($stored[0].role) in trace $traceId"
-$ingressRequest = @($rows | Where-Object { $_.itemType -eq 'request' -and $_.role -like '*ingress*' -and
-        $_.operation_Id -eq $traceId })
-if (-not $ingressRequest) { throw "The request of the ingress is not in trace $traceId." }
+if (-not $telemetry.Stored) { throw "Application Insights shows no 'Stored tick $($tick.id)' within 5 minutes." }
+if (-not $telemetry.InTrace) {
+    throw "The tick is stored, but in operation $($telemetry.StoredIn), not in trace $traceId."
+}
+Write-Ok "stored in Cosmos DB in trace $traceId"
+if (-not $telemetry.IngressRequest) { throw "The request of the ingress is not in trace $traceId within 5 minutes." }
 Write-Ok "the request of the ingress is in trace $traceId too"

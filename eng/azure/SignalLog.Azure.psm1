@@ -468,8 +468,38 @@ function Invoke-GraphRequest {
     }
 }
 
+function Test-TickTelemetry {
+    <#
+    .SYNOPSIS
+        Tells from the telemetry rows of a test tick whether it was stored in its trace and whether the request of
+        the ingress is in that trace too (Send-TestTick.ps1).
+    .DESCRIPTION
+        Each app sends its telemetry on its own, so the row of the ingestion can come first; an app that has just
+        started, after a deployment, sends later. Complete is true only when both rows are there, so the caller
+        keeps asking until then (AB#73).
+    #>
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Rows,
+        [Parameter(Mandatory)] [string] $TickId,
+        [Parameter(Mandatory)] [string] $TraceId
+    )
+    $stored = @($Rows | Where-Object { $_.what -like "Stored tick $TickId*" })
+    $inTrace = @($stored | Where-Object { $_.operation_Id -eq $TraceId })
+    $ingress = @($Rows | Where-Object { $_.itemType -eq 'request' -and $_.role -like '*ingress*' -and
+            $_.operation_Id -eq $TraceId })
+
+    return [pscustomobject]@{
+        Stored         = $stored.Count -gt 0
+        StoredIn       = if ($stored.Count -gt 0) { $stored[0].operation_Id } else { $null }
+        InTrace        = $inTrace.Count -gt 0
+        IngressRequest = $ingress.Count -gt 0
+        Complete       = $inTrace.Count -gt 0 -and $ingress.Count -gt 0
+    }
+}
+
 Export-ModuleMember -Function @(
     'Invoke-AzCli', 'Get-AzureAccount', 'Resolve-BudgetContactEmail', 'Get-BudgetStartDate', 'Deploy-SubscriptionStack',
     'Get-StackOutput', 'Invoke-GhCli', 'Test-GitHubEnvironment', 'Set-GitHubEnvironmentSecret',
-    'Register-ResourceProvider', 'Wait-SubscriptionStack', 'Set-ApiApplication', 'Add-AppRoleAssignment'
+    'Register-ResourceProvider', 'Wait-SubscriptionStack', 'Set-ApiApplication', 'Add-AppRoleAssignment',
+    'Test-TickTelemetry'
 )
