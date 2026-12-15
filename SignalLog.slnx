@@ -19,7 +19,6 @@
     <Project Path="src/SignalLog.Ingress/SignalLog.Ingress.csproj" />
     <Project Path="src/SignalLog.Ingress.Core/SignalLog.Ingress.Core.csproj" />
     <Project Path="src/SignalLog.Observability/SignalLog.Observability.csproj" />
-    <Project Path="src/SignalLog.Web/SignalLog.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SignalLog.Adapters.Tests/SignalLog.Adapters.Tests.csproj" />
