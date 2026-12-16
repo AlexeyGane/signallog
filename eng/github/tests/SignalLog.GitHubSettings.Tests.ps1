@@ -29,7 +29,8 @@ BeforeAll {
       "allowed_merge_methods": ["squash"] } } ] }
 '@ | ConvertFrom-Json
         # The GitHub Environments that the settings file manages since the OIDC story (prod), the platform story
-        # (prod-plan, and the reviewer of prod) and ADR 0023 (prod-code), as Get-GitHubEnvironment returns them
+        # (prod-plan, and the reviewer of prod) and ADR 0023 (prod-code and prod-web), as Get-GitHubEnvironment
+        # returns them
         $environment = [pscustomobject]@{
             name                     = 'prod'
             deployment_branch_policy = [pscustomobject]@{ protected_branches = $false; custom_branch_policies = $true }
@@ -51,13 +52,20 @@ BeforeAll {
             reviewers                = @()
             prevent_self_review      = $null
         }
+        $web = [pscustomobject]@{
+            name                     = 'prod-web'
+            deployment_branch_policy = [pscustomobject]@{ protected_branches = $false; custom_branch_policies = $true }
+            branch_policies          = @('main')
+            reviewers                = @()
+            prevent_self_review      = $null
+        }
         $snapshot = @{
             Repository = $repository
             Workflow   = ('{ "default_workflow_permissions": "read", "can_approve_pull_request_reviews": false }' | ConvertFrom-Json)
             Pages      = ('{ "build_type": "workflow", "html_url": "https://alexeygane.github.io/signallog/" }' | ConvertFrom-Json)
             Rulesets   = @($ruleset)
         }
-        $snapshot['Environments'] = @($environment, $plan, $code)
+        $snapshot['Environments'] = @($environment, $plan, $code, $web)
         return $snapshot
     }
 
@@ -203,6 +211,13 @@ Describe 'GitHub Environments' {
         $code.deployment_branch_policy.custom_branch_policies | Should -BeTrue
         $code.branch_policies | Should -Be @('main')
         @($code.reviewers).Count | Should -Be 0
+    }
+
+    It 'admits only main to prod-web and asks no one (AB#77)' {
+        $web = $desired.Environments | Where-Object { $_.name -eq 'prod-web' }
+        $web.deployment_branch_policy.custom_branch_policies | Should -BeTrue
+        $web.branch_policies | Should -Be @('main')
+        @($web.reviewers).Count | Should -Be 0
     }
 
     It 'reports an environment missing on GitHub' {

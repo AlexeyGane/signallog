@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BuildInfo } from './BuildInfo';
 import { fixtureEvents } from './fixture';
 import { PriceTable } from './PriceTable';
 import { toRows } from './prices';
@@ -23,6 +24,7 @@ export function App() {
       <h1>SignalLog</h1>
       <p>Latest prices from the contract samples; live data comes with the Query API and SignalR.</p>
       <PriceTable rows={rows} now={now} />
+      <BuildInfo commit={import.meta.env.VITE_BUILD_COMMIT} />
     </main>
   );
 }

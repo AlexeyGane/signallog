@@ -32,6 +32,7 @@ BeforeAll {
     $workflows = Join-Path -Path (Join-Path -Path $root -ChildPath '.github') -ChildPath 'workflows'
     $iac = Get-Content -Raw -LiteralPath (Join-Path -Path $workflows -ChildPath 'iac.yml')
     $functions = Get-Content -Raw -LiteralPath (Join-Path -Path $workflows -ChildPath 'functions.yml')
+    $web = Get-Content -Raw -LiteralPath (Join-Path -Path $workflows -ChildPath 'web.yml')
     $local = Join-Path -Path (Join-Path -Path $root -ChildPath 'eng') -ChildPath 'local'
     $localCosmos = Get-Content -Raw -LiteralPath (Join-Path -Path $local -ChildPath 'cosmos-config.json') |
         ConvertFrom-Json
@@ -392,12 +393,12 @@ Describe 'What-if identity (ADR 0016 revision 3)' {
         )
         $template | Should -Match '(?s)assignableScopes: \[\s+subscription\(\).id\s+\]'
         $template | Should -Match ('var pipelineIdentitySpecs = ' +
-            'concat\(deployIdentitySpecs, previewIdentitySpecs, codeIdentitySpecs\)')
+            'concat\(deployIdentitySpecs, previewIdentitySpecs, codeIdentitySpecs, webIdentitySpecs\)')
     }
 
-    It 'checks and fills the GitHub Environments <env>, <env>-plan and <env>-code' {
+    It 'checks and fills the GitHub Environments <env>, <env>-plan, <env>-code and <env>-web' {
         $script = Get-Content -Raw -LiteralPath (Join-Path -Path $azure -ChildPath 'Deploy-AzureSubscription.ps1')
-        $script | Should -Match 'ForEach-Object \{ \$_; "\$_-plan"; "\$_-code" \}'
+        $script | Should -Match 'ForEach-Object \{ \$_; "\$_-plan"; "\$_-code"; "\$_-web" \}'
     }
 }
 
@@ -466,6 +467,71 @@ Describe 'Workflow functions.yml (ADR 0023)' {
 
     It 'runs bash with pipefail' {
         $functions | Should -Match '(?s)defaults:\s+run:\s+.*?shell: bash'
+    }
+}
+
+Describe 'Web identity (AB#77)' {
+    It 'gives each environment a fourth identity, trusted by <env>-web, with the role of the web publisher' {
+        $template | Should -Match ("(?s)var webIdentitySpecs = .+?githubEnvironment: '\$\{environment\}-web'\s+" +
+            "assignmentName: 'github-web-\$\{environment\}'\s+roleId: webPublisherRole.name")
+    }
+
+    It 'may read the Static Web Apps and the stack and list the secrets of an app, and nothing else' {
+        $role = [regex]::Match($template, '(?s)resource webPublisherRole .+?actions: \[(.+?)\]').Groups[1].Value
+        $actions = @([regex]::Matches($role, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value })
+        $actions | Should -Be @(
+            'Microsoft.Resources/subscriptions/resourceGroups/read'
+            'Microsoft.Resources/deploymentStacks/read'
+            'Microsoft.Web/staticSites/read'
+            'Microsoft.Web/staticSites/listsecrets/action'
+        )
+        $role | Should -Not -Match 'write|resetapikey|zipdeploy|\*'
+    }
+}
+
+Describe 'Workflow web.yml (ADR 0023)' {
+    It 'runs on a push to main for the web UI and the contract, and by hand' {
+        $web | Should -Match '(?s)on:\s+push:\s+branches:\s+- main'
+        $web | Should -Match "(?m)^      - 'src/SignalLog.Web/\*\*'\s*$"
+        $web | Should -Match "(?m)^      - 'contracts/schemas/\*\*'\s*$"
+        $web | Should -Match '(?m)^  workflow_dispatch:\s*$'
+        $web | Should -Not -Match 'pull_request:'
+        $web | Should -Not -Match "- '.github/workflows/web.yml'"
+    }
+
+    It 'signs in from prod-web and uploads one merge at a time' {
+        $web | Should -Match '(?m)^    environment: prod-web\s*$'
+        $web | Should -Match '(?m)^      group: web-prod\s*$'
+        $web | Should -Match '(?m)^      cancel-in-progress: false\s*$'
+        $web | Should -Match 'id-token: write'
+    }
+
+    It 'reads the deployment token when it runs, masks it and keeps it out of the secrets of GitHub' {
+        $web | Should -Match 'az staticwebapp secrets list --name "\$WEB_APP_NAME"'
+        $web | Should -Match '::add-mask::\$token'
+        $web | Should -Match 'azure_static_web_apps_api_token: \$\{\{ steps.token.outputs.token \}\}'
+        $web | Should -Not -Match 'secrets\.AZURE_STATIC_WEB_APPS'
+    }
+
+    It 'uploads the build of the job with the action pinned to a commit, without building again' {
+        $web | Should -Match 'uses: Azure/static-web-apps-deploy@[0-9a-f]{40} # v1'
+        $web | Should -Match '(?m)^          app_location: src/SignalLog.Web/dist\s*$'
+        $web | Should -Match '(?m)^          skip_app_build: true\s*$'
+        $web | Should -Match '(?m)^          production_branch: main\s*$'
+    }
+
+    It 'builds with the commit as its version and checks that the site serves that version' {
+        $web | Should -Match 'VITE_BUILD_COMMIT: \$\{\{ github.sha \}\}'
+        $web | Should -Match 'version.json\?run='
+        $web | Should -Match '"\$served" != "\$GITHUB_SHA"'
+    }
+
+    It 'reads the app from the output webApp of the stack' {
+        $web | Should -Match 'outputs.webApp.value.name, outputs.webApp.value.hostName'
+    }
+
+    It 'runs bash with pipefail' {
+        $web | Should -Match '(?s)defaults:\s+run:\s+.*?shell: bash'
     }
 }
 

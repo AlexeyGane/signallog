@@ -2288,3 +2288,49 @@ accessed  = "2026-12-16"
 tier      = 1
 stability = "living"
 note      = "certain Azure regions require a support request to gain access; the regions list marks the restricted ones"
+
+# --- Upload of the web UI (AB#77) ---
+
+[[source]]
+id        = "ms-permissions-web"
+type      = "webpage"
+title     = "Azure permissions for Web and Mobile"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/role-based-access-control/permissions/web-and-mobile"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "Microsoft.Web/staticSites/listsecrets/action lists the secrets for a Static Site; resetapikey and zipdeploy are separate actions"
+
+[[source]]
+id        = "ms-swa-cli-deploy"
+type      = "webpage"
+title     = "Deploy a static web app with Azure Static Web Apps CLI"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/static-web-apps/static-web-apps-cli-deploy"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "deployment token from az staticwebapp secrets list --query properties.apiKey; don't store deployment tokens in a public repository; --env defaults to preview"
+
+[[source]]
+id        = "ms-swa-build-configuration"
+type      = "webpage"
+title     = "Build configuration for Azure Static Web Apps"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/static-web-apps/build-configuration"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "deployment token (recommended) or GitHub access token; to skip the build set app_location to the files to deploy, skip_app_build to true and output_location to an empty string"
+
+[[source]]
+id        = "gh-swa-deploy-action"
+type      = "software"
+title     = "Azure/static-web-apps-deploy"
+publisher = "Azure on GitHub"
+url       = "https://github.com/Azure/static-web-apps-deploy/tree/1a947af9992250f3bc2e68ad0754c0b0c11566c9"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "pinned"
+note      = "tag v1 = 1a947af; a Docker action whose Dockerfile starts FROM mcr.microsoft.com/appsvc/staticappsclient:stable; inputs skip_app_build, production_branch, azure_static_web_apps_api_token"

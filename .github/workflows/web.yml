@@ -1,0 +1,142 @@
+# ADR 0023 — the web UI reaches prod apart from the resources and the function apps. A push to main that changes the
+# web UI, or the contract that it shows, builds the site, uploads it to the Static Web App and checks that the site
+# serves this build. The job signs in with OpenID Connect and no secret as id-signallog-github-prod-web, from the GitHub
+# Environment prod-web, which admits only main and asks no one: the identity may only read the app and the stack and
+# read the deployment token of the app, which the upload needs (ADR 0005). The token is read when the job runs and is
+# kept nowhere in GitHub. The Static Web App comes from iac.yml (ADR 0016 revision 6). Job names are unique across
+# workflows.
+name: web
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/SignalLog.Web/**'
+      - 'contracts/schemas/**'
+  # A change to this workflow alone deploys nothing on its merge; run it by hand after the merge
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # With an explicit shell, GitHub runs bash with pipefail, so a failed command before a pipe fails the step
+    shell: bash
+
+env:
+  AZURE_CORE_NO_COLOR: 'true'
+  RESOURCE_GROUP: rg-signallog-prod
+  STACK: stack-signallog-prod
+
+jobs:
+  upload:
+    name: upload (prod)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The federated credential of id-signallog-github-prod-web accepts only the jobs of this GitHub Environment
+    environment: prod-web
+    # One upload at a time, never cancelled midway: a newer merge waits, and it replaces an older one that waits too,
+    # because it carries that site as well
+    concurrency:
+      group: web-prod
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # the OIDC token that Microsoft Entra ID exchanges for a token of the identity
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: src/SignalLog.Web/package-lock.json
+
+      - name: Sign in to Azure with OpenID Connect
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Check that the identity sees only its resource group
+        run: |
+          groups="$(az group list --query '[].name' --output tsv | sort | paste -sd ' ')"
+          echo "Resource groups the identity can read: ${groups:-none}"
+          if [[ "$groups" != "$RESOURCE_GROUP" ]]; then
+            echo "::error::The identity must see $RESOURCE_GROUP only (ADR 0005), but sees: ${groups:-none}"
+            exit 1
+          fi
+
+      - name: Read the Static Web App from the stack
+        # The stack of iac.yml names the app and its default host name
+        run: |
+          read -r name host < <(az stack group show --name "$STACK" --resource-group "$RESOURCE_GROUP" \
+            --query '[outputs.webApp.value.name, outputs.webApp.value.hostName]' --output tsv | paste -sd ' ')
+          if [[ -z "$name" || -z "$host" ]]; then
+            echo "::error::The stack $STACK names no Static Web App"
+            exit 1
+          fi
+          echo "Static Web App: $name at https://$host/"
+          echo "WEB_APP_NAME=$name" >> "$GITHUB_ENV"
+          echo "WEB_APP_HOST=$host" >> "$GITHUB_ENV"
+
+      - name: Build the web UI
+        working-directory: src/SignalLog.Web
+        env:
+          # The build writes it to version.json, the meta tag build of index.html and the footer of the page
+          VITE_BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          npm ci
+          npm run build
+          jq -e --arg commit "$GITHUB_SHA" '.commit == $commit' dist/version.json
+
+      - name: Read the deployment token
+        id: token
+        # The app is not linked to the repository, so the upload needs its token; the identity may read it
+        # (Microsoft.Web/staticSites/listsecrets/action) and the log never shows it
+        run: |
+          token="$(az staticwebapp secrets list --name "$WEB_APP_NAME" --resource-group "$RESOURCE_GROUP" \
+            --query properties.apiKey --output tsv)"
+          if [[ -z "$token" ]]; then
+            echo "::error::The deployment token of $WEB_APP_NAME is empty"
+            exit 1
+          fi
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the site
+        # The build of the previous step is uploaded as it is: app_location is the build output, the build of the
+        # action is skipped, and main is the production branch, the only environment of the app
+        uses: Azure/static-web-apps-deploy@1a947af9992250f3bc2e68ad0754c0b0c11566c9 # v1
+        with:
+          azure_static_web_apps_api_token: ${{ steps.token.outputs.token }}
+          action: upload
+          app_location: src/SignalLog.Web/dist
+          output_location: ''
+          skip_app_build: true
+          production_branch: main
+
+      - name: Check that the site serves this build
+        # The upload may take a moment to reach every point of presence; a query string and no-cache skip caches
+        run: |
+          served=''
+          for attempt in $(seq 1 30); do
+            served="$(curl --silent --show-error --header 'Cache-Control: no-cache' \
+              "https://$WEB_APP_HOST/version.json?run=$GITHUB_RUN_ID-$attempt" | jq -r '.commit // empty' || true)"
+            if [[ "$served" == "$GITHUB_SHA" ]]; then
+              break
+            fi
+            sleep 10
+          done
+          echo "https://$WEB_APP_HOST/ serves the build of ${served:-nothing}"
+          if [[ "$served" != "$GITHUB_SHA" ]]; then
+            echo "::error::The site serves '${served:-no version.json}', not the build of $GITHUB_SHA"
+            exit 1
+          fi
+          {
+            echo "### Web UI"
+            echo "- https://$WEB_APP_HOST/ serves the build of \`$GITHUB_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
