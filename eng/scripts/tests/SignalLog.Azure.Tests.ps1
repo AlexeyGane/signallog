@@ -27,6 +27,8 @@ BeforeAll {
         Join-Path -Path $environmentModules -ChildPath 'api-management.bicep')
     $ticksApi = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'ticks-api.bicep')
     $ticksPolicy = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'ticks-policy.xml')
+    $queryApi = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'query-api.bicep')
+    $queryPolicy = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'query-policy.xml')
     $staticWebApp = Get-Content -Raw -LiteralPath (
         Join-Path -Path $environmentModules -ChildPath 'static-web-app.bicep')
     $workflows = Join-Path -Path (Join-Path -Path $root -ChildPath '.github') -ChildPath 'workflows'
@@ -817,7 +819,7 @@ Describe 'Function apps (AB#66)' {
         $delegated = [regex]::Match($template, '(?s)var appRoleIds = \[(.+?)\]').Groups[1].Value
         $allowed = @([regex]::Matches($delegated, "'([0-9a-f-]{36})'") | ForEach-Object { $_.Groups[1].Value })
         # Cosmos DB roles are data-plane roles of the account, not Azure roles: Contributor creates them
-        $needed = @($roleIds.GetEnumerator() | Where-Object { $_.Key -ne 'cosmosDataContributorRoleId' } |
+        $needed = @($roleIds.GetEnumerator() | Where-Object { $_.Key -notlike 'cosmosData*RoleId' } |
                 ForEach-Object { $_.Value })
         ($allowed | Sort-Object) | Should -Be ($needed | Sort-Object)
         $administrator = "var roleBasedAccessControlAdministratorRoleId = 'f58310d9-a9f6-439a-9e8d-f62e7b41a168'"
@@ -832,6 +834,88 @@ Describe 'Function apps (AB#66)' {
         $environmentTemplate | Should -Match "project: 'src/SignalLog.Ingress'"
         $environmentTemplate | Should -Match "project: 'src/SignalLog.Ingestion'"
         $environmentTemplate | Should -Match "project: 'src/SignalLog.Adapters'"
+    }
+}
+
+Describe 'Query API (AB#80)' {
+    BeforeAll {
+        function Get-ModuleCall([string] $Name, [string] $File) {
+            [regex]::Match($environmentTemplate, "(?s)module $Name 'modules/$File' = \{.+?\n\}").Value
+        }
+        $apiCall = Get-ModuleCall 'api' 'function-app.bicep'
+        $queryCall = Get-ModuleCall 'queryApi' 'query-api.bicep'
+    }
+
+    It 'sets the instance memory of each app: 512 MB, apart from the ingestion (ADR 0024)' {
+        $functionApp | Should -Match '(?s)@allowed\(\[\s+512\s+2048\s+4096\s+\]\)\s+param instanceMemoryMB int'
+        $functionApp | Should -Match 'instanceMemoryMB: instanceMemoryMB'
+        $functionApp | Should -Not -Match 'instanceMemoryMB: \d'
+        foreach ($name in @('ingress', 'adapters')) {
+            Get-ModuleCall $name 'function-app.bicep' | Should -Match 'instanceMemoryMB: 512'
+        }
+        Get-ModuleCall 'ingestion' 'function-app.bicep' | Should -Match 'instanceMemoryMB: 2048'
+        $apiCall | Should -Match 'instanceMemoryMB: 512'
+    }
+
+    It 'runs the API on at most two instances, with only the reader role on the database (ADR 0005)' {
+        $apiCall | Should -Match "name: apiName"
+        $name = "var apiName = 'func-\$\{workload\}-api-\$\{environment\}-\$\{suffix\}'"
+        $environmentTemplate | Should -Match $name
+        $apiCall | Should -Match 'maximumInstanceCount: 2'
+        $apiCall | Should -Match "cosmosDataRole: 'reader'"
+        $apiCall | Should -Not -Match 'serviceBus'
+        $functionApp | Should -Match "var cosmosDataReaderRoleId = '00000000-0000-0000-0000-000000000001'"
+        $choice = "cosmosDataRole == 'reader' \? cosmosDataReaderRoleId : cosmosDataContributorRoleId"
+        $functionApp | Should -Match $choice
+        Get-ModuleCall 'ingestion' 'function-app.bicep' | Should -Not -Match 'cosmosDataRole'
+    }
+
+    It 'lets only the identity of the gateway call the API, with a token for SignalLog Query' {
+        $apiCall | Should -Match 'authenticationClientId: queryClientId'
+        $apiCall | Should -Match '(?s)authenticationAllowedPrincipalIds: \[\s+apiManagement.outputs.principalId'
+        $queryPolicy | Should -Match '<authentication-managed-identity resource="__QUERY_CLIENT_ID__" />'
+        $prodParameters | Should -Match "param queryClientId = '[0-9a-f-]{36}'"
+        $prodParameters | Should -Not -Match "param queryClientId = '00000000-0000-0000-0000-000000000000'"
+    }
+
+    It 'publishes two anonymous GET operations under query/v1, without a subscription key' {
+        $queryApi | Should -Match "path: 'query/v1'"
+        $queryApi | Should -Match 'subscriptionRequired: false'
+        $queryApi | Should -Match "serviceUrl: 'https://\$\{apiHostName\}/v1'"
+        $queryApi | Should -Match "(?s)method: 'GET'\s+urlTemplate: '/prices/latest'"
+        $queryApi | Should -Match "(?s)method: 'GET'\s+urlTemplate: '/instruments/\{instrumentId\}/bars'"
+        $queryApi | Should -Not -Match "method: '(POST|PUT|PATCH|DELETE)'"
+        $environmentTemplate | Should -Match 'output queryUrl string = queryApi.outputs.queryUrl'
+    }
+
+    It 'allows CORS only for the web UI and the local Vite server, as the first policy' {
+        $origins = "(?s)allowedOrigins: \[\s+'https://\$\{web.outputs.hostName\}'\s+'http://localhost:5173'\s+\]"
+        $queryCall | Should -Match $origins
+        $queryPolicy | Should -Not -Match '<origin>\*</origin>'
+        $queryPolicy | Should -Match '<cors allow-credentials="false" terminate-unmatched-request="true">'
+        $cors = $queryPolicy.IndexOf('<cors ')
+        $cors | Should -BeGreaterThan 0
+        $cors | Should -BeLessThan $queryPolicy.IndexOf('<authentication-managed-identity')
+        $methods = '(?s)<allowed-methods preflight-result-max-age="3600">\s+<method>GET</method>\s+</allowed-methods>'
+        $queryPolicy | Should -Match $methods
+    }
+
+    It 'caps the calls in flight to the backend, since Consumption counts no key per caller (ADR 0024)' {
+        $limit = '(?s)<limit-concurrency key="query-v1" max-count="__MAX_CONCURRENCY__">\s+<forward-request'
+        $queryPolicy | Should -Match $limit
+        foreach ($placeholder in @('__ORIGINS__', '__QUERY_CLIENT_ID__', '__MAX_CONCURRENCY__')) {
+            $queryApi | Should -Match "'$placeholder'"
+        }
+    }
+
+    It 'leaves the project of the API out of functions.yml until the API has code' {
+        $environmentTemplate | Should -Not -Match "project: 'src/SignalLog.Api'"
+    }
+
+    It 'has a script that creates the app registration SignalLog Query' {
+        $script = Get-Content -Raw -LiteralPath (Join-Path -Path $azure -ChildPath 'Initialize-QueryApplication.ps1')
+        $script | Should -Match "Set-ApiApplication -DisplayName 'SignalLog Query'"
+        $script | Should -Match 'param queryClientId'
     }
 }
 

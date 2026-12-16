@@ -2433,3 +2433,25 @@ accessed  = "2026-12-16"
 tier      = 1
 stability = "living"
 note      = "items expire after a TTL in seconds from their last modification; an expired item no longer appears in queries, and a background task deletes it with leftover RUs"
+
+[[source]]
+id        = "ms-apim-cors-policy"
+type      = "webpage"
+title     = "CORS"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/api-management/cors-policy"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "the cors policy of API Management, in all tiers, consumption included; allowed origins as URIs or *, allowed methods and headers; set it first in the inbound section"
+
+[[source]]
+id        = "ms-apim-limit-concurrency"
+type      = "webpage"
+title     = "Limit concurrency"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/api-management/limit-concurrency-policy"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "the limit-concurrency policy, in all tiers, consumption included: requests beyond max-count fail at once with HTTP 429; the example wraps forward-request in the backend section"

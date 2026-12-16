@@ -1,0 +1,31 @@
+<policies>
+  <inbound>
+    <base />
+    <!-- First, so that it answers the preflight requests too; only the site and the local Vite server may call -->
+    <cors allow-credentials="false" terminate-unmatched-request="true">
+      <allowed-origins>
+__ORIGINS__
+      </allowed-origins>
+      <allowed-methods preflight-result-max-age="3600">
+        <method>GET</method>
+      </allowed-methods>
+      <allowed-headers>
+        <header>traceparent</header>
+        <header>tracestate</header>
+      </allowed-headers>
+    </cors>
+    <authentication-managed-identity resource="__QUERY_CLIENT_ID__" />
+  </inbound>
+  <backend>
+    <!-- The Consumption tier counts no key per caller (ADR 0024): this caps the calls in flight to the backend -->
+    <limit-concurrency key="query-v1" max-count="__MAX_CONCURRENCY__">
+      <forward-request timeout="20" />
+    </limit-concurrency>
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

@@ -29,6 +29,14 @@ param appSettings { name: string, value: string }[] = []
 @minValue(1)
 param maximumInstanceCount int
 
+@description('Memory of each instance in MB, which sets its share of CPU and its price per second (ADR 0024).')
+@allowed([
+  512
+  2048
+  4096
+])
+param instanceMemoryMB int
+
 @description('Topic that the app sends to: Azure Service Bus Data Sender on it (ADR 0005). Empty for none.')
 param serviceBusSenderTopic string = ''
 
@@ -38,8 +46,15 @@ param serviceBusReceiverSubscription string = ''
 @description('Service Bus namespace of the topic and the subscription.')
 param serviceBusNamespaceName string = ''
 
-@description('Cosmos DB account of the database that the app writes: Built-in Data Contributor on the database.')
+@description('Cosmos DB account of the database that the app uses: a built-in data role on the database. Empty: none.')
 param cosmosAccountName string = ''
+
+@description('The built-in data role on that database: contributor writes, reader only reads (ADR 0005).')
+@allowed([
+  'contributor'
+  'reader'
+])
+param cosmosDataRole string = 'contributor'
 
 @description('Database of that account.')
 param cosmosDatabaseName string = ''
@@ -57,6 +72,8 @@ var monitoringMetricsPublisherRoleId = '3913510d-42f4-4e42-8a64-420c390055eb'
 var serviceBusDataSenderRoleId = '69a216fc-b8fb-44d8-bc22-1f3c2cd27a39'
 var serviceBusDataReceiverRoleId = '4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0'
 var cosmosDataContributorRoleId = '00000000-0000-0000-0000-000000000002'
+var cosmosDataReaderRoleId = '00000000-0000-0000-0000-000000000001'
+var cosmosDataRoleId = cosmosDataRole == 'reader' ? cosmosDataReaderRoleId : cosmosDataContributorRoleId
 
 // Each app keeps its packages in its own container, so two apps never overwrite each other's package
 var deploymentContainerName = 'deploy-${name}'
@@ -117,7 +134,7 @@ resource site 'Microsoft.Web/sites@2024-11-01' = {
       }
       scaleAndConcurrency: {
         maximumInstanceCount: maximumInstanceCount
-        instanceMemoryMB: 2048
+        instanceMemoryMB: instanceMemoryMB
       }
       runtime: {
         name: 'dotnet-isolated'
@@ -261,13 +278,13 @@ resource cosmosAccount 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' existi
 }
 
 // A data-plane role of Cosmos DB, not an Azure role: it belongs to the account and is scoped to the database
-resource cosmosWriter 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2025-04-15' = if (!empty(
+resource cosmosData 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2025-04-15' = if (!empty(
   cosmosAccountName
 )) {
   parent: cosmosAccount
-  name: guid(cosmosAccount.id, site.id, cosmosDataContributorRoleId)
+  name: guid(cosmosAccount.id, site.id, cosmosDataRoleId)
   properties: {
-    roleDefinitionId: '${cosmosAccount.id}/sqlRoleDefinitions/${cosmosDataContributorRoleId}'
+    roleDefinitionId: '${cosmosAccount.id}/sqlRoleDefinitions/${cosmosDataRoleId}'
     principalId: site.identity.principalId
     scope: '${cosmosAccount.id}/dbs/${cosmosDatabaseName}'
   }

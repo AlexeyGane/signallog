@@ -13,6 +13,10 @@ param ingressClientId = 'd7a0ca59-18ae-4d68-9aac-1902ad55f250'
 // that the gateway accepts from the producers
 param ingestionApiClientId = '059a3002-5303-4e01-aa6a-91ab47c2b3d3'
 
+// The app registration SignalLog Query (eng/azure/Initialize-QueryApplication.ps1): the audience of the tokens that
+// the Query API accepts from API Management
+param queryClientId = '8366b735-04b8-4740-b19c-a83cd655e81b'
+
 // API Management requires an address for its notifications; the no-reply address of the owner's GitHub account keeps
 // a personal address out of the repository
 param apiManagementPublisherEmail = '30959257+AlexeyGane@users.noreply.github.com'
