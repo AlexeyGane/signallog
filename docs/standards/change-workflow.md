@@ -48,12 +48,12 @@ A red check sends the work back to the same branch; the evidence is updated with
 
 ### Changes that deploy in more than one workflow
 
-Each part of SignalLog reaches `prod` through its own workflow ([ADR 0023](../adr/0023-deployment-pipelines.md)): the resources and app settings through `iac.yml`, after a what-if and the owner's approval; the code of the function apps through `functions.yml`, without an approval; the documentation site through `docs.yml`. Step 7 waits for the workflow of the part that the change deploys.
+Each part of SignalLog reaches `prod` through its own workflow ([ADR 0023](../adr/0023-deployment-pipelines.md)): the resources and app settings through `iac.yml`, after a what-if and the owner's approval; the code of the function apps through `functions.yml` and the web UI through `web.yml`, without an approval; the documentation site through `docs.yml`. Step 7 waits for the workflow of the part that the change deploys.
 
 - **Infrastructure first.** When new code needs a resource, a role or an app setting that `prod` does not have yet, the change is two pull requests. The first changes the template and is deployed and approved; the second brings the code, which then finds what it needs. Code that reaches `prod` first fails there until the infrastructure follows and `functions.yml` runs again.
-- **A schema change reaches the parts at different times.** `contracts/schemas/**` starts `iac.yml`, `functions.yml` and the workflow of the web UI. The old and the new code read the same messages for a while, so a schema only gains fields within a version ([ADR 0012](../adr/0012-message-contract-and-versioning.md)).
-- **A change of `functions.yml` alone deploys nothing.** Run it by hand (`gh workflow run functions.yml --ref main`) after the `iac.yml` run of the same merge has finished, so the two never deploy at once.
-- **Rolling back code.** Run the last good run of `functions.yml` again, or revert the commit; Flex Consumption keeps no earlier package.
+- **A schema change reaches the parts at different times.** `contracts/schemas/**` starts `iac.yml`, `functions.yml` and `web.yml`. The old and the new code read the same messages for a while, so a schema only gains fields within a version ([ADR 0012](../adr/0012-message-contract-and-versioning.md)).
+- **A change of `functions.yml` or `web.yml` alone deploys nothing.** Run it by hand (`gh workflow run functions.yml --ref main`, `gh workflow run web.yml --ref main`) after the `iac.yml` run of the same merge has finished, so the two never deploy at once.
+- **Rolling back code.** Run the last good run of `functions.yml` or `web.yml` again, or revert the commit; Flex Consumption keeps no earlier package. `version.json` of the site names the commit that it serves.
 
 ## 2. Work items
 

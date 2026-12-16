@@ -105,7 +105,34 @@ resource functionCodePublisherRole 'Microsoft.Authorization/roleDefinitions@2022
   }
 }
 
-// Three identities per environment: one deploys from the GitHub Environment <env>, which admits only main and asks
+// The web UI reaches an environment with web.yml (ADR 0023), as a fourth identity that may change no resource: it
+// reads the stack for the name of the Static Web App and reads the deployment token of the app, which the upload
+// needs. Static Web Apps accepts a deployment only with that token when the app is not linked to a repository, so
+// listing the secrets of the app is the one right that goes beyond reading
+resource webPublisherRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
+  name: guid(subscription().id, 'signallog-web-publisher')
+  properties: {
+    roleName: 'SignalLog web publisher'
+    description: 'Read the Static Web Apps and the deployment stack, and read the deployment token of an app.'
+    type: 'CustomRole'
+    permissions: [
+      {
+        actions: [
+          'Microsoft.Resources/subscriptions/resourceGroups/read'
+          'Microsoft.Resources/deploymentStacks/read'
+          'Microsoft.Web/staticSites/read'
+          'Microsoft.Web/staticSites/listsecrets/action'
+        ]
+        notActions: []
+      }
+    ]
+    assignableScopes: [
+      subscription().id
+    ]
+  }
+}
+
+// Four identities per environment: one deploys from the GitHub Environment <env>, which admits only main and asks
 // the owner to approve; one previews a pull request from <env>-plan, which admits any branch, and only reads
 var deployIdentitySpecs = [
   for environment in environments: {
@@ -135,8 +162,19 @@ var codeIdentitySpecs = [
     roleDescription: 'GitHub Actions publishes the code of the function apps of ${environment} (ADR 0023).'
   }
 ]
+// The fourth uploads the web UI from <env>-web, which admits only main and asks no one (ADR 0023)
+var webIdentitySpecs = [
+  for environment in environments: {
+    environment: environment
+    githubEnvironment: '${environment}-web'
+    assignmentName: 'github-web-${environment}'
+    roleId: webPublisherRole.name
+    roleDescription: 'GitHub Actions uploads the web UI of ${environment} (ADR 0023).'
+  }
+]
+
 // The deploying identities come first: pipelineDelegation finds them by the same index
-var pipelineIdentitySpecs = concat(deployIdentitySpecs, previewIdentitySpecs, codeIdentitySpecs)
+var pipelineIdentitySpecs = concat(deployIdentitySpecs, previewIdentitySpecs, codeIdentitySpecs, webIdentitySpecs)
 
 // The roles that the environment template gives the function apps (infra/environment/modules/function-app.bicep).
 // The identity that deploys may assign these and no others, and only to service principals: the managed identities

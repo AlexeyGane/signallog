@@ -5,7 +5,7 @@ The Azure resources of SignalLog in Bicep ([ADR 0016](../docs/adr/0016-environme
 | Folder | Scope | Deployed by |
 |---|---|---|
 | `subscription` | the subscription: one resource group per environment, their tags, the monthly budget and the identities of GitHub Actions | the subscription owner, with `eng/azure/Deploy-AzureSubscription.ps1` |
-| `environment` | one environment in `rg-signallog-<env>`: monitoring, storage, Service Bus, Cosmos DB, the function apps of the ingress, the ingestion and the adapters, and the Static Web App of the web UI | GitHub Actions, with `.github/workflows/iac.yml`, after the owner approves the run; the code of the function apps with `.github/workflows/functions.yml` ([ADR 0023](../docs/adr/0023-deployment-pipelines.md)) |
+| `environment` | one environment in `rg-signallog-<env>`: monitoring, storage, Service Bus, Cosmos DB, the function apps of the ingress, the ingestion and the adapters, and the Static Web App of the web UI | GitHub Actions, with `.github/workflows/iac.yml`, after the owner approves the run; the code of the function apps with `.github/workflows/functions.yml` and the web UI with `.github/workflows/web.yml` ([ADR 0023](../docs/adr/0023-deployment-pipelines.md)) |
 
 `bicepconfig.json` raises the linter rules that guard against mistakes to errors. CI compiles every `.bicep` and `.bicepparam` file under `infra` with a pinned Bicep version and fails on any error.
 
@@ -36,7 +36,7 @@ pwsh -File eng/azure/Deploy-AzureSubscription.ps1
 
 The script deploys the template as the deployment stack `stack-signallog-subscription` and lists what the stack manages. It is safe to run again. The budget alerts go to the address you are signed in with; pass `-BudgetEmail` to use another one. The address is handed to Bicep in the environment variable `SIGNALLOG_BUDGET_EMAIL` and is not stored in the repository. When the budget exists already, the script reads its first day and hands it over in `SIGNALLOG_BUDGET_START`, so a run in a later month never moves the start of the budget.
 
-For each environment the script also deploys three identities in `rg-signallog-cicd` and writes `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` to their GitHub Environments as secrets: `id-signallog-github-<env>`, Contributor on `rg-signallog-<env>`, where it may also assign the roles of the function apps to their identities and no other role, for the GitHub Environment `<env>`, and `id-signallog-github-<env>-plan` for `<env>-plan`, which may only read there and write the what-if results of deployment stacks (the custom role `SignalLog stack what-if reader`), and `id-signallog-github-<env>-code` for `<env>-code`, which may only publish the code of the function apps there and list their functions (the custom role `SignalLog function code publisher`, [ADR 0023](../docs/adr/0023-deployment-pipelines.md)). Why the identity lives apart, and which subject it trusts: [ADR 0016, GitHub Actions identity](../docs/adr/0016-environments-and-infrastructure-as-code.md#github-actions-identity-revision-2).
+For each environment the script also deploys four identities in `rg-signallog-cicd` and writes `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` to their GitHub Environments as secrets: `id-signallog-github-<env>`, Contributor on `rg-signallog-<env>`, where it may also assign the roles of the function apps to their identities and no other role, for the GitHub Environment `<env>`, and `id-signallog-github-<env>-plan` for `<env>-plan`, which may only read there and write the what-if results of deployment stacks (the custom role `SignalLog stack what-if reader`), `id-signallog-github-<env>-code` for `<env>-code`, which may only publish the code of the function apps there and list their functions (the custom role `SignalLog function code publisher`, [ADR 0023](../docs/adr/0023-deployment-pipelines.md)), and `id-signallog-github-<env>-web` for `<env>-web`, which may only read the Static Web App there and its deployment token (the custom role `SignalLog web publisher`). Why the identity lives apart, and which subject it trusts: [ADR 0016, GitHub Actions identity](../docs/adr/0016-environments-and-infrastructure-as-code.md#github-actions-identity-revision-2).
 
 To check the sign-in, run the workflow `iac` on `main` and watch it:
 
@@ -47,7 +47,7 @@ gh run watch
 
 The job asks you to approve it on the GitHub Environment `prod`, signs in as the identity, fails unless the identity sees exactly `rg-signallog-prod`, and deploys the environment template. If the sign-in fails with AADSTS700213, the error names the subject that GitHub sent; compare it with the subject that the script printed.
 
-To check the result in the portal: **Resource groups** shows `rg-signallog-prod` with the tags `app`, `env` and `repo`; **Cost Management** > **Budgets** shows `budget-signallog-monthly` with four alert conditions; `rg-signallog-cicd` holds `id-signallog-github-prod`, `id-signallog-github-prod-plan` and `id-signallog-github-prod-code`, whose **Federated credentials** list `github-environment-prod`, `github-environment-prod-plan` and `github-environment-prod-code`.
+To check the result in the portal: **Resource groups** shows `rg-signallog-prod` with the tags `app`, `env` and `repo`; **Cost Management** > **Budgets** shows `budget-signallog-monthly` with four alert conditions; `rg-signallog-cicd` holds `id-signallog-github-prod`, `id-signallog-github-prod-plan`, `id-signallog-github-prod-code` and `id-signallog-github-prod-web`, whose **Federated credentials** list `github-environment-prod`, `github-environment-prod-plan`, `github-environment-prod-code` and `github-environment-prod-web`.
 
 ## Environment
 
@@ -79,6 +79,13 @@ The template creates the Static Web App `stapp-signallog-<env>-<suffix>` on the 
 ```powershell
 $app = az stack group show --name stack-signallog-prod --resource-group rg-signallog-prod --query 'outputs.webApp.value' --output json | ConvertFrom-Json
 Invoke-WebRequest -Uri "https://$($app.hostName)/" -Method Head
+```
+
+A merge that changes `src/SignalLog.Web` or `contracts/schemas` runs `web.yml` from the GitHub Environment `prod-web`, without an approval ([ADR 0023, The web UI](../docs/adr/0023-deployment-pipelines.md#web-ui-revision-1)). It reads the app from the output `webApp` of the stack, builds the site with the commit as its version, reads the deployment token of the app, uploads the site and checks that `version.json` of the site names the commit. The token is stored nowhere in GitHub. To upload again without a change, or to roll back, run the workflow on `main` or run a good earlier run again, then read the version that the site serves:
+
+```powershell
+gh workflow run web.yml --ref main
+Invoke-RestMethod -Uri "https://$($app.hostName)/version.json"
 ```
 
 ### Data readers
