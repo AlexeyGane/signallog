@@ -1,6 +1,7 @@
 // The resources of one environment in rg-signallog-<env> (ADR 0016): monitoring, the storage of the function apps,
 // messaging, the database, the roles of the people who read its data, the function apps of the ingress, the
-// ingestion and the adapters with their roles (ADR 0005, ADR 0006), and the Static Web App of the web UI (ADR 0015).
+// ingestion, the adapters and the Query API with their roles (ADR 0005, ADR 0006), the gateway with its APIs
+// (ADR 0010, ADR 0024), and the Static Web App of the web UI (ADR 0015).
 // GitHub Actions deploys it as the deployment stack stack-signallog-<env> with the identity of the environment
 // (iac.yml); a pull request shows its what-if. The code of the apps and the site reach the environment with their
 // own workflows (ADR 0023).
@@ -30,13 +31,16 @@ param logRetentionDays int = 30
 @maxValue(1000)
 param cosmosThroughput int = 1000
 
-// The app registrations come from eng/azure/Initialize-IngressApplication.ps1 and Initialize-IngestionApi.ps1, which
-// the owner runs: a deployment stack cannot create them (ADR 0005)
+// The app registrations come from eng/azure/Initialize-IngressApplication.ps1, Initialize-IngestionApi.ps1 and
+// Initialize-QueryApplication.ps1, which the owner runs: a deployment stack cannot create them (ADR 0005)
 @description('Client ID of the app registration SignalLog Ingress: the audience of the tokens the ingress accepts.')
 param ingressClientId string
 
 @description('Client ID of SignalLog Ingestion API: the audience of the tokens that the gateway accepts (ADR 0010).')
 param ingestionApiClientId string
+
+@description('Client ID of the app registration SignalLog Query: the audience of the tokens the Query API accepts.')
+param queryClientId string
 
 @description('Address for the notifications of API Management, which the service requires.')
 param apiManagementPublisherEmail string
@@ -110,6 +114,7 @@ module dataReaders 'modules/data-readers.bicep' = {
 var ingressName = 'func-${workload}-ingress-${environment}-${suffix}'
 var ingestionName = 'func-${workload}-ingestion-${environment}-${suffix}'
 var adaptersName = 'func-${workload}-adapters-${environment}-${suffix}'
+var apiName = 'func-${workload}-api-${environment}-${suffix}'
 
 // The client of the Service Bus SDK and the trigger read the namespace from <section>__fullyQualifiedNamespace and
 // sign in with the identity of the app
@@ -141,6 +146,8 @@ module ingress 'modules/function-app.bicep' = {
     storageAccountName: storage.outputs.name
     insightsName: monitoring.outputs.insightsName
     maximumInstanceCount: 10
+    // It checks a tick against the schema and sends it on: little work per call, so the smallest instance (ADR 0024)
+    instanceMemoryMB: 512
     appSettings: [
       serviceBusNamespaceSetting
     ]
@@ -175,6 +182,8 @@ module ingestion 'modules/function-app.bicep' = {
     storageAccountName: storage.outputs.name
     insightsName: monitoring.outputs.insightsName
     maximumInstanceCount: 10
+    // The story 'Ingestion handles a high tick rate' measures it before it gets a smaller instance (ADR 0024)
+    instanceMemoryMB: 2048
     appSettings: [
       serviceBusNamespaceSetting
       { name: 'Cosmos__AccountEndpoint', value: database.outputs.endpoint }
@@ -204,6 +213,7 @@ module adapters 'modules/function-app.bicep' = {
     storageAccountName: storage.outputs.name
     insightsName: monitoring.outputs.insightsName
     maximumInstanceCount: 1
+    instanceMemoryMB: 512
     appSettings: [
       { name: 'Ingress__BaseAddress', value: '${apiManagement.outputs.gatewayUrl}/' }
       { name: 'Ingress__Audience', value: 'api://${ingestionApiClientId}' }
@@ -215,14 +225,57 @@ module adapters 'modules/function-app.bicep' = {
   }
 }
 
-// Hosts the web UI (ADR 0015, ADR 0022); web.yml deploys the site to it. Public until the web UI gets its sign-in
-// with Microsoft Entra ID (ADR 0016 revision 6)
+// Hosts the web UI (ADR 0015, ADR 0022); web.yml deploys the site to it. Public by design: visitors don't sign in
+// (ADR 0024)
 module web 'modules/static-web-app.bicep' = {
   name: 'static-web-app'
   params: {
     name: 'stapp-${workload}-${environment}-${suffix}'
     location: webLocation
     tags: tags
+  }
+}
+
+// Reads the prices for the web UI (ADR 0024). Only API Management calls it: App Service authentication accepts only
+// tokens for SignalLog Query of the identity of the gateway, as at the ingress. It only reads the database
+module api 'modules/function-app.bicep' = {
+  name: 'function-app-api'
+  params: {
+    name: apiName
+    planName: 'asp-${workload}-api-${environment}'
+    location: location
+    tags: tags
+    storageAccountName: storage.outputs.name
+    insightsName: monitoring.outputs.insightsName
+    // Two instances bound the cost of anonymous reads (ADR 0000); the gateway caps the calls in flight too
+    maximumInstanceCount: 2
+    instanceMemoryMB: 512
+    appSettings: [
+      { name: 'Cosmos__AccountEndpoint', value: database.outputs.endpoint }
+      { name: 'Cosmos__DatabaseName', value: database.outputs.databaseName }
+      { name: 'Logging__LogLevel__System.Net.Http.HttpClient', value: 'Warning' }
+    ]
+    cosmosAccountName: database.outputs.name
+    cosmosDatabaseName: database.outputs.databaseName
+    cosmosDataRole: 'reader'
+    authenticationClientId: queryClientId
+    authenticationAllowedPrincipalIds: [
+      apiManagement.outputs.principalId
+    ]
+  }
+}
+
+// The public reads of the web UI on the gateway (ADR 0024); the local Vite server may call them too, for development
+module queryApi 'modules/query-api.bicep' = {
+  name: 'query-api'
+  params: {
+    serviceName: apiManagement.outputs.name
+    queryClientId: queryClientId
+    apiHostName: api.outputs.hostName
+    allowedOrigins: [
+      'https://${web.outputs.hostName}'
+      'http://localhost:5173'
+    ]
   }
 }
 
@@ -250,6 +303,9 @@ output ingressHostName string = ingress.outputs.hostName
 
 @description('URL of the operation of the gateway where a tick is posted.')
 output ticksUrl string = ticksApi.outputs.ticksUrl
+
+@description('Base URL of the Query API on the gateway, which the web UI calls (ADR 0024).')
+output queryUrl string = queryApi.outputs.queryUrl
 
 @description('Name and default host name of the Static Web App that web.yml deploys the web UI to (ADR 0023).')
 output webApp { name: string, hostName: string } = {

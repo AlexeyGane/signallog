@@ -74,7 +74,7 @@ Service Bus Standard has a base charge of about USD 10 a month from the moment t
 
 ### Web UI
 
-The template creates the Static Web App `stapp-signallog-<env>-<suffix>` on the Free plan, in East US 2, with no link to the repository and no preview environments ([ADR 0016, Web UI host](../docs/adr/0016-environments-and-infrastructure-as-code.md#web-ui-host-revision-6)). The site is public until the web UI gets its sign-in. The output `webApp` of the stack holds the name and the default host name of the app. Until a site is deployed to it, the app shows the default page of Static Web Apps:
+The template creates the Static Web App `stapp-signallog-<env>-<suffix>` on the Free plan, in East US 2, with no link to the repository and no preview environments ([ADR 0016, Web UI host](../docs/adr/0016-environments-and-infrastructure-as-code.md#web-ui-host-revision-6)). The site is public by design: visitors don't sign in ([ADR 0024](../docs/adr/0024-public-demo-and-cost-guard.md)). The output `webApp` of the stack holds the name and the default host name of the app. Until a site is deployed to it, the app shows the default page of Static Web Apps:
 
 ```powershell
 $app = az stack group show --name stack-signallog-prod --resource-group rg-signallog-prod --query 'outputs.webApp.value' --output json | ConvertFrom-Json
@@ -103,6 +103,18 @@ pwsh -File eng/azure/Initialize-IngressApplication.ps1
 ```
 
 The script prints the client ID that `prod.bicepparam` names in `ingressClientId`.
+
+The instance memory of each app is set in `main.bicep`: 512 MB for the ingress, the adapters and the Query API, 2,048 MB for the ingestion until the story *Ingestion handles a high tick rate* measures it ([ADR 0016, Query API](../docs/adr/0016-environments-and-infrastructure-as-code.md#query-api-revision-7)).
+
+### Query API
+
+The function app `func-signallog-api-<env>-<suffix>` reads the prices for the web UI with Cosmos DB Built-in Data Reader on the database, on at most two instances of 512 MB. Visitors call it through API Management, under `query/v1`, without a key or a token: the gateway allows CORS only for the Static Web App and the local Vite server, caps the calls in flight and calls the app with its own identity, the only one that the app accepts ([ADR 0024](../docs/adr/0024-public-demo-and-cost-guard.md), [ADR 0016, Query API](../docs/adr/0016-environments-and-infrastructure-as-code.md#query-api-revision-7)). Before the first deployment, create its app registration, once, as an owner of the directory:
+
+```powershell
+pwsh -File eng/azure/Initialize-QueryApplication.ps1
+```
+
+The script prints the client ID that `prod.bicepparam` names in `queryClientId`. The output `queryUrl` of the stack holds the base URL of the API. Its code comes in its own pull request, which adds the project to the output `functionApps`; until then the app is empty, and the gateway answers its operations with an error of the backend.
 
 ### Ingestion gateway
 

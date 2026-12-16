@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed; revision 6, 2026-12-16 |
+| Status | Proposed; revision 7, 2026-12-16 |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
-| Related | [0000](0000-cost-optimization-strategy.md), [0004](0004-ci-cd-platform.md), [0005](0005-identity-and-access.md), [0008](0008-data-storage.md), [0015](0015-ui-and-real-time-push.md), [0022](0022-web-ui-framework.md), [0023](0023-deployment-pipelines.md) |
+| Related | [0000](0000-cost-optimization-strategy.md), [0004](0004-ci-cd-platform.md), [0005](0005-identity-and-access.md), [0008](0008-data-storage.md), [0015](0015-ui-and-real-time-push.md), [0022](0022-web-ui-framework.md), [0023](0023-deployment-pipelines.md), [0024](0024-public-demo-and-cost-guard.md) |
 | Traces to | NFR-DEL-01 (repeatable environments), NFR-SEC-02 |
 
 **Revision 1** (2026-12-04): the decision is unchanged. The first Azure story deploys `prod` alone and adds `dev` later, and records how the subscription itself is prepared: the resource groups, their tags and the budget of [0000](0000-cost-optimization-strategy.md) ([Subscription baseline](#subscription-baseline-revision-1)).
@@ -18,7 +18,9 @@
 
 **Revision 5** (2026-12-15): the decision is unchanged. `iac.yml` deploys the resources and their app settings only; the code of the function apps reaches an environment with its own workflow and identity, as [0023](0023-deployment-pipelines.md) decides. The subscription baseline deploys that identity, `id-signallog-github-<env>-code`, beside the other two ([Code of the function apps](#code-of-the-function-apps-revision-5)).
 
-**Revision 6** (2026-12-16): the decision is unchanged. The environment template also holds the Static Web App of the web UI: on the Free plan, in East US 2, with no link to a repository and no preview environments. It stays public until the web UI gets its sign-in ([Web UI host](#web-ui-host-revision-6)).
+**Revision 6** (2026-12-16): the decision is unchanged. The environment template also holds the Static Web App of the web UI: on the Free plan, in East US 2, with no link to a repository and no preview environments. It stays public until the web UI gets its sign-in ([Web UI host](#web-ui-host-revision-6)); since [0024](0024-public-demo-and-cost-guard.md) it stays public by design.
+
+**Revision 7** (2026-12-16): the decision is unchanged. The environment template also holds the function app of the Query API and its public route through API Management, and it sets the instance memory of each function app, as [0024](0024-public-demo-and-cost-guard.md) decides ([Query API](#query-api-revision-7)).
 
 ## Context and Problem Statement
 
@@ -128,6 +130,18 @@ Until revision 4 the job `what-if (prod)` ran only on a pull request, so the run
 - **Public.** The page shows only the samples of the contract until the web UI reads data from the Query API, so the site is public. [0024](0024-public-demo-and-cost-guard.md) keeps it public by design: visitors are anonymous, and only the Admin signs in, with MSAL against Microsoft Entra ID rather than the built-in sign-in of the site. On Free, custom roles of the built-in sign-in are assigned by invitation, up to 25[^ms-swa-quotas].
 - **Rights.** Contributor on the resource group creates the app, and the role of the what-if identity reads it with `*/read` ([revision 3](#environment-template-revision-3)). The provider `Microsoft.Web` is already registered for the function apps, so the list of providers doesn't change.
 
+<a id="query-api-revision-7"></a>
+
+### Query API (revision 7)
+
+[0024](0024-public-demo-and-cost-guard.md) shows the prices to everyone, without a sign-in. The resources come first, in their own pull request; the code of the API follows in another, as the deployment order of the change workflow asks.
+
+- **Function app.** `func-signallog-api-<env>-<suffix>` in the module `function-app.bicep`, like the others: its own Flex Consumption plan, a system-assigned identity, at most two instances. Its identity has Cosmos DB Built-in Data Reader on the database, a data-plane role of the account like the contributor role of the ingestion[^ms-cosmos-data-plane-roles]: it reads and can't write. The module takes the role as a parameter, `contributor` or `reader`.
+- **Instance memory.** The module takes the memory of an instance as a parameter, one of the sizes that Flex Consumption offers, 512, 2,048 or 4,096 MB; the size of an app can change at any time[^ms-flex-consumption-plan]. The ingress, the adapters and the Query API run on 512 MB; the ingestion keeps 2,048 MB until the story *Ingestion handles a high tick rate* measures it. Before revision 7 the module set 2,048 MB for every app.
+- **Only through the gateway.** App Service authentication on the app accepts only tokens for the app registration *SignalLog Query* from the identity of API Management, as at the ingress ([0005](0005-identity-and-access.md)); `Initialize-QueryApplication.ps1` creates the registration, and `prod.bicepparam` names its client ID. The gateway gets the token with its managed identity[^ms-apim-authentication-managed-identity].
+- **Public route.** The API `query-v1` of API Management, under the path `query/v1` because `v1` belongs to the ticks, has two `GET` operations, `prices/latest` and `instruments/{instrumentId}/bars`, with no subscription key and no token. Its policy allows CORS only for the origin of the Static Web App and the local Vite server[^ms-apim-cors-policy] and wraps the call of the backend in `limit-concurrency`, which answers HTTP 429 when the calls in flight exceed the limit and is available on the Consumption tier[^ms-apim-limit-concurrency]; limits per caller live in the functions ([0024](0024-public-demo-and-cost-guard.md)). The stack outputs the base URL as `queryUrl`.
+- **No code yet.** The output `functionApps` gets the project of the API in the pull request that adds its code, so `functions.yml` doesn't publish an empty project.
+
 ### Pipeline integration
 
 - PR: the what-if of the stack posted as a PR comment ([0004](0004-ci-cd-platform.md), [revision 3](#environment-template-revision-3)).
@@ -196,3 +210,8 @@ Sources (checked 2026-11-04):
 [^ms-swa-preview-environments]: [Microsoft Learn, Preview environments in Azure Static Web Apps](../references/index.md#ms-swa-preview-environments), sections Limitations and Deployment types.
 [^ms-swa-review-pull-requests]: [Microsoft Learn, Review pull requests in pre-production environments](../references/index.md#ms-swa-review-pull-requests), section Limitations.
 [^ms-region-access]: [Microsoft Learn, Azure region access request process](../references/index.md#ms-region-access), introduction and section Reserved access regions.
+[^ms-flex-consumption-plan]: [Microsoft Learn, Azure Functions Flex Consumption plan hosting](../references/index.md#ms-flex-consumption-plan), section Instance sizes.
+[^ms-apim-authentication-managed-identity]: [Microsoft Learn, Authenticate with managed identity](../references/index.md#ms-apim-authentication-managed-identity).
+[^ms-apim-cors-policy]: [Microsoft Learn, CORS](../references/index.md#ms-apim-cors-policy), sections Usage and Common configuration issues.
+[^ms-apim-limit-concurrency]: [Microsoft Learn, Limit concurrency](../references/index.md#ms-apim-limit-concurrency), sections Usage and Example.
+[^ms-cosmos-data-plane-roles]: [Microsoft Learn, Azure Cosmos DB for NoSQL data plane security reference](../references/index.md#ms-cosmos-data-plane-roles), section Built-in roles.
