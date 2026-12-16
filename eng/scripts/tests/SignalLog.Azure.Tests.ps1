@@ -27,6 +27,8 @@ BeforeAll {
         Join-Path -Path $environmentModules -ChildPath 'api-management.bicep')
     $ticksApi = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'ticks-api.bicep')
     $ticksPolicy = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'ticks-policy.xml')
+    $staticWebApp = Get-Content -Raw -LiteralPath (
+        Join-Path -Path $environmentModules -ChildPath 'static-web-app.bicep')
     $workflows = Join-Path -Path (Join-Path -Path $root -ChildPath '.github') -ChildPath 'workflows'
     $iac = Get-Content -Raw -LiteralPath (Join-Path -Path $workflows -ChildPath 'iac.yml')
     $functions = Get-Content -Raw -LiteralPath (Join-Path -Path $workflows -ChildPath 'functions.yml')
@@ -263,7 +265,7 @@ Describe 'Register-ResourceProvider' {
         $listed = [regex]::Match($script, '(?s)\$environmentProviders = @\((.+?)\)').Groups[1].Value
         $names = @([regex]::Matches($listed, "'([A-Za-z.]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object)
         $text = $environmentTemplate + $monitoring + $storage + $messaging + $database + $functionApp +
-            $apiManagement + $ticksApi
+            $apiManagement + $ticksApi + $staticWebApp
         # Microsoft.Authorization (role assignments) is registered in every subscription and cannot be unregistered
         $used = @([regex]::Matches($text, "'(Microsoft\.[A-Za-z]+)/") | ForEach-Object { $_.Groups[1].Value } |
                 Where-Object { $_ -ne 'Microsoft.Authorization' } | Sort-Object -Unique)
@@ -522,6 +524,36 @@ Describe 'Environment template (AB#65)' {
         $optional = 'container.?defaultTtl == null ? {} : { defaultTtl: container.?defaultTtl }'
         $database | Should -Match ([regex]::Escape($optional))
         $database | Should -Not -Match '(?m)^\s+defaultTtl: container\.\?defaultTtl\s*$'
+    }
+}
+
+Describe 'Static Web App (AB#76)' {
+    BeforeAll {
+        $webCall = [regex]::Match(
+            $environmentTemplate, "(?s)module web 'modules/static-web-app.bicep' = \{.+?\n\}").Value
+    }
+
+    It 'hosts the web UI on the Free plan (ADR 0000, ADR 0015)' {
+        $staticWebApp | Should -Match "(?s)sku: \{\s+name: 'Free'\s+tier: 'Free'"
+        $webCall | Should -Match "name: 'stapp-\$\{workload\}-\$\{environment\}-\$\{suffix\}'"
+        $webCall | Should -Match 'tags: tags'
+    }
+
+    It 'places the app in East US 2, apart from the other resources (ADR 0016 revision 6)' {
+        $environmentTemplate | Should -Match "param webLocation string = 'eastus2'"
+        $webCall | Should -Match 'location: webLocation'
+    }
+
+    It 'links no repository and turns the preview environments of pull requests off' {
+        $staticWebApp | Should -Match "stagingEnvironmentPolicy: 'Disabled'"
+        $staticWebApp | Should -Not -Match 'repositoryUrl|repositoryToken|branch:'
+    }
+
+    It 'outputs the name and the host name for web.yml, and never the deployment token' {
+        $output = '(?s)output webApp \{ name: string, hostName: string \} = \{\s+name: web\.outputs\.name'
+        $environmentTemplate | Should -Match $output
+        $staticWebApp | Should -Match 'output hostName string = site\.properties\.defaultHostname'
+        $staticWebApp + $environmentTemplate | Should -Not -Match 'listSecrets|apiKey'
     }
 }
 

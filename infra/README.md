@@ -5,7 +5,7 @@ The Azure resources of SignalLog in Bicep ([ADR 0016](../docs/adr/0016-environme
 | Folder | Scope | Deployed by |
 |---|---|---|
 | `subscription` | the subscription: one resource group per environment, their tags, the monthly budget and the identities of GitHub Actions | the subscription owner, with `eng/azure/Deploy-AzureSubscription.ps1` |
-| `environment` | one environment in `rg-signallog-<env>`: monitoring, storage, Service Bus, Cosmos DB and the function apps of the ingress, the ingestion and the adapters | GitHub Actions, with `.github/workflows/iac.yml`, after the owner approves the run; the code of the function apps with `.github/workflows/functions.yml` ([ADR 0023](../docs/adr/0023-deployment-pipelines.md)) |
+| `environment` | one environment in `rg-signallog-<env>`: monitoring, storage, Service Bus, Cosmos DB, the function apps of the ingress, the ingestion and the adapters, and the Static Web App of the web UI | GitHub Actions, with `.github/workflows/iac.yml`, after the owner approves the run; the code of the function apps with `.github/workflows/functions.yml` ([ADR 0023](../docs/adr/0023-deployment-pipelines.md)) |
 
 `bicepconfig.json` raises the linter rules that guard against mistakes to errors. CI compiles every `.bicep` and `.bicepparam` file under `infra` with a pinned Bicep version and fails on any error.
 
@@ -71,6 +71,15 @@ gh workflow run functions.yml --ref main
 ```
 
 Service Bus Standard has a base charge of about USD 10 a month from the moment the namespace exists; it is the largest line of [ADR 0000](../docs/adr/0000-cost-optimization-strategy.md). Cosmos DB stays free: the account has the free tier and refuses any throughput above 1000 RU/s.
+
+### Web UI
+
+The template creates the Static Web App `stapp-signallog-<env>-<suffix>` on the Free plan, in East US 2, with no link to the repository and no preview environments ([ADR 0016, Web UI host](../docs/adr/0016-environments-and-infrastructure-as-code.md#web-ui-host-revision-6)). The site is public until the web UI gets its sign-in. The output `webApp` of the stack holds the name and the default host name of the app. Until a site is deployed to it, the app shows the default page of Static Web Apps:
+
+```powershell
+$app = az stack group show --name stack-signallog-prod --resource-group rg-signallog-prod --query 'outputs.webApp.value' --output json | ConvertFrom-Json
+Invoke-WebRequest -Uri "https://$($app.hostName)/" -Method Head
+```
 
 ### Data readers
 

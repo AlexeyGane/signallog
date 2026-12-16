@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed; revision 5, 2026-12-15 |
+| Status | Proposed; revision 6, 2026-12-16 |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
-| Related | [0000](0000-cost-optimization-strategy.md), [0004](0004-ci-cd-platform.md), [0005](0005-identity-and-access.md), [0008](0008-data-storage.md), [0023](0023-deployment-pipelines.md) |
+| Related | [0000](0000-cost-optimization-strategy.md), [0004](0004-ci-cd-platform.md), [0005](0005-identity-and-access.md), [0008](0008-data-storage.md), [0015](0015-ui-and-real-time-push.md), [0022](0022-web-ui-framework.md), [0023](0023-deployment-pipelines.md) |
 | Traces to | NFR-DEL-01 (repeatable environments), NFR-SEC-02 |
 
 **Revision 1** (2026-12-04): the decision is unchanged. The first Azure story deploys `prod` alone and adds `dev` later, and records how the subscription itself is prepared: the resource groups, their tags and the budget of [0000](0000-cost-optimization-strategy.md) ([Subscription baseline](#subscription-baseline-revision-1)).
@@ -17,6 +17,8 @@
 **Revision 4** (2026-12-10): the decision is unchanged. A run on `main` also computes the what-if of the commit it deploys and asks for the approval only after it, so the owner approves with the preview on the same page ([What-if before the approval](#what-if-before-approval-revision-4)).
 
 **Revision 5** (2026-12-15): the decision is unchanged. `iac.yml` deploys the resources and their app settings only; the code of the function apps reaches an environment with its own workflow and identity, as [0023](0023-deployment-pipelines.md) decides. The subscription baseline deploys that identity, `id-signallog-github-<env>-code`, beside the other two ([Code of the function apps](#code-of-the-function-apps-revision-5)).
+
+**Revision 6** (2026-12-16): the decision is unchanged. The environment template also holds the Static Web App of the web UI: on the Free plan, in East US 2, with no link to a repository and no preview environments. It stays public until the web UI gets its sign-in ([Web UI host](#web-ui-host-revision-6)).
 
 ## Context and Problem Statement
 
@@ -49,7 +51,7 @@ Every Azure resource, role assignment and alert must be reproducible from the re
 
 - One subscription, two resource groups. The single free-tier Cosmos DB account is shared: databases `signallog-dev` and `signallog-prod` under database-level throughput, or `dev` uses the emulator only ([0008](0008-data-storage.md)).
 - `dev` resources that carry a fixed charge (Service Bus Standard) are shared with `prod` through separate topics, or `dev` is deployed on demand and torn down; the choice is recorded in [0000](0000-cost-optimization-strategy.md).
-- Region: **Sweden Central** for every environment resource (checks in [0006](0006-compute-hosting.md) and [0010](0010-api-management-ingestion-gateway.md)). Exception: Static Web Apps offers few regions; its region only hosts the managed Functions API and staging environments, while static assets are distributed globally ([Static Web Apps FAQ](https://learn.microsoft.com/azure/static-web-apps/faq#how-do-i-ensure-my-app-is-deployed-to-a-specific-azure-region)), so the closest offered region (West Europe) is used ([0015](0015-ui-and-real-time-push.md)).
+- Region: **Sweden Central** for every environment resource (checks in [0006](0006-compute-hosting.md) and [0010](0010-api-management-ingestion-gateway.md)). Exception: Static Web Apps offers few regions, and Sweden Central is not among them; the region of an app only places its managed functions, while static assets are distributed globally, so the Static Web App is in East US 2 ([Web UI host](#web-ui-host-revision-6), [0015](0015-ui-and-real-time-push.md)).
 - The resource group `rg-signallog-cicd` holds the identities of GitHub Actions and nothing else; it belongs to no environment ([GitHub Actions identity](#github-actions-identity-revision-2)).
 - The resource group `VisualStudioOnline-<id>` in the subscription belongs to the Azure DevOps organization's billing link ([0003](0003-application-lifecycle-management.md)); it is not managed by SignalLog's IaC and must not be deleted.
 - Naming: `<type>-signallog-<env>[-<qualifier>]` following the Cloud Adoption Framework abbreviations.
@@ -111,6 +113,20 @@ Until revision 4 the job `what-if (prod)` ran only on a pull request, so the run
 - **Resources only.** `iac.yml` runs for the template, `infra/bicepconfig.json`, `contracts/schemas/**` (the schema that API Management validates against) and itself. It no longer builds or publishes code, so a change of code alone needs no approval.
 - **Third identity.** The subscription baseline deploys `id-signallog-github-<env>-code` in `rg-signallog-cicd`, trusted by the GitHub Environment `<env>-code`, with the custom role `SignalLog function code publisher` on `rg-signallog-<env>`; [0023](0023-deployment-pipelines.md) gives its actions and why. `Deploy-AzureSubscription.ps1` checks the GitHub Environment `<env>-code` and writes its secrets, as it does for `<env>` and `<env>-plan`.
 - **The stack names the apps.** The output `functionApps` of the stack still lists each app and its project; `functions.yml` reads it with the role, so the names live in one place.
+
+<a id="web-ui-host-revision-6"></a>
+
+### Web UI host (revision 6)
+
+[0015](0015-ui-and-real-time-push.md) hosts the web UI on Azure Static Web Apps Free, and [0023](0023-deployment-pipelines.md) deploys the site with its own workflow, `web.yml`. The app itself is a resource of the environment, so `iac.yml` deploys it with the others, after the approval.
+
+- **Resource.** `stapp-signallog-<env>-<suffix>` in `rg-signallog-<env>`, in the module `static-web-app.bicep`, with the tags of the environment. The stack outputs its name and default host name as `webApp`, so `web.yml` finds the app in one place, as `functions.yml` finds the function apps in `functionApps`.
+- **Plan.** Free. An app gets 3 preview environments, 250 MB of storage per environment and 2 custom domains; a subscription gets 10 apps and 100 GB of bandwidth a month, with no overage on Free[^ms-swa-quotas]. The built site is far below these limits, and the cost line of [0000](0000-cost-optimization-strategy.md) stays at 0. Free has no SLA; the plan can be raised to Standard at any time[^ms-swa-faq].
+- **Region.** Static Web Apps is a global service: the static assets are distributed globally, and the region of the app only places its managed functions[^ms-swa-faq]. SignalLog uses no managed functions, so the region doesn't change what readers of the site get. The template takes it as the parameter `webLocation`, East US 2. The closest region that Static Web Apps offers, West Europe, was the first choice; on 2026-12-16 the what-if of the first pull request (#96) failed with `RequestDisallowedByAzure`: "The selected region is currently not accepting new customers". Access to a restricted region takes a support request[^ms-region-access], which a free site doesn't justify. East US 2 is another region that Static Web Apps offers; its distance matters only to managed functions, which SignalLog doesn't use. If it refuses the app too, the what-if of the pull request says so before anything is deployed.
+- **No link to a repository.** The template sets no `repositoryUrl` and no `repositoryToken`, a user's GitHub token that Azure uses to write the workflow and its secrets to the repository[^ms-swa-template]. `web.yml` deploys the built files with the deployment token of the app, which it reads when it runs ([0023](0023-deployment-pipelines.md)). The template never outputs the token: `bicepconfig.json` raises the linter rule `outputs-should-not-contain-secrets` to an error.
+- **No preview environments.** `stagingEnvironmentPolicy` is `Disabled`[^ms-swa-template]. A pull request would otherwise get its own copy of the site at a temporary URL, which anyone can open[^ms-swa-preview-environments][^ms-swa-review-pull-requests]. To deploy it, a job of the pull request would need the deployment token, which deploys to production as well, from a GitHub Environment that admits every branch. The job `web` of `ci.yml` already builds, checks and tests every pull request, and the site runs locally with Vite. Previews later take this one property and that environment.
+- **Public for now.** [0015](0015-ui-and-real-time-push.md) decides sign-in with Microsoft Entra ID and the roles Viewer and Admin. The page shows only the samples of the contract until the web UI reads data from the Query API, so the site is public; the sign-in comes in its own story, before the first data. On Free, custom roles are assigned by invitation, up to 25[^ms-swa-quotas].
+- **Rights.** Contributor on the resource group creates the app, and the role of the what-if identity reads it with `*/read` ([revision 3](#environment-template-revision-3)). The provider `Microsoft.Web` is already registered for the function apps, so the list of providers doesn't change.
 
 ### Pipeline integration
 
@@ -174,3 +190,9 @@ Sources (checked 2026-11-04):
 [^ms-deploy-what-if]: [Microsoft Learn, Bicep what-if: preview changes before deployment](../references/index.md#ms-deploy-what-if), section What-if commands.
 [^gh-actions-workflow-commands]: [GitHub Docs, Workflow commands for GitHub Actions](../references/index.md#gh-actions-workflow-commands), section Adding a job summary.
 [^gh-actions-concurrency]: [GitHub Docs, Control the concurrency of workflows and jobs](../references/index.md#gh-actions-concurrency), the passages on running and pending jobs and on `cancel-in-progress`.
+[^ms-swa-quotas]: [Microsoft Learn, Quotas in Azure Static Web Apps](../references/index.md#ms-swa-quotas), sections Subscription limits and App limits.
+[^ms-swa-faq]: [Microsoft Learn, Azure Static Web Apps frequently asked questions](../references/index.md#ms-swa-faq), questions How do I ensure my app is deployed to a specific Azure region?, What are the limitations of the Free plan? and Can I change the hosting plan after I create my app?
+[^ms-swa-template]: [Microsoft Learn, Microsoft.Web staticSites](../references/index.md#ms-swa-template), property values of `StaticSite`.
+[^ms-swa-preview-environments]: [Microsoft Learn, Preview environments in Azure Static Web Apps](../references/index.md#ms-swa-preview-environments), sections Limitations and Deployment types.
+[^ms-swa-review-pull-requests]: [Microsoft Learn, Review pull requests in pre-production environments](../references/index.md#ms-swa-review-pull-requests), section Limitations.
+[^ms-region-access]: [Microsoft Learn, Azure region access request process](../references/index.md#ms-region-access), introduction and section Reserved access regions.

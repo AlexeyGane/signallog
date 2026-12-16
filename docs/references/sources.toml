@@ -2220,3 +2220,71 @@ accessed  = "2026-12-15"
 tier      = 1
 stability = "living"
 note      = "groups with patterns; ignore with dependency-name and update-types (version-update:semver-major); a default cooldown of 3 days for version updates, not for security updates"
+
+# --- Host of the web UI (AB#76) ---
+
+[[source]]
+id        = "ms-swa-quotas"
+type      = "webpage"
+title     = "Quotas in Azure Static Web Apps"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/static-web-apps/quotas"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "Free: 10 apps and 100 GB of bandwidth per subscription without overage; per app 3 preview environments, 250 MB per environment, 2 custom domains, 25 custom role invitations"
+
+[[source]]
+id        = "ms-swa-faq"
+type      = "webpage"
+title     = "Azure Static Web Apps frequently asked questions"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/static-web-apps/faq"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "a global service: static assets are distributed globally and the region places only the managed functions; Standard for an SLA; Free can be upgraded to Standard at any time"
+
+[[source]]
+id        = "ms-swa-template"
+type      = "webpage"
+title     = "Microsoft.Web staticSites"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/templates/microsoft.web/staticsites"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "Bicep reference: stagingEnvironmentPolicy Enabled or Disabled; repositoryToken is a user's GitHub token used to set up the workflow file and its secrets"
+
+[[source]]
+id        = "ms-swa-preview-environments"
+type      = "webpage"
+title     = "Preview environments in Azure Static Web Apps"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/static-web-apps/preview-environments"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "each pull request deploys a preview at a temporary URL by default; preview environments are not geo-distributed and take no custom domains"
+
+[[source]]
+id        = "ms-swa-review-pull-requests"
+type      = "webpage"
+title     = "Review pull requests in pre-production environments"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/static-web-apps/review-publish-pull-requests"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "anyone can open a pre-production environment by its URL, even for a private repository; Free allows three beside production"
+
+[[source]]
+id        = "ms-region-access"
+type      = "webpage"
+title     = "Azure region access request process"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/troubleshoot/azure/general/region-access-request-process"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "certain Azure regions require a support request to gain access; the regions list marks the restricted ones"
