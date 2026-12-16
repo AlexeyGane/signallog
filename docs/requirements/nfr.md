@@ -8,7 +8,7 @@ The catalogue of quality requirements referenced by the [ADRs](../adr/README.md)
 
 | ID | Title | Quality characteristic (ISO/IEC 25010) or pillar (WAF) | Target (short) | Status | Addressed by |
 |---|---|---|---|---|---|
-| [NFR-COST-01](#nfr-cost-01) | Monthly run cost | Cost optimization (WAF) | ≤ USD 20/month; ≤ USD 30 in demo window | Agreed | [0000](../adr/0000-cost-optimization-strategy.md), [0006](../adr/0006-compute-hosting.md), [0007](../adr/0007-observability.md), [0008](../adr/0008-data-storage.md) |
+| [NFR-COST-01](#nfr-cost-01) | Monthly run cost | Cost optimization (WAF) | ≤ USD 20/month; ≤ USD 30 in demo window | Agreed | [0000](../adr/0000-cost-optimization-strategy.md), [0006](../adr/0006-compute-hosting.md), [0007](../adr/0007-observability.md), [0008](../adr/0008-data-storage.md), [0024](../adr/0024-public-demo-and-cost-guard.md) |
 | [NFR-PERF-01](#nfr-perf-01) | Tick-to-screen latency | Performance efficiency — time behaviour | p95 ≤ 3 s | Proposed | [0015](../adr/0015-ui-and-real-time-push.md), [0018](../adr/0018-latency-and-freshness-targets.md) |
 | [NFR-PERF-02](#nfr-perf-02) | Tick-to-store latency | Performance efficiency — time behaviour | p95 ≤ 2 s warm; p99 ≤ 10 s with cold starts | Proposed | [0006](../adr/0006-compute-hosting.md), [0007](../adr/0007-observability.md), [0018](../adr/0018-latency-and-freshness-targets.md) |
 | [NFR-SEC-01](#nfr-sec-01) | No static secrets | Security — confidentiality | 0 secrets in code, config or pipelines for Azure access | Agreed | [0005](../adr/0005-identity-and-access.md), [0010](../adr/0010-api-management-ingestion-gateway.md) |
@@ -43,6 +43,7 @@ The catalogue of quality requirements referenced by the [ADRs](../adr/README.md)
 - **Scenario:** in any calendar month of normal operation, all Azure resources of the `dev` and `prod` environments together incur charges.
 - **Target:** ≤ USD 20 per month in normal operation; ≤ USD 30 per month in a declared demo window. Allocation per component is in [ADR 0000](../adr/0000-cost-optimization-strategy.md).
 - **Verification:** Azure Cost Management budget at USD 20 with actual-cost alerts at 50 %, 80 % and 100 % and a forecast alert at 100 %; a separate USD 30 budget enabled for the demo window; monthly cost review against the ADR 0000 allocation.
+- **Public demo:** the live demo runs only within quotas of minutes and a global daily cap derived from this target ([ADR 0024](../adr/0024-public-demo-and-cost-guard.md)).
 - **Status:** Agreed (target set in ADR 0000).
 
 ### Performance

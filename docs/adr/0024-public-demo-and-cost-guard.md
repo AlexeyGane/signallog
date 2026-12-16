@@ -1,0 +1,192 @@
+# 0024 — Public demo, fault injection and cost guard
+
+| Field | Value |
+|---|---|
+| Status | Accepted 2026-12-16 |
+| Date | 2026-12-16 |
+| Deciders | Solution Architect, Key Developer *(both roles held by one person — see README)* |
+| Supersedes | [0005](0005-identity-and-access.md) in part: the human users and the role `SignalLog.Viewer`; [0015](0015-ui-and-real-time-push.md) in part: driver D3 (sign-in with Viewer and Admin) |
+| Related | [0000](0000-cost-optimization-strategy.md), [0006](0006-compute-hosting.md), [0009](0009-event-driven-ingestion.md), [0010](0010-api-management-ingestion-gateway.md), [0013](0013-adapter-control-plane.md), [0016](0016-environments-and-infrastructure-as-code.md), [0018](0018-latency-and-freshness-targets.md) |
+| Traces to | NFR-COST-01 (monthly run cost), NFR-SEC-02 (least privilege), C4 L2: Web UI, Query API; Azure Boards Feature "Public demo" |
+
+## Context and Problem Statement
+
+SignalLog is a portfolio project ([0022](0022-web-ui-framework.md)). On 2026-12-16 the owner decided to send the link to the web UI with his CV. A potential employer opens it once, without an account, and should see more than a table of prices: how the system behaves when a function fails, a price provider goes silent or invalid messages arrive, which is what the platform is built to handle.
+
+Two earlier decisions stand in the way. [0005](0005-identity-and-access.md) and [0015](0015-ui-and-real-time-push.md) sign every person in with Microsoft Entra ID and give them the role `SignalLog.Viewer` or `SignalLog.Admin`; a visitor from a CV has neither an account in the directory nor a role. And the replay adapter is off by default ([0010](0010-api-management-ingestion-gateway.md)), because every tick it sends costs executions, messages and telemetry: a demo that runs all month would break the budget of [0000](0000-cost-optimization-strategy.md).
+
+The question is: **how can anyone with the link watch live prices and trigger failures, while the system stays safe and its cost stays within the budget?**
+
+## Decision Drivers
+
+- D1 — Open to anyone with the link: no account, no sign-in, no invitation; the visitor starts the demo and the failures himself.
+- D2 — Cost: the base set of the environment plus the demo stays within the USD 20 budget ([0000](0000-cost-optimization-strategy.md)); what costs money stops when nobody watches.
+- D3 — Safety: an anonymous visitor can't change real resources, send data of his own into the pipeline or spend more than a fixed quota.
+- D4 — Fidelity: a failure goes through the real paths of the platform (dead-letter queue, duplicate detection, staleness), not through an animation in the browser.
+- D5 — Platform limits: API Management Consumption, Azure SignalR Service Free and Static Web Apps Free, which the environment already uses.
+
+## Considered Options
+
+1. **Public demo on demand:** anonymous reads, a lease that starts the replay adapter for a while, quotas of demo minutes per source of access, and failures emulated by flags that the functions read.
+2. **Sign-in for every visitor:** each visitor gets an account or a guest invitation and the role Viewer, as [0005](0005-identity-and-access.md) planned.
+3. **Always-on demo:** the replay adapter runs all month; the failures are shown by the web UI only.
+4. **Recorded demo:** a video and screenshots of the system working and failing, linked from the CV.
+
+## Decision Outcome
+
+**Chosen option:** Option 1, because it is the only one that lets a visitor without an account drive the real system (D1, D4) while every minute of it is capped (D2, D3).
+
+### Access
+
+| Who | How they are recognized | What they can do |
+|---|---|---|
+| Visitor | Not at all: anonymous | Read the prices and the Query API; start the live demo; run a fault scenario from the catalog |
+| Holder of an invite code | The code in the link, sent as a header; not an identity | The same as a visitor, from the quota of the code |
+| Admin | Entra ID sign-in (OIDC, authorization code with PKCE) with the app role `SignalLog.Admin` | Control the real adapters ([0013](0013-adapter-control-plane.md)); turn the demo off; create and disable invite codes; change the quotas |
+| Function apps, gateway, pipelines | Managed identities and workload identity federation, as in [0005](0005-identity-and-access.md) | Unchanged |
+
+The role `SignalLog.Viewer` is dropped: nothing in SignalLog is for signed-in readers only. Sign-in becomes the owner's tool, so it comes after the stories that a visitor needs.
+
+### Live demo lease
+
+A lease is a record of the state ([State](#state)) with its source, its start, its expiry and the minutes charged to it. Three limits bound it:
+
+| Limit | First value | Enforced by | Meaning |
+|---|---|---|---|
+| Heartbeat window | 3 minutes | Server | The lease expires this long after the last heartbeat: a hidden or closed tab stops the demo within minutes |
+| Idle time | 15 minutes | Browser | A visible tab whose visitor hasn't moved the pointer, typed, scrolled or touched the page for this long stops sending heartbeats and offers to resume |
+| Lease length | 60 minutes | Server | A lease never runs longer, whatever the heartbeats; then the visitor starts a new one, from the same quota |
+
+- **Start.** "Start live demo" takes a lease. While a lease is active, the replay adapter and the generators of the scenarios run; the first lease switches them on.
+- **Heartbeat.** Once a minute, and at once when the tab becomes visible again, the web UI sends a heartbeat, but only while the Page Visibility API reports the document as `visible` and the visitor isn't idle. A hidden tab (in the background, in a minimized window, behind a locked screen) sends nothing. A window covered by another window usually still counts as visible; the idle time covers that case. The tabs of one browser share one lease, so a second tab doesn't charge the quota twice. When the page goes away, the UI releases the lease with a beacon; delivery isn't guaranteed, so the heartbeat window remains the rule.
+- **Server checks.** The browser's checks only save money; a script can send heartbeats forever. On every heartbeat the server checks that the lease exists, isn't released and hasn't reached its length, and that neither the quota of its source nor the global cap is spent; it then sets the expiry to the end of the heartbeat window, but not past the length of the lease, and charges the minutes that have passed. The write is conditional on the ETag of the record, so two heartbeats at once charge once.
+- **Stop.** A timer function turns the replay adapter and the generators off when no lease is active. The Admin can turn the demo off at once (kill switch), and so can the budget: a budget at subscription scope can call an action group when a threshold is met[^ms-cost-budgets-tutorial], which calls the same switch. A budget on its own only notifies; it doesn't stop spending[^ms-startup-cost-baseline], so the quotas below, not the budget, keep the cost in bounds.
+
+### Quotas
+
+Every source of access has its own quota of demo minutes. A source whose quota is spent gets HTTP 403 with the time it is available again; it does **not** fall back to the quota of the bare link, so one busy channel can't use up what is left for everyone else.
+
+| Source | Created by | Quota (first values) | Valid |
+|---|---|---|---|
+| Invite code for one CV | The Admin, per application | 30 minutes per day, at most 180 in all | 30 days |
+| Channel code (LinkedIn, a cover letter template) | The Admin, per channel | 30 minutes per day, shared by everyone who came through it | Until disabled |
+| Bare link, no code | Always there | 15 minutes per day, shared | Always |
+| **Global cap** | Over all sources | **60 minutes per day** of the demo running | Always |
+
+- **Counting.** A source pays for the minutes of its own leases. The global cap counts the minutes during which the demo runs, whoever holds the leases, because that is what costs money. A day is a UTC day.
+- **Settings.** Every number of the demo is a setting that the Admin changes without a deployment: the three limits of a lease, the quota of the bare link, the default quotas of new codes, the global cap, and the cooldown and hourly limit of the scenarios. The settings live with the state and are read with a short cache; a code can override the defaults of its kind. The values in this ADR are the first ones. The global cap follows from the budget (*Cost*) and is raised only together with it.
+- **Remaining time.** The web UI shows the minutes left to its source ("18 minutes left on this link"), so a visitor plans a presentation instead of meeting HTTP 403 in the middle of it.
+- **More time.** A code for one CV whose quota is spent offers a button "I need more time". Each press grants more minutes at once, within limits: 15 minutes per press, at most 2 presses per day and 6 in all per code. Channel codes and the bare link have no such button: many people see them, and an automatic grant would remove their only limit. Every press is recorded with the code and its label; to the owner it means that someone wants to show the demo to others. A holder can't reset a quota: a reset that anyone with the link can repeat makes the quota mean nothing, and a code can travel far beyond its first reader.
+- **Codes.** A code is 128 random bits. Only its hash is stored, next to a label that the owner chooses ("Acme, CV 2026-12", "LinkedIn"), the quota, the expiry and the minutes used. The web UI reads the code from the link once, keeps it in session storage and removes it from the address bar. A code grants nothing but starting the demo; the Admin disables a leaked one. The labels let the owner see which applications led to a visit.
+- **No captcha.** Codes and quotas already bound what a bot can do: without a code it can spend at most the 15 minutes of the bare link per day, never the quota of a code. A captcha would add a third-party dependency for little gain (author's assessment); it is reconsidered if the usage records show abuse.
+
+### Fault scenarios
+
+The failures of SignalLog are central, not per user: a failing function fails for everyone. So the scenarios are shared: everyone on the site sees the one that is running, in a banner with its name and its end.
+
+- **Emulated, never real.** A scenario sets a flag with an expiry that the functions read, with a cache of a few seconds, and act on: "the ingestion fails for 2 minutes", "the replay adapter is silent for 3 minutes". The flag ends by itself, so a scenario can't leave the system broken. No scenario stops, scales or reconfigures an Azure resource; only the Admin controls the real adapters ([0013](0013-adapter-control-plane.md)).
+- **Bounded.** One scenario at a time, a cooldown after each, a limit per hour, and only while the live demo runs. A visitor picks a scenario by name; every parameter comes from the catalog on the server.
+- **End now.** Anyone on the site can end the running scenario early. It only turns a flag off, which moves the system towards normal and costs less; the cooldown before the next scenario still applies.
+- **Start over.** What the visitor sees of the demo (rejected ticks, dead-lettered messages, dropped duplicates, late ticks, the list of scenario runs, the latency) is a count of events with their times, not a counter kept on the server. "Start over" stores the current time in the browser's session storage, and the web UI shows only what happened since then; a switch shows all of it. A presentation starts from zero for the one who gives it and changes nothing for anyone else. There is no reset on the server: the state is shared, and an anonymous action that deletes data would undo what others are showing.
+- **Marked.** Data that a scenario makes is marked as demo data, so that it can be told apart from replayed prices and cleaned up. The mark is decided with the first scenario, within the compatibility rules of [0012](0012-message-contract-and-versioning.md).
+
+The catalog starts with:
+
+| Scenario | What happens | What the visitor sees |
+|---|---|---|
+| Invalid tick at the gateway | A generator posts ticks that break the schema through API Management | HTTP 400 at the edge; nothing enters the topic ([0010](0010-api-management-ingestion-gateway.md)) |
+| Poison message | A generator publishes a malformed message straight to the topic, as a faulty component inside the boundary would | The ingestion dead-letters it with the schema errors ([0009](0009-event-driven-ingestion.md)) |
+| Ingestion fails | The ingestion throws for a short time | Retries, a growing backlog, recovery when the flag ends; messages over the delivery limit go to the dead-letter queue |
+| Silent adapter | The replay adapter sends nothing for a few minutes | Prices age and turn stale ([0018](0018-latency-and-freshness-targets.md)), then recover |
+| Duplicate tick | A tick is sent twice | Duplicate detection and the idempotent write keep one copy |
+| Out-of-order and late tick | An older tick arrives after a newer one | The history keeps it; the latest price stays the newer one |
+| Burst | A bounded number of ticks in a short time | Latency and scale-out, within the caps |
+
+### Platform limits
+
+- **API Management Consumption** has `rate-limit`, `quota` and `limit-concurrency`, but not `rate-limit-by-key` or `quota-by-key`[^ms-apim-policy-reference]. Limits per source of access therefore live in the functions, with the state below; API Management keeps CORS for the origin of the site and `limit-concurrency` on the demo endpoints.
+- **Azure SignalR Service Free** allows 20 concurrent connections and 20,000 messages per unit per day, with no messages beyond that[^ms-azure-service-limits-signalr]. Only outbound messages count, one per receiving client of a broadcast[^ms-signalr-messages-connections]: a tick pushed at once to every open tab would spend the day's messages within an hour. The UI therefore gets one batched snapshot of the changed prices every one to two seconds, at most 3,600 messages per tab and hour, and falls back to polling the Query API when push isn't available.
+- **Polling.** When the demo is off, prices don't change, so the UI loads them once and doesn't poll. While the demo runs, it polls only from a visible tab. Every request is an execution of a function app, so an open tab must not cost anything while nobody looks at it.
+
+### State
+
+Leases, quotas, invite codes, grants of more time, settings, flags and the events of the demo live in a container of the Cosmos DB database, inside its free throughput ([0008](0008-data-storage.md)). Leases, flags and events carry a time to live (events: 24 hours): an expired item no longer appears in queries, and a background task deletes it with leftover throughput[^ms-cosmos-ttl]. The functions still compare the expiry with the clock, so the end of a flag doesn't depend on when the deletion runs. A timer removes the messages that scenarios sent to the dead-letter queue a few minutes after the scenario ends, so that visitors see them first; it removes only messages marked as demo data. A dead-lettered message without the mark is a real incident for the Admin and is never removed automatically.
+
+### Cost
+
+On demand, Flex Consumption bills the memory of an instance while it executes functions, with a minimum billable execution period of 1,000 ms, plus the number of executions[^ms-flex-consumption-plan]. A subscription gets 100,000 GB-s and 250,000 executions per month free[^azure-functions-pricing]. The estimate uses the rates of the Learn examples, USD 0.000026 per GB-s and USD 0.40 per million executions[^ms-functions-consumption-costs], and an upper bound: during the demo each of the three apps on the path keeps one instance busy for the whole time.
+
+| Instance memory | GB-s per demo hour | 30 hours a month (the global cap) | Cost after the free grant |
+|---|---|---|---|
+| 2,048 MB for adapters, ingress and ingestion (today) | 21,600 | 648,000 | about USD 14 |
+| 512 MB for adapters and ingress, 2,048 MB for ingestion | 10,800 | 324,000 | about USD 6 |
+| 512 MB for all three | 5,400 | 162,000 | about USD 2 |
+
+The replay adapter publishes 6 ticks a minute ([0010](0010-api-management-ingestion-gateway.md)), so the bound is far above what it uses; it leaves room for the bursts of the scenarios. Even at two ticks per second and three executions per tick, 30 hours make about 650,000 executions, under USD 0.20 after the free grant. Cosmos DB stays in its free tier, and the daily cap of the logs bounds the telemetry ([0007](0007-observability.md)). The base set of the environment costs about USD 10–11 a month ([0000](0000-cost-optimization-strategy.md)), which leaves about USD 9 for the demo:
+
+- **Memory.** The function apps adapters and ingress move to instances of 512 MB with 0.25 cores; the size can be changed at any time[^ms-flex-consumption-plan]. Both do little work per tick. The ingestion keeps 2,048 MB until the story "Ingestion handles a high tick rate" measures it. The template now sets 2,048 MB for every app; the size becomes a parameter per app.
+- **Budget.** The budget stays USD 20. The global cap of 60 minutes per day (at most about 30 hours a month) fits it with the sizes above; a larger cap comes with a larger budget.
+- **Check.** After the first week of the demo, the owner compares the estimate with the meters of the function apps and adjusts the cap.
+
+### Consequences
+
+- Good, because a visitor from a CV drives the real system with one click, and the failures he triggers exercise the dead-letter queue, duplicate detection and staleness that the platform is built around.
+- Good, because the cost is bounded by quotas in code, not by an alert after the fact.
+- Good, because the codes show which applications led to a visit.
+- Bad, because the API gets anonymous endpoints that change state (leases, scenarios), which need their own limits and tests.
+- Bad, because a scenario started by one visitor disturbs everyone else on the site for its duration; the banner and the cooldown make that visible and short.
+- Bad, because quotas per source are code of our own, since the gateway on Consumption can't count by key.
+- Neutral, because sign-in moves later: it guards only the owner's tools.
+
+Follow-up work, as stories of the Feature "Public demo", in this order:
+
+1. Show everyone what the adapters send: a public Query API with the latest prices and OHLC bars per instrument, computed from `price-ticks`, through API Management; a function app `api` of 512 MB with a managed identity that reads Cosmos DB; CORS for the site only. The web UI shows the prices with their age and a bar chart per instrument with Lightweight Charts ([0022](0022-web-ui-framework.md)). Until story 2 the owner turns the replay adapter on by hand.
+2. "Start live demo": the lease, the quota of the bare link, the global cap, the timer that stops the replay adapter, the kill switch; instance memory of 512 MB for adapters and ingress. From here the link can go out with a CV.
+3. Invite codes: per CV and per channel, the script that creates them, the minutes left on screen, the button for more time, the usage records.
+4. Admin sign-in with Microsoft Entra ID, for the kill switch, the codes and the quotas.
+5. Batched push through Azure SignalR Service.
+6. The fault scenarios, one story each.
+
+### Confirmation
+
+- Without a code, the demo runs no more than the quota of the bare link per day; a test of the lease function covers the quotas, the HTTP 403 of a spent source and the global cap.
+- The replay adapter is off within minutes after the last lease ends; the monthly cost review of [0000](0000-cost-optimization-strategy.md) shows the demo as its own line.
+- No anonymous endpoint writes to Azure Resource Manager; a review of the roles of the function apps confirms it.
+- Review trigger: the demo cost exceeds its share of the budget two months in a row, or the usage records show abuse.
+
+## Pros and Cons of the Options
+
+### Public demo on demand
+- Good, because a visitor needs nothing but the link.
+- Good, because cost and abuse are bounded by quotas.
+- Bad, because it adds anonymous endpoints that change state, and the code that limits them.
+
+### Sign-in for every visitor
+- Good, because every action is tied to a person, and [0005](0005-identity-and-access.md) stays as it is.
+- Bad, because a recruiter would have to accept an invitation and sign in before seeing anything (D1).
+- Bad, because the owner would give a role to every visitor by hand.
+
+### Always-on demo
+- Good, because there is nothing to start: the prices are always live.
+- Bad, because the replay adapter and the whole path run every hour of the month, about 730 hours instead of a capped 30 (D2).
+- Bad, because failures shown only in the browser prove nothing about the platform (D4).
+
+### Recorded demo
+- Good, because it costs nothing and can't be abused.
+- Bad, because the visitor watches instead of driving, and the recording ages with every change (D1, D4).
+
+## More Information
+
+- [0016](0016-environments-and-infrastructure-as-code.md), revision 6, kept the site public until the sign-in; with this ADR it stays public by design.
+- [0013](0013-adapter-control-plane.md) is unchanged: a visitor emulates an outage of an adapter through a flag, and only the Admin stops and starts the real ones.
+- The decisions were taken by the owner on 2026-12-16: more time by a button, granted at once within limits; the minutes left on screen; start over in the browser only; the first story shows the ticks and a bar chart per instrument; shared scenarios, a lease that ends 3 minutes after the last heartbeat, after 15 minutes of idle time or after 60 minutes, every number a setting, codes per CV and per channel, a small quota for the bare link, no captcha, the budget of USD 20.
+
+[^ms-cost-budgets-tutorial]: [Microsoft Learn, Tutorial: Create and manage budgets](../references/index.md#ms-cost-budgets-tutorial), section Trigger an action group.
+[^ms-startup-cost-baseline]: [Microsoft Learn, Cost baseline for startups](../references/index.md#ms-startup-cost-baseline), section Set budgets per environment, team, and product.
+[^ms-apim-policy-reference]: [Microsoft Learn, Azure API Management policy reference](../references/index.md#ms-apim-policy-reference), section Rate limiting and quotas.
+[^ms-azure-service-limits-signalr]: [Microsoft Learn, Azure subscription and service limits, quotas, and constraints](../references/index.md#ms-azure-service-limits-signalr), section Azure SignalR Service limits.
+[^ms-signalr-messages-connections]: [Microsoft Learn, Messages and connections in Azure SignalR Service](../references/index.md#ms-signalr-messages-connections), section How messages are counted for billing.
+[^ms-cosmos-ttl]: [Microsoft Learn, Time to live in Azure Cosmos DB](../references/index.md#ms-cosmos-ttl).
+[^ms-flex-consumption-plan]: [Microsoft Learn, Azure Functions Flex Consumption plan hosting](../references/index.md#ms-flex-consumption-plan), sections Instance sizes and Billing.
+[^azure-functions-pricing]: [Microsoft Azure, Azure Functions pricing](../references/index.md#azure-functions-pricing), section Flex Consumption.
+[^ms-functions-consumption-costs]: [Microsoft Learn, Estimating consumption-based costs](../references/index.md#ms-functions-consumption-costs), section Consumption-based costs.

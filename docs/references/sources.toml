@@ -2334,3 +2334,102 @@ accessed  = "2026-12-16"
 tier      = 1
 stability = "pinned"
 note      = "tag v1 = 1a947af; a Docker action whose Dockerfile starts FROM mcr.microsoft.com/appsvc/staticappsclient:stable; inputs skip_app_build, production_branch, azure_static_web_apps_api_token"
+
+[[source]]
+id        = "ms-apim-policy-reference"
+type      = "webpage"
+title     = "Azure API Management policy reference"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/api-management/api-management-policies"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "section Rate limiting and quotas: rate-limit, quota and limit-concurrency in every tier; rate-limit-by-key, quota-by-key and llm-token-limit not in Consumption"
+
+[[source]]
+id        = "ms-azure-service-limits-signalr"
+type      = "webpage"
+title     = "Azure subscription and service limits, quotas, and constraints"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-resource-manager/management/azure-subscription-service-limits"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "section Azure SignalR Service limits: Free tier 1 unit, 20 concurrent connections and 20,000 included messages per unit per day, no additional messages"
+
+[[source]]
+id        = "ms-signalr-messages-connections"
+type      = "webpage"
+title     = "Messages and connections in Azure SignalR Service"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-signalr/signalr-concept-messages-and-connections"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "only outbound messages are billed, one per receiving client of a broadcast; messages over 2 KB count as several messages of 2 KB"
+
+[[source]]
+id        = "ms-flex-consumption-plan"
+type      = "webpage"
+title     = "Azure Functions Flex Consumption plan hosting"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/flex-consumption-plan"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "instance sizes 512 MB (0.25 cores), 2048 MB (1 core, the default) and 4096 MB (2 cores), changeable at any time; on demand bills memory while an instance executes, minus a free grant; minimum billable execution period 1,000 ms"
+
+[[source]]
+id        = "ms-functions-consumption-costs"
+type      = "webpage"
+title     = "Estimating consumption-based costs"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/functions-consumption-costs"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "the examples assume USD 0.000026 per GB-s and USD 0.40 per million executions on demand, without free grants; current prices on the pricing page"
+
+[[source]]
+id        = "azure-functions-pricing"
+type      = "webpage"
+title     = "Azure Functions pricing"
+publisher = "Microsoft Azure"
+url       = "https://azure.microsoft.com/pricing/details/functions/"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "Flex Consumption: a monthly free grant of 100,000 GB-s and 250,000 executions per subscription, on the on-demand meters of paid consumption subscriptions only"
+
+[[source]]
+id        = "ms-cost-budgets-tutorial"
+type      = "webpage"
+title     = "Tutorial: Create and manage budgets"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "section Trigger an action group: a budget at subscription or resource group scope can call an action group when a threshold is met"
+
+[[source]]
+id        = "ms-startup-cost-baseline"
+type      = "webpage"
+title     = "Cost baseline for startups"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/startups/build/cost-optimization/startup-cost-baseline"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "section Set budgets per environment, team, and product: budgets don't stop spending; they notify, and can trigger automation"
+
+[[source]]
+id        = "ms-cosmos-ttl"
+type      = "webpage"
+title     = "Time to live in Azure Cosmos DB"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/time-to-live"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "items expire after a TTL in seconds from their last modification; an expired item no longer appears in queries, and a background task deletes it with leftover RUs"

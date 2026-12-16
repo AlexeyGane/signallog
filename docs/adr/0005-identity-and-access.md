@@ -2,11 +2,11 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-11-05 (revision of original ADR-005); revision 1, 2026-12-09; revision 2, 2026-12-11; revision 3, 2026-12-12 |
+| Status | Accepted 2026-11-05 (revision of original ADR-005); revision 1, 2026-12-09; revision 2, 2026-12-11; revision 3, 2026-12-12; superseded in part by [0024](0024-public-demo-and-cost-guard.md) on 2026-12-16 (the human users: anonymous visitors and the role `SignalLog.Admin`; the role `SignalLog.Viewer` is dropped) |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
 | Supersedes | ADR-005 (original one-line version) |
-| Related | [0004](0004-ci-cd-platform.md), [0006](0006-compute-hosting.md), [0010](0010-api-management-ingestion-gateway.md), [0015](0015-ui-and-real-time-push.md) |
+| Related | [0004](0004-ci-cd-platform.md), [0006](0006-compute-hosting.md), [0010](0010-api-management-ingestion-gateway.md), [0015](0015-ui-and-real-time-push.md), [0024](0024-public-demo-and-cost-guard.md) |
 | Traces to | NFR-SEC-01 (no static secrets), NFR-SEC-02 (least privilege), C4 L2 all containers |
 
 **Revision 1** (2026-12-09): the model is unchanged. The revision records how the function apps get their identities and roles in Azure, the one right that GitHub Actions gains to give them those roles, and how the ingress is protected until API Management exists ([Function apps in Azure](#function-apps-revision-1)).
@@ -46,7 +46,7 @@ The original ADR selected Entra ID, OAuth 2.0 client credentials, RBAC and Key V
 | Ingestion Function | Service Bus, Cosmos DB | Managed identity | `Azure Service Bus Data Receiver` on its subscription; Cosmos DB built-in data contributor role scoped to the SignalLog database |
 | Admin/Query API | Cosmos DB, Service Bus, ARM | Managed identity | Cosmos DB built-in data reader role (plus contributor on `adapter-status`); `Data Sender` on `adapter-commands`; custom role limited to updating app settings on adapter Function apps ([0013](0013-adapter-control-plane.md)) |
 | Data readers | Cosmos DB, Service Bus | Their own Microsoft Entra account in the portal | Cosmos DB Built-in Data Reader on the account; `Azure Service Bus Data Receiver` on the namespace (revision 3) |
-| Human users | UI and API | Entra ID sign-in ([OIDC, authorization code + PKCE](../standards/concepts-and-sources.md#oauth)) | App roles `SignalLog.Viewer`, `SignalLog.Admin` |
+| Human users | UI and API | Entra ID sign-in ([OIDC, authorization code + PKCE](../standards/concepts-and-sources.md#oauth)) | App roles `SignalLog.Viewer`, `SignalLog.Admin`; since [0024](0024-public-demo-and-cost-guard.md) visitors are anonymous and only the Admin signs in |
 | GitHub Actions | Azure Resource Manager | OIDC workload identity federation ([0004](0004-ci-cd-platform.md)) | Contributor on the environment's resource group only, and there the right to assign the roles of the function apps and no others (revision 1), and to users only the role of the data readers on Service Bus (revision 3) |
 
 Key Vault remains for genuinely secret material that cannot be replaced by identity (for example, a third-party market data API key in [0011](0011-market-data-sourcing-and-licensing.md)). Access via Key Vault references and RBAC, not access policies.

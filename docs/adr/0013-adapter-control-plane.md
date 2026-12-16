@@ -5,7 +5,7 @@
 | Status | Accepted 2026-11-05 |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
-| Related | [0005](0005-identity-and-access.md), [0006](0006-compute-hosting.md), [0007](0007-observability.md), [0009](0009-event-driven-ingestion.md), [0015](0015-ui-and-real-time-push.md) |
+| Related | [0005](0005-identity-and-access.md), [0006](0006-compute-hosting.md), [0007](0007-observability.md), [0009](0009-event-driven-ingestion.md), [0015](0015-ui-and-real-time-push.md), [0024](0024-public-demo-and-cost-guard.md) |
 | Traces to | NFR-OPS-03 (operator can stop/start a source), NFR-REL-02 (resilience policies), C4 L3: Adapter components |
 
 ## Context and Problem Statement
@@ -51,6 +51,8 @@ An administrator must be able to see whether each adapter is healthy, stop and s
 | Circuit state | Closed / Open / Half-open per upstream | Heartbeat payload |
 
 The UI shows the three side by side; an adapter can be "running" while data is stale, and that is exactly the state an operator needs to see.
+
+The public demo ([0024](0024-public-demo-and-cost-guard.md)) doesn't change this control plane: a visitor emulates a silent adapter through a flag with an expiry, and only the Admin stops and starts the real adapters.
 
 ### Consequences
 
