@@ -6,7 +6,7 @@
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
 | Supersedes | ADR-000 (original one-line version) |
-| Related | [0006](0006-compute-hosting.md), [0007](0007-observability.md), [0008](0008-data-storage.md), [0009](0009-event-driven-ingestion.md) |
+| Related | [0006](0006-compute-hosting.md), [0007](0007-observability.md), [0008](0008-data-storage.md), [0009](0009-event-driven-ingestion.md), [0024](0024-public-demo-and-cost-guard.md) |
 | Traces to | NFR-COST-01 (monthly run cost), Azure Boards Epic "Platform Foundation" |
 
 ## Context and Problem Statement
@@ -49,6 +49,7 @@ Figures are planning estimates based on public pricing at the time of writing an
 | Azure App Configuration | 0013 | Free tier: 1,000 requests per day, 10 MB, 7-day history | 0 |
 | Static Web Apps (UI) | 0015 | Free plan | 0 |
 | GitHub, Azure Boards | 0002, 0003 | Free plans | 0 |
+| Public demo: Functions, Service Bus operations, telemetry while a lease is active | 0024 | Capped at 60 minutes per day (about 30 hours a month) | ≈ 2–6, depending on the instance memory |
 | **Total (planned)** | | | **≈ 12–17** |
 | **Guardrail** | | | **≤ 20 (normal), ≤ 30 (demo)** |
 
@@ -59,6 +60,7 @@ Figures are planning estimates based on public pricing at the time of writing an
 - Application Insights daily cap set so that observability cannot exceed its line ([0007](0007-observability.md)).
 - Cosmos DB database-level throughput fixed at 1000 RU/s (the free-tier allowance); autoscale above it is disallowed by IaC ([0008](0008-data-storage.md)).
 - Every ADR that adds a paid resource must add a row to the table above in the same pull request.
+- The public demo ([0024](0024-public-demo-and-cost-guard.md)) runs only while a visitor holds a lease, within quotas of minutes per source and a global daily cap derived from this budget. A budget only notifies; it doesn't stop spending, so the caps bound the cost, and the budget alert calls an action group that turns the demo off as a last resort.
 
 ### Consequences
 

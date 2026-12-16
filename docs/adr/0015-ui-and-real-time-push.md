@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-11-05; superseded in part by [0022](0022-web-ui-framework.md) on 2026-12-12 (the UI framework: React with TypeScript instead of Blazor WebAssembly) |
+| Status | Accepted 2026-11-05; superseded in part by [0022](0022-web-ui-framework.md) on 2026-12-12 (the UI framework: React with TypeScript instead of Blazor WebAssembly) and by [0024](0024-public-demo-and-cost-guard.md) on 2026-12-16 (D3: the prices and the Query API are public, only the Admin signs in, and pushes are batched) |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
-| Related | [0000](0000-cost-optimization-strategy.md), [0005](0005-identity-and-access.md), [0006](0006-compute-hosting.md), [0009](0009-event-driven-ingestion.md), [0013](0013-adapter-control-plane.md) |
+| Related | [0000](0000-cost-optimization-strategy.md), [0005](0005-identity-and-access.md), [0006](0006-compute-hosting.md), [0009](0009-event-driven-ingestion.md), [0013](0013-adapter-control-plane.md), [0024](0024-public-demo-and-cost-guard.md) |
 | Traces to | NFR-PERF-01 (tick-to-screen latency), NFR-SEC-02, C4 L2: Web UI |
 
 ## Context and Problem Statement
