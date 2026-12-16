@@ -74,7 +74,7 @@ Service Bus Standard has a base charge of about USD 10 a month from the moment t
 
 ### Web UI
 
-The template creates the Static Web App `stapp-signallog-<env>-<suffix>` on the Free plan, in West Europe, with no link to the repository and no preview environments ([ADR 0016, Web UI host](../docs/adr/0016-environments-and-infrastructure-as-code.md#web-ui-host-revision-6)). The site is public until the web UI gets its sign-in. The output `webApp` of the stack holds the name and the default host name of the app. Until a site is deployed to it, the app shows the default page of Static Web Apps:
+The template creates the Static Web App `stapp-signallog-<env>-<suffix>` on the Free plan, in East US 2, with no link to the repository and no preview environments ([ADR 0016, Web UI host](../docs/adr/0016-environments-and-infrastructure-as-code.md#web-ui-host-revision-6)). The site is public until the web UI gets its sign-in. The output `webApp` of the stack holds the name and the default host name of the app. Until a site is deployed to it, the app shows the default page of Static Web Apps:
 
 ```powershell
 $app = az stack group show --name stack-signallog-prod --resource-group rg-signallog-prod --query 'outputs.webApp.value' --output json | ConvertFrom-Json

@@ -2277,3 +2277,14 @@ accessed  = "2026-12-16"
 tier      = 1
 stability = "living"
 note      = "anyone can open a pre-production environment by its URL, even for a private repository; Free allows three beside production"
+
+[[source]]
+id        = "ms-region-access"
+type      = "webpage"
+title     = "Azure region access request process"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/troubleshoot/azure/general/region-access-request-process"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "certain Azure regions require a support request to gain access; the regions list marks the restricted ones"

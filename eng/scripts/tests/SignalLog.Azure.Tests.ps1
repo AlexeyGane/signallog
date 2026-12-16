@@ -539,8 +539,8 @@ Describe 'Static Web App (AB#76)' {
         $webCall | Should -Match 'tags: tags'
     }
 
-    It 'places the app in West Europe, apart from the other resources (ADR 0016 revision 6)' {
-        $environmentTemplate | Should -Match "param webLocation string = 'westeurope'"
+    It 'places the app in East US 2, apart from the other resources (ADR 0016 revision 6)' {
+        $environmentTemplate | Should -Match "param webLocation string = 'eastus2'"
         $webCall | Should -Match 'location: webLocation'
     }
 

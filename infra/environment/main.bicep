@@ -16,8 +16,8 @@ param environment string
 @description('Region of every resource (ADR 0006), apart from the Static Web App.')
 param location string = resourceGroup().location
 
-@description('Region of the Static Web App: the closest region that Static Web Apps offers (ADR 0016 revision 6).')
-param webLocation string = 'westeurope'
+@description('Region of the Static Web App: it places only managed functions, which SignalLog has none of (ADR 0016).')
+param webLocation string = 'eastus2'
 
 @description('Daily cap of the Log Analytics workspace in GB (ADR 0007), as a string: Bicep has no decimal type.')
 param logDailyCapGb string
