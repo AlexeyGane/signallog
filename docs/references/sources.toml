@@ -2196,3 +2196,27 @@ url       = "https://oxc.rs/blog/2026-07-22-type-aware-linting-stable"
 tier      = 1
 stability = "pinned"
 note      = "tsgolint v7, the type-aware engine of Oxlint, tracks TypeScript 7.0.2 and covers 59 of the 61 type-aware rules of typescript-eslint"
+
+# --- Supply chain of the web UI (AB#75) ---
+
+[[source]]
+id        = "npm-audit"
+type      = "webpage"
+title     = "npm audit"
+publisher = "npm Docs"
+url       = "https://docs.npmjs.com/cli/v12/commands/npm-audit/"
+accessed  = "2026-12-15"
+tier      = 1
+stability = "living"
+note      = "by default any vulnerability makes the command exit with a non-zero code; --audit-level sets the lowest level that fails; needs package-lock.json"
+
+[[source]]
+id        = "gh-dependabot-options"
+type      = "webpage"
+title     = "Dependabot options reference"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference"
+accessed  = "2026-12-15"
+tier      = 1
+stability = "living"
+note      = "groups with patterns; ignore with dependency-name and update-types (version-update:semver-major); a default cooldown of 3 days for version updates, not for security updates"

@@ -106,10 +106,12 @@
                         strict_required_status_checks_policy = $false
                         do_not_enforce_on_create             = $false
                         # Jobs of ci.yml and review-threads.yml (GitHub Actions app 15368). review-threads is required so
-                        # that a pull request cannot be merged before the threads for its latest push exist.
+                        # that a pull request cannot be merged before the threads for its latest push exist; web
+                        # checks the web UI (TypeScript coding standard, NFR-SEC-03).
                         required_status_checks               = @(
                             @{ context = 'pr-title'; integration_id = 15368 }
                             @{ context = 'build'; integration_id = 15368 }
+                            @{ context = 'web'; integration_id = 15368 }
                             @{ context = 'review-threads'; integration_id = 15368 }
                         )
                     }

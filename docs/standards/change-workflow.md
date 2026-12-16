@@ -96,7 +96,7 @@ A commit message body is wrapped at about 72 characters and its subject kept to 
 A pull request is merged only after the owner has read every changed file. GitHub does not let authors approve their own pull requests, so the gate is built from two things GitHub enforces on its own, for every pull request, Dependabot's included ([ADR 0002, revision 3](../adr/0002-source-control-platform.md#review-gate-revision-3)):
 
 - **A thread per file.** The workflow `review-threads` runs on every push to a pull request and opens a file-level review comment on each changed file: "Review this file as of `<commit>`, then resolve this conversation."
-- **Every conversation resolved.** The ruleset `main-protection` requires conversation resolution before merging, and requires the check `review-threads` next to the CI checks `pr-title` and `build`. Until the check is green and every thread is resolved, the merge button stays disabled.
+- **Every conversation resolved.** The ruleset `main-protection` requires conversation resolution before merging, and requires the check `review-threads` next to the CI checks `pr-title`, `build` and `web`. Until the check is green and every thread is resolved, the merge button stays disabled.
 
 The owner reads a file on the **Files changed** tab and resolves its thread there or on **Conversation**. A later push re-opens the review only where it is needed:
 

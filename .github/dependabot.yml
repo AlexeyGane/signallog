@@ -19,6 +19,26 @@ updates:
         patterns: ["github/codeql-action*"]
     commit-message:
       prefix: "ci(deps)"
+  # The web UI (ADR 0022). Packages that are released together move in one pull request.
+  - package-ecosystem: "npm"
+    directory: "/src/SignalLog.Web"
+    schedule:
+      interval: "weekly"
+    groups:
+      typescript-eslint:
+        patterns: ["typescript-eslint", "@typescript-eslint/*"]
+      eslint:
+        patterns: ["eslint", "@eslint/*"]
+      react:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+      vite:
+        patterns: ["vite", "vitest", "@vitejs/*"]
+    ignore:
+      # typescript-eslint supports TypeScript below 6.1 (TypeScript coding standard, section 8)
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: "chore(deps)"
   - package-ecosystem: "pip"
     directory: "/eng/docs"
     schedule:
