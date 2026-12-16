@@ -224,6 +224,13 @@
                             Tags               = 'ADR-0004; ADR-0022'
                             AcceptanceCriteria = 'Dependabot updates the npm dependencies of src/SignalLog.Web weekly, with grouped pull requests for packages that must move together, and does not offer TypeScript 7 while typescript-eslint does not support it (TypeScript coding standard, section 8). CodeQL analyses JavaScript and TypeScript next to C# and the workflows, with the same query suite. The job web of ci.yml fails on a known high or critical vulnerability of an npm dependency (npm audit), and NFR-SEC-03 names npm next to NuGet and GitHub Actions. The ruleset of main requires the check web, set from eng/github/repository.settings.psd1 and covered by its Pester tests; the change workflow and the TypeScript coding standard name the new required check. The current dependencies have no high or critical vulnerability.'
                         }
+                        @{
+                            Type               = 'User Story'
+                            Title              = 'Host the web UI on Azure Static Web Apps'
+                            Area               = 'Web'
+                            Tags               = 'ADR-0000; ADR-0015; ADR-0016; ADR-0022'
+                            AcceptanceCriteria = 'infra/environment deploys a Static Web App stapp-signallog-<env>-<suffix> on the Free plan through iac.yml, in its own module static-web-app.bicep with the tags of the environment. Its region is West Europe, the exception that ADR 0016 already names: Static Web Apps is not offered in Sweden Central and serves the static content globally. The app is not linked to a repository and has no staging environments for pull requests: the next story deploys main to it from web.yml with the deployment token, which the template neither reads nor outputs. The stack outputs the name and the default host name of the app for web.yml. The site is public until a later story adds the Microsoft Entra ID sign-in with the roles Viewer and Admin (ADR 0015). ADR 0016 records the resource, its plan, its region and why the site is public for now, with sources cited by key (plans and quotas of Static Web Apps, the Bicep reference of Microsoft.Web/staticSites); infra/README.md lists the app. The what-if of the pull request adds only the Static Web App, and after the deployment its default host name answers over HTTPS. The cost line of ADR 0000 stays at 0.'
+                        }
                     )
                 }
                 @{

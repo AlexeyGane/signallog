@@ -1,8 +1,9 @@
 // The resources of one environment in rg-signallog-<env> (ADR 0016): monitoring, the storage of the function apps,
-// messaging, the database, the roles of the people who read its data, and the function apps of the ingress, the
-// ingestion and the adapters with their roles (ADR 0005, ADR 0006). GitHub Actions deploys it as the deployment
-// stack stack-signallog-<env> with the identity of the environment and then publishes the code of the apps
-// (iac.yml); a pull request shows its what-if.
+// messaging, the database, the roles of the people who read its data, the function apps of the ingress, the
+// ingestion and the adapters with their roles (ADR 0005, ADR 0006), and the Static Web App of the web UI (ADR 0015).
+// GitHub Actions deploys it as the deployment stack stack-signallog-<env> with the identity of the environment
+// (iac.yml); a pull request shows its what-if. The code of the apps and the site reach the environment with their
+// own workflows (ADR 0023).
 targetScope = 'resourceGroup'
 
 @description('The environment (ADR 0016).')
@@ -12,8 +13,11 @@ targetScope = 'resourceGroup'
 ])
 param environment string
 
-@description('Region of every resource (ADR 0006).')
+@description('Region of every resource (ADR 0006), apart from the Static Web App.')
 param location string = resourceGroup().location
+
+@description('Region of the Static Web App: the closest region that Static Web Apps offers (ADR 0016 revision 6).')
+param webLocation string = 'westeurope'
 
 @description('Daily cap of the Log Analytics workspace in GB (ADR 0007), as a string: Bicep has no decimal type.')
 param logDailyCapGb string
@@ -211,6 +215,17 @@ module adapters 'modules/function-app.bicep' = {
   }
 }
 
+// Hosts the web UI (ADR 0015, ADR 0022); web.yml deploys the site to it. Public until the web UI gets its sign-in
+// with Microsoft Entra ID (ADR 0016 revision 6)
+module web 'modules/static-web-app.bicep' = {
+  name: 'static-web-app'
+  params: {
+    name: 'stapp-${workload}-${environment}-${suffix}'
+    location: webLocation
+    tags: tags
+  }
+}
+
 @description('Resource ID of the Application Insights component, which the function apps report to.')
 output insightsId string = monitoring.outputs.insightsId
 
@@ -235,3 +250,9 @@ output ingressHostName string = ingress.outputs.hostName
 
 @description('URL of the operation of the gateway where a tick is posted.')
 output ticksUrl string = ticksApi.outputs.ticksUrl
+
+@description('Name and default host name of the Static Web App that web.yml deploys the web UI to (ADR 0023).')
+output webApp { name: string, hostName: string } = {
+  name: web.outputs.name
+  hostName: web.outputs.hostName
+}
