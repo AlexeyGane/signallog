@@ -119,7 +119,7 @@ The script prints the client ID that `prod.bicepparam` names in `queryClientId`.
 | Operation | Answer |
 |---|---|
 | `GET {queryUrl}/prices/latest` | The newest price of each type of each instrument (`contracts/schemas/query/latest-prices/v1.json`) |
-| `GET {queryUrl}/instruments/{instrumentId}/bars?interval=1m&limit=120` | OHLC bars of the last trades of one instrument (`contracts/schemas/query/bars/v1.json`): `interval` is `1m`, `5m` or `15m`, `limit` from 1 to 500. The newest intervals that have ticks, oldest first, so the chart keeps its last bars when the adapters stop. An unknown instrument has no bars; a wrong parameter gets HTTP 400 with problem details |
+| `GET {queryUrl}/instruments/{instrumentId}/bars?interval=1m&limit=120` | OHLC bars of the last trades of one instrument (`contracts/schemas/query/bars/v1.json`): `interval` is `1m`, `5m` or `15m`, `limit` from 1 to 500. The newest intervals that have ticks, oldest first, so the chart keeps its last bars when the adapters stop. An unknown instrument has no bars. A parameter that breaks `contracts/openapi/query-v1.json` gets HTTP 400 from the gateway, which imports the API from that document, before the app is called |
 
 A request for bars reads the month partition of the newest price first and older months only while bars are missing, and stops at `Query__MaxTicksPerRequest` ticks (default 10,000). Each call logs the request units it used (`Read … for … RU`), so the cost of a read shows in Application Insights.
 

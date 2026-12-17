@@ -15,16 +15,18 @@ on:
       - 'infra/environment/**'
       - '.github/workflows/iac.yml'
       - 'contracts/schemas/**'
+      - 'contracts/openapi/**'
   push:
     branches:
       - main
-    # The template, and the schema that API Management validates a tick against (api-management.bicep). The code of
-    # the function apps deploys with functions.yml (ADR 0023)
+    # The template, the schema that API Management validates a tick against (api-management.bicep) and the OpenAPI
+    # document of the Query API (query-api.bicep). The code of the function apps deploys with functions.yml (ADR 0023)
     paths:
       - 'infra/bicepconfig.json'
       - 'infra/environment/**'
       - '.github/workflows/iac.yml'
       - 'contracts/schemas/**'
+      - 'contracts/openapi/**'
   workflow_dispatch:
 
 permissions:

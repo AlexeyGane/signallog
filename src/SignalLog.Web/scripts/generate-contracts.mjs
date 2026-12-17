@@ -1,4 +1,5 @@
-// Generates the TypeScript types of the contracts from contracts/schemas (ADR 0022: the schema is the only source).
+// Generates the TypeScript types of the contracts from contracts/schemas (ADR 0022: the schema is the only source), and
+// the query parameters of the bars from contracts/openapi.
 // With --check it writes nothing and fails when a generated file is not current, as CI runs it.
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -26,13 +27,92 @@ const banner = [
 ].join('\n');
 const check = process.argv.includes('--check');
 
-let stale = 0;
+// The query parameters of the bars from the OpenAPI document of the Query API, which the gateway checks requests
+// against (contracts/openapi/query-v1.json), so the web UI asks only for what the gateway lets through
+const openApi = path.join(root, 'contracts', 'openapi', 'query-v1.json');
+const queryParameters = path.join(root, 'src', 'SignalLog.Web', 'src', 'contracts', 'query-parameters-v1.ts');
+
+/**
+ * @typedef {{ enum?: string[], default?: string | number, minimum?: number, maximum?: number }} ParameterSchema
+ * @typedef {{ name: string, schema: ParameterSchema }} Parameter
+ * @typedef {{ paths: Record<string, { get: { parameters?: Parameter[] } }> }} OpenApiDocument
+ */
+
+/**
+ * The schema of one query parameter of the bars; fails when the document does not name it.
+ * @param {Parameter[]} parameters
+ * @param {string} name
+ * @returns {ParameterSchema}
+ */
+function schemaOf(parameters, name) {
+  const parameter = parameters.find((candidate) => candidate.name === name);
+  if (!parameter) throw new Error(`${path.relative(root, openApi)} names no parameter ${name}`);
+  return parameter.schema;
+}
+
+/**
+ * A value that the document must give; fails when it is missing or of another type.
+ * @template {'string' | 'number'} T
+ * @param {unknown} value
+ * @param {T} type
+ * @param {string} what
+ * @returns {T extends 'string' ? string : number}
+ */
+function required(value, type, what) {
+  if (typeof value !== type) throw new Error(`${path.relative(root, openApi)}: ${what} is not a ${type}`);
+  return /** @type {T extends 'string' ? string : number} */ (value);
+}
+
+async function generateQueryParameters() {
+  /** @type {unknown} */
+  const parsed = JSON.parse(await readFile(openApi, 'utf8'));
+  const document = /** @type {OpenApiDocument} */ (parsed);
+  const parameters = document.paths['/instruments/{instrumentId}/bars']?.get.parameters ?? [];
+  const interval = schemaOf(parameters, 'interval');
+  const limit = schemaOf(parameters, 'limit');
+  const names = (interval.enum ?? []).map((name) => `'${name}'`).join(', ');
+  const defaultInterval = required(interval.default, 'string', 'the default of interval');
+  const defaultLimit = required(limit.default, 'number', 'the default of limit');
+  const minLimit = required(limit.minimum, 'number', 'the minimum of limit');
+  const maxLimit = required(limit.maximum, 'number', 'the maximum of limit');
+  return [
+    '// Generated from contracts/openapi/query-v1.json by scripts/generate-contracts.mjs; do not edit.',
+    '// Run: npm run contracts',
+    '',
+    '/** The bar lengths that the bars of the Query API accept in the query parameter interval. */',
+    `export const barIntervals = [${names}] as const;`,
+    '',
+    '/** One of the bar lengths of the Query API. */',
+    'export type BarInterval = (typeof barIntervals)[number];',
+    '',
+    '/** The bar length when the request names none. */',
+    `export const defaultBarInterval: BarInterval = '${defaultInterval}';`,
+    '',
+    '/** The number of bars when the request names none. */',
+    `export const defaultBarLimit = ${String(defaultLimit)};`,
+    '',
+    '/** The fewest bars one request may ask for. */',
+    `export const minBarLimit = ${String(minLimit)};`,
+    '',
+    '/** The most bars one request may ask for. */',
+    `export const maxBarLimit = ${String(maxLimit)};`,
+    '',
+  ].join('\n');
+}
+
+const outputs = [];
 for (const { schema, output } of contracts) {
   const generated = await compileFromFile(schema, {
     bannerComment: banner,
     cwd: path.dirname(schema),
     style: { singleQuote: true },
   });
+  outputs.push({ output, generated });
+}
+outputs.push({ output: queryParameters, generated: await generateQueryParameters() });
+
+let stale = 0;
+for (const { output, generated } of outputs) {
   const current = await readFile(output, 'utf8').catch(() => '');
   // Git may check the file out with CRLF on Windows; compare the text, not the line endings
   if (current.replaceAll('\r\n', '\n') === generated) continue;

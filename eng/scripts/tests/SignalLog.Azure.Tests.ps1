@@ -884,9 +884,16 @@ Describe 'Query API (AB#80)' {
         $queryApi | Should -Match "path: 'query/v1'"
         $queryApi | Should -Match 'subscriptionRequired: false'
         $queryApi | Should -Match "serviceUrl: 'https://\$\{apiHostName\}/v1'"
-        $queryApi | Should -Match "(?s)method: 'GET'\s+urlTemplate: '/prices/latest'"
-        $queryApi | Should -Match "(?s)method: 'GET'\s+urlTemplate: '/instruments/\{instrumentId\}/bars'"
-        $queryApi | Should -Not -Match "method: '(POST|PUT|PATCH|DELETE)'"
+        # The operations come from the OpenAPI document of the contract, imported whole (AB#83)
+        $queryApi | Should -Match "format: 'openapi\+json'"
+        $queryApi | Should -Match "value: loadTextContent\('\.\./\.\./\.\./contracts/openapi/query-v1\.json'\)"
+        $queryApi | Should -Not -Match "apis/operations@"
+        $document = Get-Content -Raw -LiteralPath (Join-Path $root 'contracts/openapi/query-v1.json') | ConvertFrom-Json
+        $document.openapi | Should -Be '3.0.3'
+        @($document.paths.PSObject.Properties.Name) | Should -Be @('/prices/latest', '/instruments/{instrumentId}/bars')
+        foreach ($path in $document.paths.PSObject.Properties) {
+            @($path.Value.PSObject.Properties.Name) | Should -Be @('get') -Because "$($path.Name) only reads"
+        }
         $environmentTemplate | Should -Match 'output queryUrl string = queryApi.outputs.queryUrl'
     }
 
@@ -900,6 +907,15 @@ Describe 'Query API (AB#80)' {
         $cors | Should -BeLessThan $queryPolicy.IndexOf('<authentication-managed-identity')
         $methods = '(?s)<allowed-methods preflight-result-max-age="3600">\s+<method>GET</method>\s+</allowed-methods>'
         $queryPolicy | Should -Match $methods
+    }
+
+    It 'refuses a request with bad parameters at the gateway, after CORS and before the backend (AB#83)' {
+        $validate = '<validate-parameters specified-parameter-action="prevent" unspecified-parameter-action="ignore" />'
+        $queryPolicy | Should -Match ([regex]::Escape($validate))
+        $at = $queryPolicy.IndexOf('<validate-parameters')
+        $at | Should -BeGreaterThan $queryPolicy.IndexOf('</cors>')
+        $at | Should -BeLessThan $queryPolicy.IndexOf('<authentication-managed-identity')
+        $iac | Should -Match "(?s)push:.+?- 'contracts/openapi/\*\*'"
     }
 
     It 'caps the calls in flight to the backend, since Consumption counts no key per caller (ADR 0024)' {
