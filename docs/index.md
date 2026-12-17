@@ -43,4 +43,4 @@ Each Feature in Azure Boards follows from an Epic justified by an ADR, reference
 
 ## Status
 
-Solution skeleton with guardrails in CI: banned-API fitness function, UUIDv7 event identifiers with tests, actions pinned to commit SHAs, work-item references in pull request titles. The Azure environment and the first end-to-end slice are next ([ADR 0016](adr/0016-environments-and-infrastructure-as-code.md)).
+Solution skeleton with guardrails in CI: banned-API fitness function, UUIDv7 event identifiers with tests, actions locked to commits in a workflow lockfile, work-item references in pull request titles. The Azure environment and the first end-to-end slice are next ([ADR 0016](adr/0016-environments-and-infrastructure-as-code.md)).

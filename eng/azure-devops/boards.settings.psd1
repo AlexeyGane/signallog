@@ -574,6 +574,13 @@
                             Tags               = 'ADR-0012'
                             AcceptanceCriteria = 'The comment above JsonSchema.Net in Directory.Packages.props no longer names a version and release date, which went stale when Dependabot moved the package from 9.4.1 to 9.6.0 (#36); it names what the package is for and that Dependabot keeps the version current; no other comment in Directory.Packages.props names a version; CI build and tests pass.'
                         }
+                        @{
+                            Type               = 'User Story'
+                            Title              = 'Lock the workflow dependencies with a lockfile'
+                            Area               = 'Platform'
+                            Tags               = 'ADR-0004; NFR-SEC-03'
+                            AcceptanceCriteria = 'ADR 0004 gets a revision: every workflow under .github/workflows is onboarded to .github/workflows/actions.lock, which the GitHub CLI extension gh actions-lock generates and nobody edits by hand; uses: lines name a release tag with its full version (v7.0.1), or the major tag where the action publishes no other; the options weighed (SHA only, SHA and lockfile, tags and lockfile), the reasons, the consequences and the review triggers (gh-actions-lock 1.0, a change of the lockfile format) are recorded with footnotes, and NFR-SEC-03 and ADR 0020 no longer say that actions are pinned by SHA.<br><br>The build job of ci.yml installs gh-actions-lock at a pinned version and runs gh actions-lock --verify, so a pull request with a stale lockfile or an action missing from it fails. The Pester tests of the workflows check that every uses: line names a tag, not a branch or a SHA, that every workflow and each of its actions has an entry in actions.lock, and that all steps of one action use the same version; they fail on a workflow with an action missing from the lockfile.<br><br>The Actions settings of the repository are described in eng/github/repository.settings.psd1 and applied by Initialize-GitHubSettings.ps1 with its drift check: the policy that requires a full-length commit SHA stays on, because onboarded workflows satisfy it, and the Require lockfile policy is on if GitHub offers it to a repository on the Free plan; if it does not, the ADR says so with its source and the CI check is the guard. Dependabot keeps updating the actions: its pull request changes the tag and the lockfile entry together.<br><br>The publish script checks that CI on main passes with the lockfile, that gh actions-lock --verify passes on main and that the drift check of the GitHub settings reports no difference.'
+                        }
                     )
                 }
                 @{

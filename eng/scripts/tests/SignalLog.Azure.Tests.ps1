@@ -515,8 +515,10 @@ Describe 'Workflow web.yml (ADR 0023)' {
         $web | Should -Not -Match 'secrets\.AZURE_STATIC_WEB_APPS'
     }
 
-    It 'uploads the build of the job with the action pinned to a commit, without building again' {
-        $web | Should -Match 'uses: Azure/static-web-apps-deploy@[0-9a-f]{40} # v1'
+    It 'uploads the build of the job with the action locked to a commit, without building again' {
+        $web | Should -Match '(?m)uses: Azure/static-web-apps-deploy@v1\s*$'
+        $lock = Get-Content -Raw -LiteralPath (Join-Path -Path $workflows -ChildPath 'actions.lock')
+        $lock | Should -Match "'azure/static-web-apps-deploy@v1':\s+ref: 'v1'\s+commit: 'sha1-[0-9a-f]{40}'"
         $web | Should -Match '(?m)^          app_location: src/SignalLog.Web/dist\s*$'
         $web | Should -Match '(?m)^          skip_app_build: true\s*$'
         $web | Should -Match '(?m)^          production_branch: main\s*$'

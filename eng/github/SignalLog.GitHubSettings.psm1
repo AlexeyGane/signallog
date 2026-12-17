@@ -76,6 +76,8 @@ function Get-SettingsDrift {
         One row (Area, Name, Desired, Actual) per difference between the desired state and GitHub.
     .PARAMETER Actual
         @{ Repository = <GET repos/x>; Workflow = <GET actions/permissions/workflow>; Pages = <GET pages>;
+           ActionsPermissions = <GET actions/permissions>;
+           ActionsPolicies = @(<GET actions/policies/{id}> for every Actions policy of the repository);
            Rulesets = @(<GET rulesets/{id}> for every ruleset);
            Environments = @(<GET environments> entries, each with branch_policies: the names of its policies,
                             reviewers: the user IDs of its required reviewers, and prevent_self_review) }
@@ -100,6 +102,12 @@ function Get-SettingsDrift {
         foreach ($key in $Desired['WorkflowPermissions'].Keys) {
             $a = Get-SettingProperty $Actual['Workflow'] $key
             if (-not (Test-SettingsMatch $Desired['WorkflowPermissions'][$key] $a)) { $rows.Add((New-DriftRow 'WorkflowPermissions' $key $Desired['WorkflowPermissions'][$key] $a)) }
+        }
+    }
+    if ($Desired['ActionsPermissions']) {
+        foreach ($key in $Desired['ActionsPermissions'].Keys) {
+            $a = Get-SettingProperty $Actual['ActionsPermissions'] $key
+            if (-not (Test-SettingsMatch $Desired['ActionsPermissions'][$key] $a)) { $rows.Add((New-DriftRow 'ActionsPermissions' $key $Desired['ActionsPermissions'][$key] $a)) }
         }
     }
     if ($Desired['Pages']) {
@@ -166,6 +174,18 @@ function Get-SettingsDrift {
             if ($type -and $type -notin $wanted) { $rows.Add((New-DriftRow $area "rules.$type" $null 'present')) }
         }
     }
+    foreach ($policy in @($Desired['ActionsPolicies'])) {
+        if (-not $policy) { continue }
+        $area = "ActionsPolicy $($policy['name'])"
+        $live = @($Actual['ActionsPolicies']) | Where-Object { $_ -and (Get-SettingProperty $_ 'name') -eq $policy['name'] } | Select-Object -First 1
+        if (-not $live) { $rows.Add((New-DriftRow $area '(policy)' 'present' $null)); continue }
+        foreach ($key in @('enforcement', 'conditions', 'rules')) {
+            if ($policy.Contains($key)) {
+                $a = Get-SettingProperty $live $key
+                if (-not (Test-SettingsMatch $policy[$key] $a)) { $rows.Add((New-DriftRow $area $key $policy[$key] $a)) }
+            }
+        }
+    }
     return , $rows.ToArray()
 }
 
@@ -203,9 +223,21 @@ function Get-GitHubState {
         Repository   = Invoke-GhApi -Path "repos/$Repository"
         Workflow     = Invoke-GhApi -Path "repos/$Repository/actions/permissions/workflow"
         Pages        = Invoke-GhApi -Path "repos/$Repository/pages"
+        ActionsPermissions = Invoke-GhApi -Path "repos/$Repository/actions/permissions"
+        ActionsPolicies    = @(Get-GitHubActionsPolicy -Repository $Repository)
         Rulesets     = @($list | Where-Object { $_ } |
                 ForEach-Object { Invoke-GhApi -Path "repos/$Repository/rulesets/$($_.id)" })
         Environments = @(Get-GitHubEnvironment -Repository $Repository)
+    }
+}
+
+function Get-GitHubActionsPolicy {
+    <# Every Actions policy of the repository with its conditions and rules: the list answer has neither. #>
+    param([Parameter(Mandatory)] [string] $Repository)
+    $list = Invoke-GhApi -Path "repos/$Repository/actions/policies"
+    $policies = Get-SettingProperty $list 'policies'
+    foreach ($entry in @($policies | Where-Object { $_ })) {
+        Invoke-GhApi -Path "repos/$Repository/actions/policies/$($entry.id)"
     }
 }
 
@@ -278,6 +310,10 @@ function Set-GitHubState {
         Invoke-GhApi -Method PUT -Path "repos/$repo/actions/permissions/workflow" -Body (ConvertTo-Json -InputObject $Desired['WorkflowPermissions'] -Depth 5) | Out-Null
         Write-Host '    ~ workflow permissions' -ForegroundColor Green
     }
+    if ('ActionsPermissions' -in $areas) {
+        Invoke-GhApi -Method PUT -Path "repos/$repo/actions/permissions" -Body (ConvertTo-Json -InputObject $Desired['ActionsPermissions'] -Depth 5) | Out-Null
+        Write-Host '    ~ actions permissions' -ForegroundColor Green
+    }
     if ('Pages' -in $areas) {
         Invoke-GhApi -Method PUT -Path "repos/$repo/pages" -Body (ConvertTo-Json -InputObject $Desired['Pages'] -Depth 5) | Out-Null
         Write-Host '    ~ pages' -ForegroundColor Green
@@ -311,6 +347,14 @@ function Set-GitHubState {
             }
         }
         Write-Host "    ~ environment $name" -ForegroundColor Green
+    }
+    foreach ($policy in @($Desired['ActionsPolicies'])) {
+        if (-not $policy -or "ActionsPolicy $($policy['name'])" -notin $areas) { continue }
+        $live = @($Actual['ActionsPolicies']) | Where-Object { $_ -and (Get-SettingProperty $_ 'name') -eq $policy['name'] } | Select-Object -First 1
+        $body = ConvertTo-Json -InputObject $policy -Depth 10
+        if ($live) { Invoke-GhApi -Method PUT -Path "repos/$repo/actions/policies/$($live.id)" -Body $body | Out-Null }
+        else { Invoke-GhApi -Method POST -Path "repos/$repo/actions/policies" -Body $body | Out-Null }
+        Write-Host "    ~ actions policy $($policy['name'])" -ForegroundColor Green
     }
     foreach ($ruleset in @($Desired['Rulesets'])) {
         if (-not $ruleset -or "Ruleset $($ruleset['name'])" -notin $areas) { continue }
