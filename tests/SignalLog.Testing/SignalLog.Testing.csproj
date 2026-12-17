@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Helpers shared by the test projects: the Cosmos DB fixture of the *.IntegrationTests projects. A library, not a
+       test project: it references the parts of xunit.v3 that a fixture needs (IAsyncLifetime, Assert), not the
+       runner, which only an executable test project may reference. -->
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Azure.Cosmos" />
+    <PackageReference Include="Newtonsoft.Json" />
+    <PackageReference Include="xunit.v3.assert" />
+    <PackageReference Include="xunit.v3.extensibility.core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SignalLog.Observability\SignalLog.Observability.csproj" />
+    <ProjectReference Include="..\..\src\SignalLog.Store\SignalLog.Store.csproj" />
+  </ItemGroup>
+</Project>

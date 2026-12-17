@@ -1,10 +1,16 @@
 using SignalLog.Contracts;
 
-namespace SignalLog.Ingestion.Core;
+namespace SignalLog.Api.Core;
 
-/// <summary>The newest price of one kind (<see cref="PriceType"/>) of one instrument.</summary>
-public sealed record LatestPrice
+/// <summary>
+/// The fields of a <see cref="Store.PriceTickDocument"/> that a bar needs: the query reads only these, so each
+/// document costs less to send.
+/// </summary>
+public sealed record StoredTick
 {
+    /// <summary>The event id, which orders ticks of the same venue time (ADR 0008).</summary>
+    public required string Id { get; init; }
+
     /// <summary>Price in <see cref="Currency"/> per <see cref="Unit"/>.</summary>
     public required decimal Price { get; init; }
 
@@ -19,12 +25,4 @@ public sealed record LatestPrice
 
     /// <summary>Live or replay.</summary>
     public required SourceKind SourceKind { get; init; }
-
-    /// <summary>The event id of the tick.</summary>
-    public required string EventId { get; init; }
-
-    /// <summary>
-    /// <see cref="TickOrder.KeyOf"/> of the tick: a tick replaces this price only when its key is larger.
-    /// </summary>
-    public required string OrderKey { get; init; }
 }

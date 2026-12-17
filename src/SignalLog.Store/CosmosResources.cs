@@ -1,4 +1,4 @@
-namespace SignalLog.Ingestion.Core;
+namespace SignalLog.Store;
 
 /// <summary>
 /// Names of the Cosmos DB database and containers of the operational store (ADR 0008), in one place. The local

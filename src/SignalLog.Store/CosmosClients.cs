@@ -1,19 +1,33 @@
 using System.Text.Json;
 
 using Azure.Core;
+using Azure.Identity;
 
 using Microsoft.Azure.Cosmos;
 
 using SignalLog.Contracts;
 
-namespace SignalLog.Ingestion.Core;
+namespace SignalLog.Store;
 
 /// <summary>
-/// Creates the Cosmos DB client of the operational store, so the function app and the integration tests use the same
+/// Creates the Cosmos DB client of the operational store, so the function apps and the integration tests use the same
 /// serialization: the contract's JSON options (camelCase, enums as upper-case strings, UTC timestamps; ADR 0012).
 /// </summary>
 public static class CosmosClients
 {
+    /// <summary>
+    /// The client that <paramref name="options"/> describe: the emulator locally, the system-assigned managed identity
+    /// in Azure (ADR 0005). One per process, as the Cosmos DB SDK recommends [ms-cosmos-dotnet-best-practices].
+    /// </summary>
+    public static CosmosClient Create(CosmosOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        return options.ConnectionString is { Length: > 0 } connectionString
+            ? Create(connectionString)
+            : Create(options.AccountEndpoint!, new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned));
+    }
+
     /// <summary>A client from a connection string, for the local emulator.</summary>
     public static CosmosClient Create(string connectionString)
     {

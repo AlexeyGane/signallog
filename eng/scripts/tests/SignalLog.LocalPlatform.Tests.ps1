@@ -13,7 +13,7 @@ BeforeAll {
         ConvertFrom-Json
     $cosmosResources = Get-Content -Raw -LiteralPath (
         Join-Path -Path $root -ChildPath (Join-Path -Path 'src' -ChildPath (
-            Join-Path -Path 'SignalLog.Ingestion.Core' -ChildPath 'CosmosResources.cs')))
+            Join-Path -Path 'SignalLog.Store' -ChildPath 'CosmosResources.cs')))
     Import-Module -Name (Join-Path -Path $local -ChildPath 'SignalLog.Cosmos.psm1') -Force
 }
 

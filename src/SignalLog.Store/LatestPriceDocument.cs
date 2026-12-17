@@ -1,6 +1,6 @@
 using SignalLog.Contracts;
 
-namespace SignalLog.Ingestion.Core;
+namespace SignalLog.Store;
 
 /// <summary>
 /// The document of one instrument in the container <see cref="CosmosResources.LatestPrices"/> (ADR 0008): the

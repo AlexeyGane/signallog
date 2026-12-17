@@ -3,6 +3,7 @@ using System.Net;
 using Microsoft.Azure.Cosmos;
 
 using SignalLog.Contracts;
+using SignalLog.Store;
 
 namespace SignalLog.Ingestion.Core;
 

@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace SignalLog.Ingestion.Core;
+namespace SignalLog.Store;
 
 /// <summary>
 /// The key that orders the ticks of one instrument and price type: the venue time, UTC, then the event id
@@ -21,7 +21,7 @@ public static class TickOrder
     /// <summary>
     /// The order key of the tick <paramref name="eventId"/> priced at <paramref name="eventTimeUtc"/>.
     /// </summary>
-    public static string KeyOf(DateTimeOffset eventTimeUtc, string eventId)
+    public static string CreateKey(DateTimeOffset eventTimeUtc, string eventId)
     {
         ArgumentException.ThrowIfNullOrEmpty(eventId);
 

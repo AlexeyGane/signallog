@@ -2,7 +2,7 @@ using System.Globalization;
 
 using SignalLog.Contracts;
 
-namespace SignalLog.Ingestion.Core;
+namespace SignalLog.Store;
 
 /// <summary>
 /// One tick in the container <see cref="CosmosResources.PriceTicks"/> (ADR 0008): the data of the event with its
@@ -63,7 +63,7 @@ public sealed record PriceTickDocument
         return new PriceTickDocument
         {
             Id = tick.Id,
-            Pk = PartitionKeyOf(data.InstrumentId, data.EventTimeUtc),
+            Pk = CreatePartitionKey(data.InstrumentId, data.EventTimeUtc),
             InstrumentId = data.InstrumentId,
             Price = data.Price,
             Currency = data.Currency,
@@ -80,7 +80,7 @@ public sealed record PriceTickDocument
     /// <summary>
     /// The partition key of a tick of <paramref name="instrumentId"/> priced at <paramref name="eventTimeUtc"/>.
     /// </summary>
-    public static string PartitionKeyOf(string instrumentId, DateTimeOffset eventTimeUtc)
+    public static string CreatePartitionKey(string instrumentId, DateTimeOffset eventTimeUtc)
     {
         string month = eventTimeUtc.UtcDateTime.ToString(MonthFormat, CultureInfo.InvariantCulture);
 

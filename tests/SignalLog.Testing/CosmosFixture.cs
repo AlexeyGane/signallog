@@ -1,12 +1,13 @@
 using Microsoft.Azure.Cosmos;
 
-using SignalLog.Ingestion.Core;
 using SignalLog.Observability;
+using SignalLog.Store;
 
-namespace SignalLog.Ingestion.IntegrationTests;
+namespace SignalLog.Testing;
 
-// One client per test class and a database of its own, so the tests never touch the data of the local app; null when
-// no account is configured, and every test then skips
+// The Cosmos DB of the integration tests, shared by every *.IntegrationTests project: one client per test class and a
+// database of its own, so the tests never touch the data of the local app; null when no account is configured, and
+// every test then skips
 public sealed class CosmosFixture : IAsyncLifetime
 {
     // The emulator's connection string is in eng/local/README.md

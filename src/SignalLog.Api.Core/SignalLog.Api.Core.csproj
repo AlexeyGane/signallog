@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The read logic of the Query API (ADR 0024): checks a request, reads the operational store in Cosmos DB through
+       IPriceStore and builds the answers of contracts/schemas/query, the newest prices and OHLC bars. The function app
+       only adapts HTTP. -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Azure.Cosmos" />
+    <!-- The Cosmos DB SDK needs a direct reference, also with System.Text.Json (Microsoft Learn, SDK best practices) -->
+    <PackageReference Include="Newtonsoft.Json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SignalLog.Contracts\SignalLog.Contracts.csproj" />
+    <ProjectReference Include="..\SignalLog.Store\SignalLog.Store.csproj" />
+  </ItemGroup>
+</Project>

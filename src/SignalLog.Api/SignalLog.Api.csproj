@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- func-signallog-api: Query and Admin HTTP API behind Entra ID (ADR 0005, ADR 0006, ADR 0013). -->
+  <!-- func-signallog-api: the public Query API behind API Management (ADR 0024), later the Admin API (ADR 0013). The
+       read logic lives in SignalLog.Api.Core. -->
 
   <PropertyGroup>
     <AzureFunctionsVersion>v4</AzureFunctionsVersion>
@@ -14,9 +15,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\SignalLog.Api.Core\SignalLog.Api.Core.csproj" />
     <ProjectReference Include="..\SignalLog.Contracts\SignalLog.Contracts.csproj" />
     <ProjectReference Include="..\SignalLog.Domain\SignalLog.Domain.csproj" />
     <ProjectReference Include="..\SignalLog.Observability\SignalLog.Observability.csproj" />
+    <ProjectReference Include="..\SignalLog.Store\SignalLog.Store.csproj" />
   </ItemGroup>
 
   <ItemGroup>

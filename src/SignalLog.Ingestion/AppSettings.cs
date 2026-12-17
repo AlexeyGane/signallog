@@ -14,6 +14,6 @@ public static class AppSettings
     /// </summary>
     public const string ServiceBus = "ServiceBus";
 
-    /// <summary>The Cosmos DB account and database, bound to <see cref="CosmosOptions"/>.</summary>
+    /// <summary>The Cosmos DB account and database, bound to <see cref="Store.CosmosOptions"/>.</summary>
     public const string Cosmos = "Cosmos";
 }

@@ -5,7 +5,7 @@ The Azure resources of SignalLog in Bicep ([ADR 0016](../docs/adr/0016-environme
 | Folder | Scope | Deployed by |
 |---|---|---|
 | `subscription` | the subscription: one resource group per environment, their tags, the monthly budget and the identities of GitHub Actions | the subscription owner, with `eng/azure/Deploy-AzureSubscription.ps1` |
-| `environment` | one environment in `rg-signallog-<env>`: monitoring, storage, Service Bus, Cosmos DB, the function apps of the ingress, the ingestion and the adapters, and the Static Web App of the web UI | GitHub Actions, with `.github/workflows/iac.yml`, after the owner approves the run; the code of the function apps with `.github/workflows/functions.yml` and the web UI with `.github/workflows/web.yml` ([ADR 0023](../docs/adr/0023-deployment-pipelines.md)) |
+| `environment` | one environment in `rg-signallog-<env>`: monitoring, storage, Service Bus, Cosmos DB, the function apps of the ingress, the ingestion, the adapters and the Query API, and the Static Web App of the web UI | GitHub Actions, with `.github/workflows/iac.yml`, after the owner approves the run; the code of the function apps with `.github/workflows/functions.yml` and the web UI with `.github/workflows/web.yml` ([ADR 0023](../docs/adr/0023-deployment-pipelines.md)) |
 
 `bicepconfig.json` raises the linter rules that guard against mistakes to errors. CI compiles every `.bicep` and `.bicepparam` file under `infra` with a pinned Bicep version and fails on any error.
 
@@ -114,7 +114,20 @@ The function app `func-signallog-api-<env>-<suffix>` reads the prices for the we
 pwsh -File eng/azure/Initialize-QueryApplication.ps1
 ```
 
-The script prints the client ID that `prod.bicepparam` names in `queryClientId`. The output `queryUrl` of the stack holds the base URL of the API. Its code comes in its own pull request, which adds the project to the output `functionApps`; until then the app is empty, and the gateway answers its operations with an error of the backend.
+The script prints the client ID that `prod.bicepparam` names in `queryClientId`. The output `queryUrl` of the stack holds the base URL of the API, and `functionApps` names the app, so `functions.yml` publishes `src/SignalLog.Api` to it. The API has two operations:
+
+| Operation | Answer |
+|---|---|
+| `GET {queryUrl}/prices/latest` | The newest price of each type of each instrument (`contracts/schemas/query/latest-prices/v1.json`) |
+| `GET {queryUrl}/instruments/{instrumentId}/bars?interval=1m&limit=120` | OHLC bars of the last trades of one instrument (`contracts/schemas/query/bars/v1.json`): `interval` is `1m`, `5m` or `15m`, `limit` from 1 to 500. The newest intervals that have ticks, oldest first, so the chart keeps its last bars when the adapters stop. An unknown instrument has no bars; a wrong parameter gets HTTP 400 with problem details |
+
+A request for bars reads the month partition of the newest price first and older months only while bars are missing, and stops at `Query__MaxTicksPerRequest` ticks (default 10,000). Each call logs the request units it used (`Read … for … RU`), so the cost of a read shows in Application Insights.
+
+The merge that added the code also added the app to `functionApps`, an output of the stack: `functions.yml` of that merge still read the old output and published the other apps only. After `iac.yml` deploys the new output, publish the API once by hand:
+
+```powershell
+gh workflow run functions.yml --ref main --repo AlexeyGane/signallog
+```
 
 ### Ingestion gateway
 
