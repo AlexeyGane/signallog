@@ -1,7 +1,8 @@
 // The Query API v1 of the public demo (ADR 0024): anonymous GET operations that read the prices for the web UI and
 // call the function app of the API. Its policy, query-policy.xml, allows CORS only for the origins of the web UI,
-// caps the calls in flight and signs in to the backend with the identity of API Management. No subscription key and
-// no token: the reads are public by design, and the Consumption tier counts no key per caller.
+// refuses a request whose parameters break contracts/openapi/query-v1.json, caps the calls in flight and signs in to
+// the backend with the identity of API Management. No subscription key and no token: the reads are public by design,
+// and the Consumption tier counts no key per caller.
 targetScope = 'resourceGroup'
 
 @description('Name of the API Management instance (api-management.bicep).')
@@ -36,7 +37,9 @@ resource service 'Microsoft.ApiManagement/service@2024-05-01' existing = {
   name: serviceName
 }
 
-// The path v1 belongs to the ticks of the ingestion gateway (ticks-api.bicep), so the queries live under query/v1
+// The path v1 belongs to the ticks of the ingestion gateway (ticks-api.bicep), so the queries live under query/v1.
+// The operations and their parameters come from the OpenAPI document of the contract (OpenAPI 3.0.3, the latest version
+// that API Management supports in full); the policy checks every request against it with validate-parameters
 resource api 'Microsoft.ApiManagement/service/apis@2024-05-01' = {
   parent: service
   name: 'query-v1'
@@ -48,6 +51,8 @@ resource api 'Microsoft.ApiManagement/service/apis@2024-05-01' = {
     ]
     serviceUrl: 'https://${apiHostName}/v1'
     subscriptionRequired: false
+    format: 'openapi+json'
+    value: loadTextContent('../../../contracts/openapi/query-v1.json')
   }
 }
 
@@ -57,62 +62,6 @@ resource apiPolicy 'Microsoft.ApiManagement/service/apis/policies@2024-05-01' = 
   properties: {
     format: 'rawxml'
     value: policy
-  }
-}
-
-resource getLatestPrices 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
-  parent: api
-  name: 'get-latest-prices'
-  properties: {
-    displayName: 'Get the latest price of every instrument'
-    method: 'GET'
-    urlTemplate: '/prices/latest'
-    responses: [
-      {
-        statusCode: 200
-        description: 'The latest prices.'
-      }
-    ]
-  }
-}
-
-resource getBars 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
-  parent: api
-  name: 'get-bars'
-  properties: {
-    displayName: 'Get the bars of an instrument'
-    method: 'GET'
-    urlTemplate: '/instruments/{instrumentId}/bars'
-    templateParameters: [
-      {
-        name: 'instrumentId'
-        type: 'string'
-        required: true
-        description: 'Identifier of the instrument, {MIC}.{product}.{period} (ADR 0014).'
-      }
-    ]
-    request: {
-      queryParameters: [
-        {
-          name: 'interval'
-          type: 'string'
-          required: false
-          description: 'Length of a bar.'
-        }
-        {
-          name: 'limit'
-          type: 'integer'
-          required: false
-          description: 'Number of bars at most.'
-        }
-      ]
-    }
-    responses: [
-      {
-        statusCode: 200
-        description: 'The bars.'
-      }
-    ]
   }
 }
 

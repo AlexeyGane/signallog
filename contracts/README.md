@@ -13,7 +13,9 @@ The answers of the Query API ([ADR 0024](../docs/adr/0024-public-demo-and-cost-g
 | `GET /v1/prices/latest` | [`schemas/query/latest-prices/v1.json`](schemas/query/latest-prices/v1.json) | [`samples/query/latest-prices/v1/`](samples/query/latest-prices/v1/) | `SignalLog.Contracts`: `LatestPricesResponse`, `InstrumentPrice`, `QueryRoutes` |
 | `GET /v1/instruments/{instrumentId}/bars` | [`schemas/query/bars/v1.json`](schemas/query/bars/v1.json) | [`samples/query/bars/v1/`](samples/query/bars/v1/) | `SignalLog.Contracts`: `BarsResponse`, `PriceBar`, `BarParameters` |
 
-The web UI gets TypeScript types of every schema from `npm run contracts` in `src/SignalLog.Web` (ADR 0022); CI fails when they are not current.
+The routes and parameters of the Query API are described in [`openapi/query-v1.json`](openapi/query-v1.json), OpenAPI 3.0.3, the latest version that API Management supports in full. API Management imports it and refuses a request whose path or query parameters break it with HTTP 400 before the function is called (`validate-parameters`). The document names the operations and their parameters only; the bodies of the answers are described by the schemas above. The test `QueryOpenApiTests` fails when the document and `QueryRoutes` or `BarParameters` disagree.
+
+The web UI gets TypeScript types of every schema, and the intervals, defaults and limits of the bars from the OpenAPI document, from `npm run contracts` in `src/SignalLog.Web` (ADR 0022); CI fails when they are not current.
 
 - Each event schema (JSON Schema 2020-12) describes the whole CloudEvents 1.0 envelope in JSON structured mode together with its `data`. Its `$id` is the raw GitHub URL of the file on `main`; producers send it as `dataschema`.
 - Unknown attributes and data fields are allowed: additive changes keep the version, and consumers ignore what they do not know. A breaking change gets a new version: a new `type`, a new schema file and new samples next to the old ones.
