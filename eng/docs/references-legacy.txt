@@ -2,17 +2,6 @@
 # check_references.py reports their findings as warnings; every other page gets errors.
 # A page leaves this list when its story of Azure Boards Feature #42 is done; no page is added.
 # One repository-relative path per line; lines starting with # are comments.
-docs/adr/0000-cost-optimization-strategy.md
-docs/adr/0001-documentation-platform.md
-docs/adr/0002-source-control-platform.md
-docs/adr/0003-application-lifecycle-management.md
-docs/adr/0004-ci-cd-platform.md
-docs/adr/0005-identity-and-access.md
-docs/adr/0006-compute-hosting.md
-docs/adr/0007-observability.md
-docs/adr/0008-data-storage.md
-docs/adr/0009-event-driven-ingestion.md
-docs/adr/0010-api-management-ingestion-gateway.md
 docs/adr/0011-market-data-sourcing-and-licensing.md
 docs/adr/0012-message-contract-and-versioning.md
 docs/adr/0013-adapter-control-plane.md

@@ -48,7 +48,7 @@ SignalLog needs one place for architecture documentation ([C4](../standards/conc
 - Good, because documentation is versioned and reviewed exactly like code.
 - Good, because the public site doubles as the project's portfolio entry point.
 - Bad, because a docs build and deploy workflow must be maintained ([0004](0004-ci-cd-platform.md)).
-- **Risk: Material for MkDocs is in maintenance mode.** Its maintainers committed to critical fixes and security updates for at least 12 months without new features, and recommend migrating to their successor project, Zensical, once it covers the needed features. Mitigation: keep configuration minimal and standard; track Zensical compatibility; reassess at the first quarterly review.
+- **Risk: Material for MkDocs is in maintenance mode.** Its maintainers committed to critical fixes and security updates for at least 12 months without new features, and recommend migrating to their successor project, Zensical, once it covers the needed features.[^mkdocs-material-maintenance] Mitigation: keep configuration minimal and standard; track Zensical compatibility; reassess at the first quarterly review.
 
 ### Confirmation
 
@@ -76,5 +76,6 @@ SignalLog needs one place for architecture documentation ([C4](../standards/conc
 ## More Information
 
 - The documentation structure and update rules (which were part of the original ADR-001) are a standard, not a decision. They were announced here for `docs/standards/documentation.md`, but that page was only written on 2026-11-05, together with ADR 0020: [Documentation standard](../standards/documentation.md).
-- Material for MkDocs maintenance notice: https://github.com/squidfunk/mkdocs-material/issues/8523
 - Review triggers: Material for MkDocs end of security fixes; GitHub Pages limits reached.
+
+[^mkdocs-material-maintenance]: [Material for MkDocs, maintenance notice](../references/index.md#mkdocs-material-maintenance).
