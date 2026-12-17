@@ -25,7 +25,7 @@ public sealed record BarRequestResult
     public bool IsValid => Request is not null;
 
     /// <summary>A result with the checked <paramref name="request"/>.</summary>
-    public static BarRequestResult Valid(BarRequest request)
+    public static BarRequestResult FromRequest(BarRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -33,7 +33,7 @@ public sealed record BarRequestResult
     }
 
     /// <summary>A result with the <paramref name="errors"/>, at least one.</summary>
-    public static BarRequestResult Invalid(IReadOnlyDictionary<string, string[]> errors)
+    public static BarRequestResult FromErrors(IReadOnlyDictionary<string, string[]> errors)
     {
         ArgumentNullException.ThrowIfNull(errors);
         ArgumentOutOfRangeException.ThrowIfZero(errors.Count);

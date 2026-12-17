@@ -16,7 +16,7 @@ public sealed class PriceQueriesTests
         store.AddLatest("IFEU.BRN.2027-03", PriceType.Last, Ticks.Start, 64m);
 
         QueryResult<LatestPricesResponse> result =
-            await NewQueries(store).GetLatestPricesAsync(TestContext.Current.CancellationToken);
+            await CreateQueries(store).GetLatestPricesAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(
             [
@@ -62,7 +62,7 @@ public sealed class PriceQueriesTests
         FakePriceStore store = new() { PageSize = 6 };
         for (int second = 0; second < 600; second += 10)
         {
-            store.AddTick(Ticks.At(Ticks.Start.AddSeconds(second), 38m + (second / 600m)));
+            store.AddTick(Ticks.Create(Ticks.Start.AddSeconds(second), 38m + (second / 600m)));
         }
 
         QueryResult<BarsResponse> result = await GetBarsAsync(store, limit: "2");
@@ -82,9 +82,9 @@ public sealed class PriceQueriesTests
     public async Task Older_months_are_read_while_bars_are_missing_even_across_an_empty_month()
     {
         FakePriceStore store = new();
-        store.AddTick(Ticks.At(new DateTimeOffset(2026, 9, 30, 23, 59, 0, TimeSpan.Zero), 30m));
-        store.AddTick(Ticks.At(new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero), 31m));
-        store.AddTick(Ticks.At(Ticks.Start, 38m));
+        store.AddTick(Ticks.Create(new DateTimeOffset(2026, 9, 30, 23, 59, 0, TimeSpan.Zero), 30m));
+        store.AddTick(Ticks.Create(new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero), 31m));
+        store.AddTick(Ticks.Create(Ticks.Start, 38m));
 
         QueryResult<BarsResponse> result = await GetBarsAsync(store, limit: "10");
 
@@ -104,9 +104,9 @@ public sealed class PriceQueriesTests
     public async Task Older_months_are_not_read_when_the_bars_are_complete_at_the_end_of_a_month()
     {
         FakePriceStore store = new();
-        store.AddTick(Ticks.At(new DateTimeOffset(2026, 11, 30, 23, 59, 0, TimeSpan.Zero), 30m));
-        store.AddTick(Ticks.At(new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero), 31m));
-        store.AddTick(Ticks.At(Ticks.Start, 38m));
+        store.AddTick(Ticks.Create(new DateTimeOffset(2026, 11, 30, 23, 59, 0, TimeSpan.Zero), 30m));
+        store.AddTick(Ticks.Create(new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero), 31m));
+        store.AddTick(Ticks.Create(Ticks.Start, 38m));
 
         QueryResult<BarsResponse> result = await GetBarsAsync(store, limit: "2");
 
@@ -119,8 +119,8 @@ public sealed class PriceQueriesTests
     public async Task No_more_months_are_read_than_the_time_to_live_keeps()
     {
         FakePriceStore store = new();
-        store.AddTick(Ticks.At(new DateTimeOffset(2026, 8, 31, 12, 0, 0, TimeSpan.Zero), 30m));
-        store.AddTick(Ticks.At(Ticks.Start, 38m));
+        store.AddTick(Ticks.Create(new DateTimeOffset(2026, 8, 31, 12, 0, 0, TimeSpan.Zero), 30m));
+        store.AddTick(Ticks.Create(Ticks.Start, 38m));
 
         QueryResult<BarsResponse> result = await GetBarsAsync(store, limit: "10");
 
@@ -134,7 +134,7 @@ public sealed class PriceQueriesTests
         FakePriceStore store = new();
         for (int second = 0; second < 180; second += 10)
         {
-            store.AddTick(Ticks.At(Ticks.Start.AddSeconds(second), 38m));
+            store.AddTick(Ticks.Create(Ticks.Start.AddSeconds(second), 38m));
         }
 
         QueryResult<BarsResponse> result = await GetBarsAsync(store, limit: "10", maxTicks: 8);
@@ -148,8 +148,8 @@ public sealed class PriceQueriesTests
     public async Task The_answer_names_the_interval_and_the_bars_follow_it()
     {
         FakePriceStore store = new();
-        store.AddTick(Ticks.At(Ticks.Start.AddMinutes(1), 38m));
-        store.AddTick(Ticks.At(Ticks.Start.AddMinutes(14), 39m));
+        store.AddTick(Ticks.Create(Ticks.Start.AddMinutes(1), 38m));
+        store.AddTick(Ticks.Create(Ticks.Start.AddMinutes(14), 39m));
 
         QueryResult<BarsResponse> result = await GetBarsAsync(store, interval: "15m");
 
@@ -158,7 +158,9 @@ public sealed class PriceQueriesTests
         Assert.Equal((38m, 39m, 2), (bar.Open, bar.Close, bar.TickCount));
     }
 
-    private static PriceQueries NewQueries(FakePriceStore store, int maxTicks = QueryOptions.DefaultMaxTicksPerRequest)
+    private static PriceQueries CreateQueries(
+        FakePriceStore store,
+        int maxTicks = QueryOptions.DefaultMaxTicksPerRequest)
     {
         return new PriceQueries(store, new QueryOptions { MaxTicksPerRequest = maxTicks });
     }
@@ -174,6 +176,6 @@ public sealed class PriceQueriesTests
             interval is null ? None : [interval],
             limit is null ? None : [limit]).Request!;
 
-        return NewQueries(store, maxTicks).GetBarsAsync(request, TestContext.Current.CancellationToken);
+        return CreateQueries(store, maxTicks).GetBarsAsync(request, TestContext.Current.CancellationToken);
     }
 }

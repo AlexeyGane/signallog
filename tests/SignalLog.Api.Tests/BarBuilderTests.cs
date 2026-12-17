@@ -34,10 +34,10 @@ public sealed class BarBuilderTests
         BarBuilder builder = new(OneMinute, 10);
         AddNewestFirst(
             builder,
-            Ticks.At(Ticks.Start.AddSeconds(10), 38.0m),
-            Ticks.At(Ticks.Start.AddSeconds(20), 38.6m),
-            Ticks.At(Ticks.Start.AddSeconds(30), 37.9m),
-            Ticks.At(Ticks.Start.AddSeconds(40), 38.2m));
+            Ticks.Create(Ticks.Start.AddSeconds(10), 38.0m),
+            Ticks.Create(Ticks.Start.AddSeconds(20), 38.6m),
+            Ticks.Create(Ticks.Start.AddSeconds(30), 37.9m),
+            Ticks.Create(Ticks.Start.AddSeconds(40), 38.2m));
 
         PriceBar bar = Assert.Single(builder.ToBars(oldestIsComplete: true));
 
@@ -58,9 +58,9 @@ public sealed class BarBuilderTests
         BarBuilder builder = new(OneMinute, 10);
         AddNewestFirst(
             builder,
-            Ticks.At(Ticks.Start, 38m),
-            Ticks.At(Ticks.Start.AddMinutes(1), 39m),
-            Ticks.At(Ticks.Start.AddHours(3), 40m));
+            Ticks.Create(Ticks.Start, 38m),
+            Ticks.Create(Ticks.Start.AddMinutes(1), 39m),
+            Ticks.Create(Ticks.Start.AddHours(3), 40m));
 
         IReadOnlyList<PriceBar> bars = builder.ToBars(oldestIsComplete: true);
 
@@ -72,8 +72,8 @@ public sealed class BarBuilderTests
     [Fact]
     public void For_the_same_time_the_event_id_decides_the_open_and_the_close_in_any_order()
     {
-        StoredTick smaller = Ticks.At(Ticks.Start, 38m, id: "019b2c3d-4e5f-7000-8000-00000000000a");
-        StoredTick larger = Ticks.At(Ticks.Start, 39m, id: "019b2c3d-4e5f-7000-8000-00000000000b");
+        StoredTick smaller = Ticks.Create(Ticks.Start, 38m, id: "019b2c3d-4e5f-7000-8000-00000000000a");
+        StoredTick larger = Ticks.Create(Ticks.Start, 39m, id: "019b2c3d-4e5f-7000-8000-00000000000b");
         BarBuilder inOrder = new(OneMinute, 1);
         BarBuilder reversed = new(OneMinute, 1);
 
@@ -91,11 +91,11 @@ public sealed class BarBuilderTests
     public void A_full_builder_refuses_a_tick_older_than_all_its_bars()
     {
         BarBuilder builder = new(OneMinute, 2);
-        Assert.True(builder.TryAdd(Ticks.At(Ticks.Start.AddMinutes(5), 38m)));
-        Assert.True(builder.TryAdd(Ticks.At(Ticks.Start.AddMinutes(4), 38m)));
+        Assert.True(builder.TryAdd(Ticks.Create(Ticks.Start.AddMinutes(5), 38m)));
+        Assert.True(builder.TryAdd(Ticks.Create(Ticks.Start.AddMinutes(4), 38m)));
 
-        Assert.True(builder.TryAdd(Ticks.At(Ticks.Start.AddMinutes(4).AddSeconds(1), 38m)));
-        Assert.False(builder.TryAdd(Ticks.At(Ticks.Start.AddMinutes(3).AddSeconds(59), 38m)));
+        Assert.True(builder.TryAdd(Ticks.Create(Ticks.Start.AddMinutes(4).AddSeconds(1), 38m)));
+        Assert.False(builder.TryAdd(Ticks.Create(Ticks.Start.AddMinutes(3).AddSeconds(59), 38m)));
         Assert.Equal(3, builder.TickCount);
         Assert.Equal(2, builder.ToBars(true).Count);
     }
@@ -104,10 +104,10 @@ public sealed class BarBuilderTests
     public void A_builder_is_full_once_it_has_the_limit_of_bars()
     {
         BarBuilder builder = new(OneMinute, 2);
-        Assert.True(builder.TryAdd(Ticks.At(Ticks.Start.AddMinutes(1), 38m)));
+        Assert.True(builder.TryAdd(Ticks.Create(Ticks.Start.AddMinutes(1), 38m)));
         Assert.False(builder.IsFull);
 
-        Assert.True(builder.TryAdd(Ticks.At(Ticks.Start, 38m)));
+        Assert.True(builder.TryAdd(Ticks.Create(Ticks.Start, 38m)));
 
         Assert.True(builder.IsFull);
     }
@@ -116,7 +116,7 @@ public sealed class BarBuilderTests
     public void An_incomplete_oldest_bar_is_left_out()
     {
         BarBuilder builder = new(OneMinute, 10);
-        AddNewestFirst(builder, Ticks.At(Ticks.Start, 38m), Ticks.At(Ticks.Start.AddMinutes(1), 39m));
+        AddNewestFirst(builder, Ticks.Create(Ticks.Start, 38m), Ticks.Create(Ticks.Start.AddMinutes(1), 39m));
 
         PriceBar bar = Assert.Single(builder.ToBars(oldestIsComplete: false));
 
@@ -129,8 +129,8 @@ public sealed class BarBuilderTests
         BarBuilder builder = new(OneMinute, 1);
         AddNewestFirst(
             builder,
-            Ticks.At(Ticks.Start, 38m, SourceKind.Replay),
-            Ticks.At(Ticks.Start.AddSeconds(1), 38m, SourceKind.Live));
+            Ticks.Create(Ticks.Start, 38m, SourceKind.Replay),
+            Ticks.Create(Ticks.Start.AddSeconds(1), 38m, SourceKind.Live));
 
         Assert.Equal([SourceKind.Live, SourceKind.Replay], Assert.Single(builder.ToBars(true)).SourceKinds);
     }

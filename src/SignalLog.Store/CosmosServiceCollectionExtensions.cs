@@ -22,7 +22,7 @@ public static class CosmosServiceCollectionExtensions
         _ = services
             .AddOptions<CosmosOptions>()
             .BindConfiguration(section)
-            .Validate(static options => options.HasOneConnection(), OneConnectionMessage(section))
+            .Validate(static options => options.HasOneConnection(), FormatOneConnectionMessage(section))
             .ValidateOnStart();
 
         return services.AddSingleton(
@@ -30,7 +30,7 @@ public static class CosmosServiceCollectionExtensions
     }
 
     // Names the app settings as they are written in Azure and in local.settings.json, with a double underscore
-    private static string OneConnectionMessage(string section)
+    private static string FormatOneConnectionMessage(string section)
     {
         string connectionString = $"{section}__{nameof(CosmosOptions.ConnectionString)}";
         string accountEndpoint = $"{section}__{nameof(CosmosOptions.AccountEndpoint)}";

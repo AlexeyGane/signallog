@@ -42,6 +42,6 @@ public sealed partial class GetLatestPrices(PriceQueries queries, ILogger<GetLat
         EventId = LogEvents.LatestPricesReadId,
         EventName = LogEvents.LatestPricesRead,
         Level = LogLevel.Information,
-        Message = "Read {PriceCount} latest prices of {InstrumentCount} instruments for {RequestCharge} RU")]
-    private static partial void LogRead(ILogger logger, int priceCount, int instrumentCount, double requestCharge);
+        Message = "Read {PriceCount} latest prices from {DocumentCount} documents for {RequestCharge} RU")]
+    private static partial void LogRead(ILogger logger, int priceCount, int documentCount, double requestCharge);
 }

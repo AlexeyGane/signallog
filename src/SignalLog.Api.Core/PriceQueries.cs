@@ -68,7 +68,7 @@ public sealed class PriceQueries(IPriceStore store, QueryOptions options)
         if (latest.Value?.Prices.TryGetValue(PriceType.Last, out LatestPrice? newest) == true)
         {
             bool isDone = false;
-            DateTimeOffset month = MonthOf(newest.EventTimeUtc);
+            DateTimeOffset month = GetMonthStart(newest.EventTimeUtc);
             for (int monthsRead = 0; monthsRead < MonthsKept && !isDone && !builder.IsFull; monthsRead++)
             {
                 partitionCount++;
@@ -132,7 +132,7 @@ public sealed class PriceQueries(IPriceStore store, QueryOptions options)
         return (IsDone: false, IsTruncated: false);
     }
 
-    private static DateTimeOffset MonthOf(DateTimeOffset time)
+    private static DateTimeOffset GetMonthStart(DateTimeOffset time)
     {
         DateTime utc = time.UtcDateTime;
 

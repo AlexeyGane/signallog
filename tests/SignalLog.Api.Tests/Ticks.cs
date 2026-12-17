@@ -10,7 +10,7 @@ internal static class Ticks
 
     public static readonly DateTimeOffset Start = new(2026, 12, 17, 9, 0, 0, TimeSpan.Zero);
 
-    public static StoredTick At(
+    public static StoredTick Create(
         DateTimeOffset eventTimeUtc,
         decimal price,
         SourceKind sourceKind = SourceKind.Replay,

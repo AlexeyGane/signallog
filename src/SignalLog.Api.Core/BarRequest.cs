@@ -79,7 +79,7 @@ public sealed record BarRequest
 
         if (errors.Count > 0)
         {
-            return BarRequestResult.Invalid(errors);
+            return BarRequestResult.FromErrors(errors);
         }
 
         BarRequest request = new()
@@ -90,7 +90,7 @@ public sealed record BarRequest
             Limit = limit,
         };
 
-        return BarRequestResult.Valid(request);
+        return BarRequestResult.FromRequest(request);
     }
 
     // Digits only: no sign, no spaces, no thousands separator, as the parameter appears in a URL
