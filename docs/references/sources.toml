@@ -3081,3 +3081,38 @@ accessed  = "2026-12-16"
 tier      = 1
 stability = "living"
 note      = "Consumption: the first 1 million operations per subscription are included"
+
+# --- Reference data and market calendars (ADR 0025) ---
+
+[[source]]
+id        = "cme-nymex-1159"
+type      = "webpage"
+title     = "NYMEX Rulebook, Chapter 1159: Dutch TTF Natural Gas Calendar Month Futures"
+publisher = "CME Group"
+url       = "https://www.cmegroup.com/rulebook/NYMEX/11/1159.pdf"
+accessed  = "2026-12-18"
+tier      = 1
+stability = "living"
+note      = "1159102.E: trading ceases on the second London business day before the contract month, or on the first earlier day that is a NYMEX and a London business day"
+
+[[source]]
+id        = "gov-uk-bank-holidays-api"
+type      = "webpage"
+title     = "Bank Holidays API"
+publisher = "GOV.UK"
+url       = "https://www.gov.uk/bank-holidays.json"
+accessed  = "2026-12-18"
+tier      = 1
+stability = "living"
+note      = "bank holidays of England and Wales, Scotland and Northern Ireland as JSON, one-off holidays included"
+
+[[source]]
+id        = "ms-table-storage-design"
+type      = "webpage"
+title     = "Design scalable and performant tables"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/storage/tables/table-storage-design"
+accessed  = "2026-12-18"
+tier      = 1
+stability = "living"
+note      = "PartitionKey and RowKey form the only index; the Table service creates no secondary indexes"

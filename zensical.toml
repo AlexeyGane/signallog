@@ -41,6 +41,7 @@ nav = [
       "adr/0022-web-ui-framework.md",
       "adr/0023-deployment-pipelines.md",
       "adr/0024-public-demo-and-cost-guard.md",
+      "adr/0025-reference-data-and-market-calendars.md",
       "adr/template.md",
   ] },
   { "Requirements" = [
