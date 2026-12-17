@@ -38,16 +38,16 @@ Figures are planning estimates based on public pricing at the time of writing an
 
 | Component | ADR | Tier / offer | Planned monthly cost (USD) |
 |---|---|---|---|
-| Azure Service Bus | 0009 | Standard (base charge, 13M operations included) | ≈ 10 |
+| Azure Service Bus | 0009 | Standard (base charge, 13M operations included)[^ms-service-bus-pricing] | ≈ 10 |
 | Azure API Management | 0010 | Consumption (pay per call) | ≈ 0–1 at demo traffic |
 | Azure Functions | 0006 | Flex Consumption (on-demand) | ≈ 0–2 |
-| Azure Cosmos DB for NoSQL | 0008 | Free tier (1000 RU/s, 25 GB, provisioned throughput) | 0 |
+| Azure Cosmos DB for NoSQL | 0008 | Free tier (1000 RU/s, 25 GB, provisioned throughput)[^ms-cosmos-free-tier] | 0 |
 | Storage account | 0006 | Standard LRS (Functions host storage, exports) | ≈ 1 |
 | Application Insights / Log Analytics | 0007 | Pay-as-you-go with daily cap | ≈ 0–2 |
 | Key Vault | 0005 | Standard (operations only) | < 1 |
-| Azure SignalR Service | 0015 | Free tier: 1 unit, 20 concurrent connections, 20,000 messages per day | 0 |
-| Azure App Configuration | 0013 | Free tier: 1,000 requests per day, 10 MB, 7-day history | 0 |
-| Static Web Apps (UI) | 0015 | Free plan | 0 |
+| Azure SignalR Service | 0015 | Free tier: 1 unit, 20 concurrent connections, 20,000 messages per day[^ms-azure-service-limits-signalr] | 0 |
+| Azure App Configuration | 0013 | Free tier: 1,000 requests per day, 10 MB, 7-day history[^ms-app-configuration-faq] | 0 |
+| Static Web Apps (UI) | 0015 | Free plan[^ms-swa-plans] | 0 |
 | GitHub, Azure Boards | 0002, 0003 | Free plans | 0 |
 | Public demo: Functions, Service Bus operations, telemetry while a lease is active | 0024 | Capped at 60 minutes per day (about 30 hours a month) | ≈ 2–6, depending on the instance memory |
 | **Total (planned)** | | | **≈ 12–17** |
@@ -55,7 +55,7 @@ Figures are planning estimates based on public pricing at the time of writing an
 
 ### Enforcement
 
-- Azure Cost Management budget on the subscription at USD 20 with alerts at 50%, 80% and 100% of the budget, plus a forecast alert at 100%. Defined in `infra/subscription/main.bicep` ([0016, subscription baseline](0016-environments-and-infrastructure-as-code.md#subscription-baseline-revision-1)); the alerts go to the subscription owner's address, which is given at deployment and not kept in the repository.
+- Azure Cost Management budget on the subscription at USD 20 with alerts at 50%, 80% and 100% of the budget, plus a forecast alert at 100%.[^ms-cost-budgets-tutorial] Defined in `infra/subscription/main.bicep` ([0016, subscription baseline](0016-environments-and-infrastructure-as-code.md#subscription-baseline-revision-1)); the alerts go to the subscription owner's address, which is given at deployment and not kept in the repository.
 - Separate budget alert for the demo period at USD 30, enabled only for the demo window.
 - Application Insights daily cap set so that observability cannot exceed its line ([0007](0007-observability.md)).
 - Cosmos DB database-level throughput fixed at 1000 RU/s (the free-tier allowance); autoscale above it is disallowed by IaC ([0008](0008-data-storage.md)).
@@ -78,7 +78,7 @@ Figures are planning estimates based on public pricing at the time of writing an
 
 ### Option 1 — ≤ USD 10, Service Bus Basic
 - Good, because it preserves the original target.
-- Bad, because Basic has queues only: no topics, no fan-out to independent subscribers (persistence, alerting, analytics).
+- Bad, because Basic has queues only[^ms-service-bus-tiers]: no topics, no fan-out to independent subscribers (persistence, alerting, analytics).
 - Bad, because the "event-driven" claim weakens to point-to-point queuing.
 
 ### Option 2 — ≤ USD 20 / 30, Service Bus Standard
@@ -91,12 +91,13 @@ Figures are planning estimates based on public pricing at the time of writing an
 
 ## More Information
 
-- Azure Service Bus pricing: https://azure.microsoft.com/pricing/details/service-bus/
-- Azure Cosmos DB free tier: https://learn.microsoft.com/azure/cosmos-db/free-tier
-- Service Bus tiers (Basic: queues only; Standard adds topics, subscriptions and duplicate detection): https://learn.microsoft.com/azure/service-bus-messaging/service-bus-premium-messaging#choosing-a-tier
-- Azure SignalR Service limits by tier: https://learn.microsoft.com/azure/azure-resource-manager/management/azure-subscription-service-limits#azure-signalr-service-limits
-- Azure App Configuration tiers and quotas: https://learn.microsoft.com/azure/azure-app-configuration/faq#which-app-configuration-tier-should-i-use
-- Azure Static Web Apps plans: https://learn.microsoft.com/azure/static-web-apps/plans
-- Cost Management budgets, actual and forecast alerts: https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets
-- Limits and tiers above were checked on 2026-11-04; prices are still to be re-checked in the pricing calculator before Acceptance.
+- Prices are still to be re-checked in the pricing calculator before Acceptance.
 - Review triggers: guardrail breached two months in a row; a free offer is withdrawn; a new paid component is proposed.
+
+[^ms-service-bus-pricing]: [Microsoft Azure, Service Bus pricing](../references/index.md#ms-service-bus-pricing).
+[^ms-cosmos-free-tier]: [Microsoft Learn, Lifetime free tier of Azure Cosmos DB](../references/index.md#ms-cosmos-free-tier).
+[^ms-service-bus-tiers]: [Microsoft Learn, Service Bus Premium and Standard messaging tiers](../references/index.md#ms-service-bus-tiers), section Choosing a tier.
+[^ms-azure-service-limits-signalr]: [Microsoft Learn, Azure subscription and service limits, quotas, and constraints](../references/index.md#ms-azure-service-limits-signalr), section Azure SignalR Service limits.
+[^ms-app-configuration-faq]: [Microsoft Learn, Azure App Configuration FAQ](../references/index.md#ms-app-configuration-faq), question Which App Configuration tier should I use?
+[^ms-swa-plans]: [Microsoft Learn, Azure Static Web Apps hosting plans](../references/index.md#ms-swa-plans).
+[^ms-cost-budgets-tutorial]: [Microsoft Learn, Tutorial: Create and manage budgets](../references/index.md#ms-cost-budgets-tutorial).

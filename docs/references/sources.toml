@@ -2455,3 +2455,563 @@ accessed  = "2026-12-16"
 tier      = 1
 stability = "living"
 note      = "the limit-concurrency policy, in all tiers, consumption included: requests beyond max-count fail at once with HTTP 429; the example wraps forward-request in the backend section"
+
+[[source]]
+id        = "ms-service-bus-pricing"
+type      = "webpage"
+title     = "Service Bus pricing"
+publisher = "Microsoft Azure"
+url       = "https://azure.microsoft.com/pricing/details/service-bus/"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "Standard: hourly base charge, the first 13 million operations a month included"
+
+[[source]]
+id        = "ms-app-configuration-faq"
+type      = "webpage"
+title     = "Azure App Configuration FAQ"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-app-configuration/faq"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "Free tier: 1,000 requests per day, 10 MB per store, 7 days of revision history"
+
+[[source]]
+id        = "ms-swa-plans"
+type      = "webpage"
+title     = "Azure Static Web Apps hosting plans"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/static-web-apps/plans"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "Free plan for personal projects; Standard plan for production"
+
+[[source]]
+id        = "mkdocs-material-maintenance"
+type      = "webpage"
+title     = "Material for MkDocs: maintenance mode"
+publisher = "Material for MkDocs (squidfunk)"
+url       = "https://github.com/squidfunk/mkdocs-material/issues/8523"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "critical bug fixes and security updates for at least 12 months; switch to Zensical once it has the features you depend on"
+
+[[source]]
+id        = "gh-rulesets-rules"
+type      = "webpage"
+title     = "Available rules for rulesets"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "additional approval for unattributed Copilot pull requests: public preview, on by default, no effect with zero required approvals; resolution of comments is a setting of Require a pull request before merging"
+
+[[source]]
+id        = "gh-rest-api-description-7246"
+type      = "webpage"
+title     = "Schema Inaccuracy (issue #7246)"
+publisher = "github/rest-api-description on GitHub"
+url       = "https://github.com/github/rest-api-description/issues/7246"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "require_extra_approval_for_unattributed_changes and ignore_approvals_from_contributors missing from the pull_request rule schema; actor_controlled_merging from merge_queue"
+
+[[source]]
+id        = "ai-agents-6144"
+type      = "webpage"
+title     = "ci: PRs #6091 and #6101 wait on the ruleset's extra approval for unattributed changes (issue #6144)"
+publisher = "rjmurillo/ai-agents on GitHub"
+issued    = "2026-10-03"
+url       = "https://github.com/rjmurillo/ai-agents/issues/6144"
+accessed  = "2026-12-16"
+tier      = 3
+stability = "living"
+note      = "a user report that contradicts GitHub Docs; the ADR takes the documentation as authoritative"
+
+[[source]]
+id        = "gh-actions-events"
+type      = "webpage"
+title     = "Events that trigger workflows"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "the pull_request activity types have no event for a file marked as Viewed"
+
+[[source]]
+id        = "gh-rest-pull-review-comments"
+type      = "webpage"
+title     = "REST API endpoints for pull request review comments"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/rest/pulls/comments"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "subject_type: line or file"
+
+[[source]]
+id        = "gh-dependabot-on-actions"
+type      = "webpage"
+title     = "Troubleshooting Dependabot on GitHub Actions"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/code-security/reference/supply-chain-security/troubleshoot-dependabot/dependabot-on-actions"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "workflows triggered by Dependabot get a read-only GITHUB_TOKEN unless the permissions key grants more"
+
+[[source]]
+id        = "gh-approve-required-reviews"
+type      = "webpage"
+title     = "Approving a pull request with required reviews"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/approving-a-pull-request-with-required-reviews"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "pull request authors cannot approve their own pull requests"
+
+[[source]]
+id        = "gh-2023-05-09-push-protection"
+type      = "post-weblog"
+title     = "Secret scanning's push protection is available on public repositories, for free"
+publisher = "GitHub Changelog"
+issued    = "2023-05-09"
+url       = "https://github.blog/changelog/2023-05-09-secret-scannings-push-protection-is-available-on-public-repositories-for-free"
+tier      = 1
+stability = "pinned"
+
+[[source]]
+id        = "gh-leak-prevention"
+type      = "webpage"
+title     = "How-tos for working with leak prevention"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/code-security/how-tos/secure-your-secrets/work-with-leak-prevention"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "push protection stops secrets before they reach a repository; replaces the page Working with secret scanning and push protection"
+
+[[source]]
+id        = "ms-devops-public-projects-retirement"
+type      = "webpage"
+title     = "Public projects retirement in Azure DevOps"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/devops/organizations/projects/public-projects-retirement"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "April 2026: no new public projects; March 2027: public projects without activity for 60 consecutive days become private"
+
+[[source]]
+id        = "ms-devops-add-users"
+type      = "webpage"
+title     = "Add users to organizations and manage access"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/devops/organizations/accounts/add-organization-users"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "free: five users with Basic access, unlimited users with Stakeholder access"
+
+[[source]]
+id        = "ms-devops-delivery-plans"
+type      = "webpage"
+title     = "Use team delivery plans"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/devops/boards/plans/review-team-plans"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "Stakeholder access can view plans in a private project"
+
+[[source]]
+id        = "gh-self-hosted-runners"
+type      = "webpage"
+title     = "Adding self-hosted runners"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/add-runners"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "self-hosted runners only with private repositories: a fork of a public repository can run code on the runner through a pull request"
+
+[[source]]
+id        = "gh-advisory-tj-actions"
+type      = "webpage"
+title     = "tj-actions changed-files through 45.0.7 allows remote attackers to discover secrets by reading actions logs (GHSA-mrrh-fwg8-r2c3, CVE-2025-30066)"
+publisher = "GitHub Advisory Database"
+issued    = "2025-03-15"
+url       = "https://github.com/advisories/GHSA-mrrh-fwg8-r2c3"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "version tags were moved to a malicious commit that printed secrets from runner memory to the logs, 2025-03-14 to 2025-03-15"
+
+[[source]]
+id        = "gh-workflow-lockfiles"
+type      = "webpage"
+title     = "Workflow dependency lockfiles"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = ".github/workflows/actions.lock; with a lockfile, SHA pinning in workflow files is no longer necessary"
+
+[[source]]
+id        = "gh-2025-08-15-sha-pinning-policy"
+type      = "post-weblog"
+title     = "GitHub Actions policy now supports blocking and SHA pinning actions"
+publisher = "GitHub Changelog"
+issued    = "2025-08-15"
+url       = "https://github.blog/changelog/2025-08-15-github-actions-policy-now-supports-blocking-and-sha-pinning-actions/"
+tier      = 1
+stability = "pinned"
+note      = "the policy checks for a full commit SHA; a workflow that uses an unpinned action fails"
+
+[[source]]
+id        = "ms-workload-identity-federation"
+type      = "webpage"
+title     = "Workload identity federation concepts"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/entra/workload-id/workload-identity-federation"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "access to Microsoft Entra protected resources without managing secrets, for example from GitHub Actions"
+
+[[source]]
+id        = "ms-service-bus-managed-identity"
+type      = "webpage"
+title     = "Use managed identities to access Azure Service Bus"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/service-bus-messaging/service-bus-managed-service-identity"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "Data Owner, Data Sender, Data Receiver; scope down to a queue, topic or topic subscription"
+
+[[source]]
+id        = "ms-service-bus-disable-local-auth"
+type      = "webpage"
+title     = "Disable local or shared access key authentication with Azure Service Bus"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/service-bus-messaging/disable-local-authentication"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "disableLocalAuth = true leaves only Microsoft Entra ID"
+
+[[source]]
+id        = "ms-cosmos-rbac"
+type      = "webpage"
+title     = "Connect to Azure Cosmos DB for NoSQL using role-based access control and Microsoft Entra ID"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/how-to-connect-role-based-access-control"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "data-plane role-based access; disableLocalAuth turns off key-based authentication"
+
+[[source]]
+id        = "ms-key-vault-rbac"
+type      = "webpage"
+title     = "Azure role-based access control (Azure RBAC) vs. access policies (legacy)"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/key-vault/general/rbac-access-policy"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "Azure RBAC is the recommended authorization system for the Key Vault data plane; access policies are legacy"
+
+[[source]]
+id        = "ms-functions-dotnet-isolated"
+type      = "webpage"
+title     = "Guide for running C# Azure Functions in the isolated worker model"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/dotnet-isolated-process-guide"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = ".NET 10 or later can't run on Linux in the Consumption plan; Flex Consumption instead"
+
+[[source]]
+id        = "ms-functions-supported-languages"
+type      = "webpage"
+title     = "Supported languages in Azure Functions"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/supported-languages"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "Linux Consumption apps must migrate to Flex Consumption to use .NET 10 or later"
+
+[[source]]
+id        = "ms-functions-consumption-plan"
+type      = "webpage"
+title     = "Azure Functions Consumption plan hosting (legacy)"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/consumption-plan"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "Linux hosting in the Consumption plan retires on 30 September 2028 and gets no new language versions"
+
+[[source]]
+id        = "ms-functions-migrate-flex"
+type      = "webpage"
+title     = "Migrate Consumption plan apps to the Flex Consumption plan"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/migration/migrate-plan-consumption-to-flex"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+
+[[source]]
+id        = "ms-functions-networking"
+type      = "webpage"
+title     = "Azure Functions networking options"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/functions-networking-options"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "outbound virtual network integration: Flex Consumption yes, Consumption no"
+
+[[source]]
+id        = "ms-container-apps-billing"
+type      = "webpage"
+title     = "Billing in Azure Container Apps"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/container-apps/billing"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "Consumption plan free grant per subscription and month: 180,000 vCPU-seconds, 360,000 GiB-seconds, 2 million requests"
+
+[[source]]
+id        = "ms-monitor-data-retention"
+type      = "webpage"
+title     = "Manage data retention in a Log Analytics workspace"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-monitor/logs/data-retention-configure"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "30 days by default, 90 days for some tables such as the Application Insights tables; 31 days are included in the ingestion price"
+
+[[source]]
+id        = "ms-appinsights-faq"
+type      = "webpage"
+title     = "Application Insights FAQ"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-monitor/app/application-insights-faq"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "OpenTelemetry Distro for new .NET projects; Azure.Monitor.OpenTelemetry.Exporter for .NET apps that need a standalone exporter"
+
+[[source]]
+id        = "ms-functions-opentelemetry"
+type      = "webpage"
+title     = "Use OpenTelemetry with Azure Functions"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/opentelemetry-howto"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+
+[[source]]
+id        = "ms-appinsights-otel-sampling"
+type      = "webpage"
+title     = "Sampling in Azure Monitor Application Insights with OpenTelemetry"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-monitor/app/opentelemetry-sampling"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "fixed-rate and rate-limited sampling of traces; logs of unsampled traces are dropped; metrics are not sampled"
+
+[[source]]
+id        = "ms-sql-free-offer"
+type      = "webpage"
+title     = "Build and test apps with the Azure SQL Database free tier"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-sql/database/free-offer"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "per database and month: 100,000 vCore seconds, 32 GB of data, 32 GB of backup; up to 10 free databases per subscription"
+
+[[source]]
+id        = "ms-cosmos-free-tier"
+type      = "webpage"
+title     = "Lifetime free tier of Azure Cosmos DB"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/free-tier"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "first 1000 RU/s and 25 GB free; at most one free-tier account per subscription"
+
+[[source]]
+id        = "ms-cosmos-hierarchical-partition-keys"
+type      = "webpage"
+title     = "Hierarchical partition keys in Azure Cosmos DB"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/hierarchical-partition-keys"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "Cosmos DB stops ingesting data on a partition key value above 20 GB"
+
+[[source]]
+id        = "ms-service-bus-compare"
+type      = "webpage"
+title     = "Choose between Azure Event Grid, Event Hubs, and Service Bus"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/service-bus-messaging/compare-messaging-services"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "transactions and duplicate detection: Service Bus yes, Event Grid and Event Hubs no"
+
+[[source]]
+id        = "ms-eventgrid-pull-delivery"
+type      = "webpage"
+title     = "Azure Event Grid pull delivery overview"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/event-grid/pull-delivery-overview"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "namespace topics: receive, acknowledge, release, reject, renew lock"
+
+[[source]]
+id        = "ms-eventgrid-namespace-dead-letter"
+type      = "webpage"
+title     = "Dead lettering for event subscriptions to namespace topics in Azure Event Grid"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/event-grid/dead-letter-event-subscriptions-namespace-topics"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "dead-lettering after the maximum delivery attempts, for pull and push delivery"
+
+[[source]]
+id        = "ms-service-bus-tiers"
+type      = "webpage"
+title     = "Service Bus Premium and Standard messaging tiers"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/service-bus-messaging/service-bus-premium-messaging"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "Basic supports queues only; Standard adds topics and subscriptions, sessions, transactions and duplicate detection"
+
+[[source]]
+id        = "ms-service-bus-duplicate-detection"
+type      = "webpage"
+title     = "Azure Service Bus duplicate message detection"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/service-bus-messaging/duplicate-detection"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "by MessageId within a window: 10 minutes by default, 20 seconds to 7 days; not on the Basic tier"
+
+[[source]]
+id        = "ms-service-bus-dead-letter"
+type      = "webpage"
+title     = "Service Bus dead-letter queues"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/service-bus-messaging/service-bus-dead-letter-queues"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "a message moves to the DLQ when its delivery count exceeds the maximum, 10 by default"
+
+[[source]]
+id        = "ms-apim-send-service-bus-policy"
+type      = "webpage"
+title     = "API Management policy reference: send-service-bus-message"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/api-management/send-service-bus-message-policy"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "classic gateway only (Developer, Basic, Standard, Premium); not marked as preview"
+
+[[source]]
+id        = "ms-apim-send-service-bus"
+type      = "webpage"
+title     = "How to send messages to Azure Service Bus"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/api-management/api-management-howto-send-service-bus"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "the integration of API Management with Service Bus is in preview; Developer, Basic, Standard, Premium"
+
+[[source]]
+id        = "ms-apim-rate-limit-by-key"
+type      = "webpage"
+title     = "API Management policy reference: rate-limit-by-key"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/api-management/rate-limit-by-key-policy"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "gateways: classic, v2, self-hosted, workspace; not Consumption"
+
+[[source]]
+id        = "ms-apim-features"
+type      = "webpage"
+title     = "Feature-based comparison of the Azure API Management tiers"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/api-management/api-management-features"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "policy support differs by gateway: classic, v2, consumption, workspace, self-hosted"
+
+[[source]]
+id        = "ms-apim-region-availability"
+type      = "webpage"
+title     = "Availability of v2 tiers and workspace gateways"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/api-management/api-management-region-availability"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "Consumption is not listed; Sweden Central has Basic v2, Standard v2 and Premium v2 without warnings"
+
+[[source]]
+id        = "ms-apim-ip-addresses"
+type      = "webpage"
+title     = "IP addresses of Azure API Management"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/api-management/api-management-howto-ip-addresses"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "Consumption, Basic v2, Standard v2 and Premium v2 run on shared infrastructure without a deterministic IP address"
+
+[[source]]
+id        = "ms-apim-pricing"
+type      = "webpage"
+title     = "API Management pricing"
+publisher = "Microsoft Azure"
+url       = "https://azure.microsoft.com/pricing/details/api-management/"
+accessed  = "2026-12-16"
+tier      = 1
+stability = "living"
+note      = "Consumption: the first 1 million operations per subscription are included"

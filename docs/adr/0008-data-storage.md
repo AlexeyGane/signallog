@@ -15,8 +15,8 @@
 
 The ingestion processor writes price ticks continuously during trading hours; the UI reads the latest price per instrument and short history ranges. The original ADR-009 selected Azure Cosmos DB for NoSQL on the free tier. That choice holds, but two parts of the original reasoning were wrong and are corrected here:
 
-1. **Rejection rationale for Azure SQL.** The original rated Azure SQL "cost efficiency: low". In fact Azure SQL has a free offer (100,000 vCore-seconds of serverless compute, 32 GB storage per database, up to 10 databases per subscription, renewing monthly). The real reason it does not fit is the *shape* of that allowance: 100,000 vCore-seconds is about 27.8 vCore-hours per month. A database that receives writes every few seconds never auto-pauses, so the monthly allowance would be consumed within days and the database would then pause until the next month (or start billing). Cosmos DB's free tier is a standing throughput allowance (1000 RU/s and 25 GB, indefinitely) that fits continuous ingestion.
-2. **Partition key.** `/commodityCode` has only a handful of values (oil, gas, LNG). Cosmos DB stops accepting writes to a logical partition once it reaches 20 GB, and with low-cardinality keys all writes land on one physical partition. Tick history for one commodity grows without bound, so the key would eventually fail.
+1. **Rejection rationale for Azure SQL.** The original rated Azure SQL "cost efficiency: low". In fact Azure SQL has a free offer (100,000 vCore-seconds of serverless compute, 32 GB storage per database, up to 10 databases per subscription, renewing monthly).[^ms-sql-free-offer] The real reason it does not fit is the *shape* of that allowance: 100,000 vCore-seconds is about 27.8 vCore-hours per month. A database that receives writes every few seconds never auto-pauses, so the monthly allowance would be consumed within days and the database would then pause until the next month (or start billing). Cosmos DB's free tier is a standing throughput allowance (1000 RU/s and 25 GB, indefinitely) that fits continuous ingestion.[^ms-cosmos-free-tier]
+2. **Partition key.** `/commodityCode` has only a handful of values (oil, gas, LNG). Cosmos DB stops accepting writes to a logical partition once it reaches 20 GB, and with low-cardinality keys all writes land on one physical partition.[^ms-cosmos-hierarchical-partition-keys] Tick history for one commodity grows without bound, so the key would eventually fail.
 
 ## Decision Drivers
 
@@ -51,7 +51,7 @@ The ingestion processor writes price ticks continuously during trading hours; th
 
 ### Data model
 
-**Account:** free tier enabled, provisioned throughput, **database-level shared throughput of 1000 RU/s** (the free allowance). Autoscale above the allowance is disabled in IaC. Only one free-tier account is allowed per subscription, so dev and prod share the account with separate databases, or dev uses the Cosmos DB emulator ([0016](0016-environments-and-infrastructure-as-code.md)).
+**Account:** free tier enabled, provisioned throughput, **database-level shared throughput of 1000 RU/s** (the free allowance). Autoscale above the allowance is disabled in IaC. Only one free-tier account is allowed per subscription, so dev and prod share the account with separate databases, or dev uses the Cosmos DB emulator ([0016](0016-environments-and-infrastructure-as-code.md)).[^ms-cosmos-free-tier]
 
 | Container | Partition key | Document id | Purpose |
 |---|---|---|---|
@@ -135,9 +135,6 @@ SignalLog may read a real exchange feed, so the store is designed now for a tick
 
 ## More Information
 
-- Cosmos DB free tier: https://learn.microsoft.com/azure/cosmos-db/free-tier
-- Hierarchical partition keys and the 20 GB logical partition limit: https://learn.microsoft.com/azure/cosmos-db/hierarchical-partition-keys
-- Azure SQL free offer: https://learn.microsoft.com/azure/azure-sql/database/free-offer
 - Alternative considered for `price-ticks`: hierarchical partition key `[/instrumentId, /month]`. Kept as an option if cross-month queries per instrument become frequent.
 
 [^ms-cosmos-optimistic-concurrency]: [Microsoft Learn, Transactions and optimistic concurrency control](../references/index.md#ms-cosmos-optimistic-concurrency): a stale `if-match` is rejected with HTTP 412.
@@ -152,3 +149,7 @@ SignalLog may read a real exchange feed, so the store is designed now for a tick
 [^ms-cosmos-trigger-troubleshoot]: [Microsoft Learn, Diagnose and troubleshoot issues with the Azure Functions trigger for Azure Cosmos DB for NoSQL](../references/index.md#ms-cosmos-trigger-troubleshoot): an unhandled exception does not retry the batch.
 [^ms-service-bus-quotas]: [Microsoft Learn, Service Bus quotas](../references/index.md#ms-service-bus-quotas), section Messaging quotas: message property size.
 [^ms-materialized-view]: [Microsoft Learn, Materialized View pattern](../references/index.md#ms-materialized-view).
+
+[^ms-sql-free-offer]: [Microsoft Learn, Build and test apps with the Azure SQL Database free tier](../references/index.md#ms-sql-free-offer).
+[^ms-cosmos-free-tier]: [Microsoft Learn, Lifetime free tier of Azure Cosmos DB](../references/index.md#ms-cosmos-free-tier).
+[^ms-cosmos-hierarchical-partition-keys]: [Microsoft Learn, Hierarchical partition keys in Azure Cosmos DB](../references/index.md#ms-cosmos-hierarchical-partition-keys), section Choose your hierarchical partition keys.

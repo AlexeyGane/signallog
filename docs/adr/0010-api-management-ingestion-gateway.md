@@ -30,17 +30,17 @@ The first draft of this ADR chose the built-in `send-service-bus-message` policy
 
 | Policy | Consumption | Classic (Developer/Basic/Standard/Premium) | v2 (Basic v2/Standard v2/Premium v2) |
 |---|---|---|---|
-| `send-service-bus-message` | ❌ | ✅ (preview integration) | ❌ |
+| `send-service-bus-message` | ❌ | ✅ (preview integration)[^ms-apim-send-service-bus] | ❌ |
 | `validate-azure-ad-token` | ✅ | ✅ | ✅ |
-| `validate-content` | ✅ (max body 4 MB) | ✅ | ✅ |
+| `validate-content` | ✅ (max body 4 MB)[^ms-apim-validate-content] | ✅ | ✅ |
 | `authentication-managed-identity` | ✅ | ✅ | ✅ |
-| `rate-limit-by-key` | ❌ | ✅ | ✅ |
+| `rate-limit-by-key` | ❌ | ✅ | ✅[^ms-apim-rate-limit-by-key] |
 | `rate-limit` (per subscription key) | ✅ | ✅ | ✅ |
 
 Notes:
 
-- `send-service-bus-message` is documented for the **classic gateway only** (Developer, Basic, Standard, Premium) and not for Consumption, v2 or workspaces. The how-to page marks the Service Bus integration as preview; the policy reference page does not. Treated as preview.
-- Microsoft does not document **regional** restrictions for individual policies; availability is defined per tier/gateway. Regional limits apply to tiers: v2 tiers are available in a subset of regions (in Europe, some regions such as UK South, North Europe and Germany West Central show temporary capacity warnings for some tiers). The Consumption tier's regions are not listed on the v2 availability page; checked in the portal on 2026-11-05: Consumption is offered in Sweden Central, the region chosen in [0006](0006-compute-hosting.md). Sweden Central also has no capacity warning for Basic v2 or Standard v2, the upgrade path named under *Throttling*.
+- `send-service-bus-message` is documented for the **classic gateway only** (Developer, Basic, Standard, Premium)[^ms-apim-send-service-bus-policy] and not for Consumption, v2 or workspaces. The how-to page marks the Service Bus integration as preview;[^ms-apim-send-service-bus] the policy reference page does not.[^ms-apim-send-service-bus-policy] Treated as preview.
+- Microsoft does not document **regional** restrictions for individual policies; availability is defined per tier/gateway.[^ms-apim-features] Regional limits apply to tiers: v2 tiers are available in a subset of regions (in Europe, UK South shows a temporary capacity warning for Basic v2 and Standard v2, and North Europe and Germany West Central for workspace gateways).[^ms-apim-region-availability] The Consumption tier's regions are not listed on the v2 availability page; checked in the portal on 2026-11-05: Consumption is offered in Sweden Central, the region chosen in [0006](0006-compute-hosting.md). Sweden Central also has no capacity warning for Basic v2 or Standard v2, the upgrade path named under *Throttling*.
 - The policy's `message-id` attribute must be a valid **GUID**. This drives the identifier choice in [0012](0012-message-contract-and-versioning.md).
 
 ## Considered Options
@@ -79,7 +79,7 @@ Adapter ──(MI token, app role Prices.Publish)──► APIM Consumption
 - One HTTP-triggered function in `func-signallog-ingress` ([0006](0006-compute-hosting.md)) on `POST /v1/ticks`, the route of the gateway: checks the media type (`application/cloudevents+json`, else HTTP 415) and the body against the schema of the active version, the same file `validate-content` uses (`contracts/schemas/price-tick/v1.json`, embedded in the build; else HTTP 400 with the schema errors); then sends the body unchanged to `price-ticks` with `MessageId = id`, `Subject = type` and `traceparent` as an application property, and returns HTTP 202 Accepted. No business logic, no database access.
 - Why the check is repeated behind the gateway: API Management has no local emulator, and its self-hosted gateway runs only with a Developer or Premium instance in Azure, which [0000](0000-cost-optimization-strategy.md) rules out. Without the check, the local path would put malformed ticks on the topic, and in Azure a misconfigured gateway or a call that bypasses it would too. One schema file serves both checks, so they cannot drift apart.
 - The function sends with `ServiceBusClient`: the isolated-worker Service Bus output binding cannot send a `ServiceBusMessage`, so it cannot set `MessageId`.
-- Protected by built-in App Service authentication (Entra ID): only tokens issued to APIM's managed identity are accepted. Consumption-tier APIM has no static outbound IP ([IP addresses](https://learn.microsoft.com/azure/api-management/api-management-howto-ip-addresses)), so IP restrictions are not used.
+- Protected by built-in App Service authentication (Entra ID): only tokens issued to APIM's managed identity are accepted. Consumption-tier APIM has no static outbound IP, so IP restrictions are not used.[^ms-apim-ip-addresses]
 
 <a id="gateway-in-azure-revision-2"></a>
 
@@ -96,7 +96,7 @@ Adapter ──(MI token, app role Prices.Publish)──► APIM Consumption
 
 ### Consequences
 
-- Good, because there is no fixed gateway charge; Consumption includes the first 1 million operations per month ([pricing](https://azure.microsoft.com/pricing/details/api-management/), to re-check with [0000](0000-cost-optimization-strategy.md)).
+- Good, because there is no fixed gateway charge; Consumption includes the first 1 million operations per month[^ms-apim-pricing] (to re-check with [0000](0000-cost-optimization-strategy.md)).
 - Good, because every component is GA and secretless.
 - Good, because the boundary still validates identity and contract before anything reaches the broker.
 - Bad, because one more deployable and one more cold start on the path.
@@ -128,18 +128,17 @@ Adapter ──(MI token, app role Prices.Publish)──► APIM Consumption
 
 ## More Information
 
-- `send-service-bus-message` policy: https://learn.microsoft.com/azure/api-management/send-service-bus-message-policy
-- Send messages to Service Bus from APIM (preview): https://learn.microsoft.com/azure/api-management/api-management-howto-send-service-bus
-- Feature comparison by tier: https://learn.microsoft.com/azure/api-management/api-management-features
-- v2 tier region availability: https://learn.microsoft.com/azure/api-management/api-management-region-availability
-- `rate-limit-by-key`: https://learn.microsoft.com/azure/api-management/rate-limit-by-key-policy
-- `validate-content` policy: https://learn.microsoft.com/azure/api-management/validate-content-policy
-- IP addresses by tier (Consumption and v2 tiers have no dedicated IP): https://learn.microsoft.com/azure/api-management/api-management-howto-ip-addresses
-- API Management pricing: https://azure.microsoft.com/pricing/details/api-management/
-
 [^ms-apim-validate-azure-ad-token]: [Microsoft Learn, Validate Microsoft Entra token](../references/index.md#ms-apim-validate-azure-ad-token), sections Attributes and Elements.
 [^ms-apim-validate-content]: [Microsoft Learn, Validate content](../references/index.md#ms-apim-validate-content), sections Attributes, Schemas for content validation and Validation errors.
 [^ms-apim-global-schemas]: [Microsoft Learn, Microsoft.ApiManagement service/schemas](../references/index.md#ms-apim-global-schemas), section GlobalSchemaContractProperties.
 [^ms-apim-authentication-managed-identity]: [Microsoft Learn, Authenticate with managed identity](../references/index.md#ms-apim-authentication-managed-identity), sections Attributes and Usage.
 [^dotnet-diagnostics-handler]: [dotnet/runtime, DiagnosticsHandler.cs](../references/index.md#dotnet-diagnostics-handler), method InjectHeaders.
 [^ms-functions-disable]: [Microsoft Learn, How to disable functions in Azure Functions](../references/index.md#ms-functions-disable), section Disable a function.
+
+[^ms-apim-send-service-bus-policy]: [Microsoft Learn, API Management policy reference: send-service-bus-message](../references/index.md#ms-apim-send-service-bus-policy), section Usage.
+[^ms-apim-send-service-bus]: [Microsoft Learn, How to send messages to Azure Service Bus](../references/index.md#ms-apim-send-service-bus).
+[^ms-apim-rate-limit-by-key]: [Microsoft Learn, API Management policy reference: rate-limit-by-key](../references/index.md#ms-apim-rate-limit-by-key), section Usage.
+[^ms-apim-features]: [Microsoft Learn, Feature-based comparison of the Azure API Management tiers](../references/index.md#ms-apim-features), note 5.
+[^ms-apim-region-availability]: [Microsoft Learn, Availability of v2 tiers and workspace gateways](../references/index.md#ms-apim-region-availability).
+[^ms-apim-ip-addresses]: [Microsoft Learn, IP addresses of Azure API Management](../references/index.md#ms-apim-ip-addresses), section on the Consumption and v2 tiers.
+[^ms-apim-pricing]: [Microsoft Azure, API Management pricing](../references/index.md#ms-apim-pricing).

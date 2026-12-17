@@ -13,8 +13,8 @@
 
 The original ADR-006 and ADR-007 both chose Azure Functions on the Consumption plan, deferred Container Apps and rejected VMs. Two facts change the decision:
 
-- The platform targets **.NET 10**. .NET 9 is the last .NET version supported on the **Linux Consumption** plan; newer versions will not be added ([supported languages](https://learn.microsoft.com/azure/azure-functions/supported-languages), [isolated worker guide](https://learn.microsoft.com/azure/azure-functions/dotnet-isolated-process-guide#supported-versions)).
-- Hosting function apps on Linux in a Consumption plan **retires on 30 September 2028**; Microsoft's guidance is to migrate to **Flex Consumption** before that date ([Consumption plan](https://learn.microsoft.com/azure/azure-functions/consumption-plan), [migration guide](https://learn.microsoft.com/azure/azure-functions/migration/migrate-plan-consumption-to-flex)).
+- The platform targets **.NET 10**. .NET 9 is the last .NET version supported on the **Linux Consumption** plan; newer versions will not be added.[^ms-functions-dotnet-isolated][^ms-functions-supported-languages]
+- Hosting function apps on Linux in a Consumption plan **retires on 30 September 2028**; Microsoft's guidance is to migrate to **Flex Consumption** before that date.[^ms-functions-consumption-plan][^ms-functions-migrate-flex]
 
 .NET 10 is generally available for the Functions isolated worker model. Where do the adapters, the ingestion processor and the APIs run?
 
@@ -64,23 +64,23 @@ Separate function apps give separate managed identities and least-privilege role
 ## Pros and Cons of the Options
 
 ### Flex Consumption
-- Good, because it supports .NET 10, scale to zero, VNet integration and managed identity.
+- Good, because it supports .NET 10, scale to zero, VNet integration and managed identity.[^ms-flex-consumption-plan]
 - Bad, because cold starts remain.
 
 ### Consumption (Windows)
 - Good, because it is the classic, well-understood plan.
-- Bad, because it offers no VNet integration and fewer future features.
+- Bad, because it offers no VNet integration and fewer future features.[^ms-functions-networking]
 
 ### Container Apps
-- Good, because it supports any ASP.NET Core host, KEDA scaling and a free monthly grant (180,000 vCPU-seconds, 360,000 GiB-seconds and 2 million requests per subscription).
+- Good, because it supports any ASP.NET Core host, KEDA scaling and a free monthly grant (180,000 vCPU-seconds, 360,000 GiB-seconds and 2 million requests per subscription).[^ms-container-apps-billing]
 - Bad, because there is more to configure (images, registry, revisions) for workloads that fit Functions triggers natively.
 
 ## More Information
 
-- Azure Functions runtime versions and .NET support: https://learn.microsoft.com/azure/azure-functions/functions-versions
-- Supported languages (".NET 9 is the last .NET version supported for Linux Consumption plan apps"): https://learn.microsoft.com/azure/azure-functions/supported-languages
-- Consumption plan (legacy), Linux retirement on 30 September 2028: https://learn.microsoft.com/azure/azure-functions/consumption-plan
-- Flex Consumption plan, supported .NET versions: https://learn.microsoft.com/azure/azure-functions/flex-consumption-plan#supported-language-stack-versions
-- Functions networking options by plan: https://learn.microsoft.com/azure/azure-functions/functions-networking-options
-- Container Apps consumption plan free grant: https://learn.microsoft.com/azure/container-apps/billing#consumption-plan
-- Sources checked 2026-11-04.
+[^ms-functions-dotnet-isolated]: [Microsoft Learn, Guide for running C# Azure Functions in the isolated worker model](../references/index.md#ms-functions-dotnet-isolated), section Supported versions, note 4.
+[^ms-functions-supported-languages]: [Microsoft Learn, Supported languages in Azure Functions](../references/index.md#ms-functions-supported-languages), note under the .NET table.
+[^ms-functions-consumption-plan]: [Microsoft Learn, Azure Functions Consumption plan hosting (legacy)](../references/index.md#ms-functions-consumption-plan), retirement notice.
+[^ms-functions-migrate-flex]: [Microsoft Learn, Migrate Consumption plan apps to the Flex Consumption plan](../references/index.md#ms-functions-migrate-flex).
+[^ms-flex-consumption-plan]: [Microsoft Learn, Azure Functions Flex Consumption plan hosting](../references/index.md#ms-flex-consumption-plan), section Supported language stack versions.
+[^ms-functions-networking]: [Microsoft Learn, Azure Functions networking options](../references/index.md#ms-functions-networking), section Compare hosting options.
+[^ms-container-apps-billing]: [Microsoft Learn, Billing in Azure Container Apps](../references/index.md#ms-container-apps-billing), section Consumption plan.

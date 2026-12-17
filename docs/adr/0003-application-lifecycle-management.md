@@ -14,7 +14,7 @@ The project must demonstrate an enterprise SDLC: planned work, a visible flow of
 
 ## Decision Drivers
 
-- D1 — Mature hierarchy (Epic → Feature → Story) and portfolio views (Delivery Plans).
+- D1 — Mature hierarchy (Epic → Feature → Story) and portfolio views (Delivery Plans).[^ms-devops-delivery-plans]
 - D2 — Kanban board with [WIP limits](../standards/concepts-and-sources.md#kanban) for a [Scrumban](../standards/concepts-and-sources.md#scrumban) flow.
 - D3 — Traceability Epic → … → Pull Request → Build → Deployment.
 - D4 — Free ([0000](0000-cost-optimization-strategy.md)).
@@ -62,7 +62,7 @@ The original ADR placed Bug and Incident directly under Feature and had no Story
 ADR / NFR ─► Epic ─► Feature ─► User Story ─► PR (AB#id) ─► Build ─► Deployment ─► Release tag
 ```
 
-- Commits and PRs reference stories with `AB#<id>`; the Azure Boards GitHub app creates the links.
+- Commits and PRs reference stories with `AB#<id>`; the Azure Boards GitHub app creates the links.[^ms-boards-link-github]
 - Each Feature links to the ADRs and NFRs it implements (Hyperlink field or "Traces to" tag).
 
 ### Consequences
@@ -99,11 +99,10 @@ ADR / NFR ─► Epic ─► Feature ─► User Story ─► PR (AB#id) ─► 
 Implementation notes (2026-11-05):
 
 - The Azure DevOps organization `alexeygane` is connected to the Microsoft Entra directory of the Azure subscription ([0005](0005-identity-and-access.md)) and billed through that subscription; only free-tier features are used.
-- The Boards project is **private**: new organizations cannot create public projects, and existing public projects are being converted to private ([public projects retirement](https://learn.microsoft.com/azure/devops/organizations/projects/public-projects-retirement)). Reviewers see the board through a free Stakeholder invitation; the public trail is the GitHub repository, where every pull request title carries `AB#<id>`.
+- The Boards project is **private**: organizations can no longer create public projects, and a public project without activity for 60 days becomes private.[^ms-devops-public-projects-retirement] Reviewers see the board through a free Stakeholder invitation;[^ms-devops-add-users] the public trail is the GitHub repository, where every pull request title carries `AB#<id>`.
 - The project, board and seed backlog are created by `eng/azure-devops/Initialize-AzureBoards.ps1` from `boards.settings.psd1`. GitHub is connected through the Azure Boards GitHub App, limited to `AlexeyGane/signallog`.
 
-Sources (checked 2026-11-04):
-
-- Azure DevOps, free users: five with Basic access, unlimited with Stakeholder access: https://learn.microsoft.com/azure/devops/organizations/accounts/add-organization-users
-- Azure DevOps access levels (Delivery Plans with Basic access): https://learn.microsoft.com/azure/devops/organizations/security/access-levels
-- Link GitHub commits and pull requests to work items with `AB#`: https://learn.microsoft.com/azure/devops/boards/github/link-to-from-github
+[^ms-devops-public-projects-retirement]: [Microsoft Learn, Public projects retirement in Azure DevOps](../references/index.md#ms-devops-public-projects-retirement), timeline.
+[^ms-devops-add-users]: [Microsoft Learn, Add users to organizations and manage access](../references/index.md#ms-devops-add-users), free access.
+[^ms-devops-delivery-plans]: [Microsoft Learn, Use team delivery plans](../references/index.md#ms-devops-delivery-plans), prerequisites, access levels.
+[^ms-boards-link-github]: [Microsoft Learn, Link GitHub commits and pull requests to work items](../references/index.md#ms-boards-link-github).
