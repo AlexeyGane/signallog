@@ -35,6 +35,28 @@
         can_approve_pull_request_reviews = $false
     }
 
+    # PUT /repos/{owner}/{repo}/actions/permissions (ADR 0004 revision 1). The policy that requires a full-length
+    # commit SHA stays on: a workflow onboarded to .github/workflows/actions.lock satisfies it with tags, and a
+    # workflow that is not onboarded still fails on a tag or branch.
+    ActionsPermissions  = @{
+        enabled              = $true
+        allowed_actions      = 'all'
+        sha_pinning_required = $true
+    }
+
+    # Actions policies of the repository, matched by name: POST and PUT /repos/{owner}/{repo}/actions/policies
+    # (ADR 0004 revision 1). Require lockfile blocks a run of any workflow that is not onboarded to the lockfile.
+    # The REST reference documents no require_lockfile rule yet; the body below is what GET returned for the
+    # policy created in the repository settings on 2026-12-17.
+    ActionsPolicies     = @(
+        @{
+            name        = 'Require lockfile'
+            enforcement = 'active'
+            conditions  = @{ workflow_path = @{ include = @('~ALL'); exclude = @() } }
+            rules       = @(@{ type = 'require_lockfile' })
+        }
+    )
+
     # PUT /repos/{owner}/{repo}/pages (GitHub Pages built by the docs workflow, ADR 0020)
     Pages               = @{
         build_type = 'workflow'

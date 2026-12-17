@@ -2678,6 +2678,72 @@ stability = "pinned"
 note      = "the policy checks for a full commit SHA; a workflow that uses an unpinned action fails"
 
 [[source]]
+id        = "gh-lock-workflow-dependencies"
+type      = "webpage"
+title     = "Locking action dependencies in a repository's workflows"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/actions/how-tos/secure-your-work/lock-workflow-dependencies"
+accessed  = "2026-12-17"
+tier      = 1
+stability = "living"
+note      = "gh actions-lock rewrites uses: to resolved versions; Dependabot updates the lockfile entry in the same pull request"
+
+[[source]]
+id        = "gh-enforce-workflow-lockfiles"
+type      = "webpage"
+title     = "Enforcing lockfiles for action dependencies"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/actions/how-tos/administer/enforce-workflow-lockfiles"
+accessed  = "2026-12-17"
+tier      = 1
+stability = "living"
+note      = "Require lockfile blocks runs of workflows that are not onboarded; Dependabot does not onboard a new workflow"
+
+[[source]]
+id        = "gh-workflow-execution-protections"
+type      = "webpage"
+title     = "Workflow execution protections"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/enterprise-cloud@latest/repositories/managing-your-repositorys-settings-and-features/actions-policies/workflow-execution-protections"
+accessed  = "2026-12-17"
+tier      = 1
+stability = "living"
+note      = "available to all public repositories; evaluate mode only on GitHub Enterprise Cloud"
+
+[[source]]
+id        = "gh-rest-actions-policies"
+type      = "webpage"
+title     = "REST API endpoints for GitHub Actions policies"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/rest/actions/policies"
+accessed  = "2026-12-17"
+tier      = 1
+stability = "living"
+note      = "repository endpoints under /repos/{owner}/{repo}/actions/policies; the documented rules are restrict_actions_actors and restrict_action_events"
+
+[[source]]
+id        = "gh-rest-actions-permissions"
+type      = "webpage"
+title     = "REST API endpoints for GitHub Actions permissions"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/rest/actions/permissions"
+accessed  = "2026-12-17"
+tier      = 1
+stability = "living"
+note      = "sha_pinning_required: whether actions must be pinned to a full-length commit SHA"
+
+[[source]]
+id        = "gh-actions-lock"
+type      = "software"
+title     = "gh-actions-lock"
+publisher = "GitHub"
+version   = "v0.5.1"
+url       = "https://github.com/github/gh-actions-lock"
+tier      = 1
+stability = "pinned"
+note      = "README and verify/README.md: the verify action checks the downloaded binary against checksums.json; container images are not locked"
+
+[[source]]
 id        = "ms-workload-identity-federation"
 type      = "webpage"
 title     = "Workload identity federation concepts"

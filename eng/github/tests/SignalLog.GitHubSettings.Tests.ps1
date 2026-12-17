@@ -66,6 +66,14 @@ BeforeAll {
             Rulesets   = @($ruleset)
         }
         $snapshot['Environments'] = @($environment, $plan, $code, $web)
+        # The Actions settings that the settings file manages since AB#82, as GitHub returned them on 2026-12-17
+        # after the policy was created in the repository settings
+        $snapshot['ActionsPermissions'] = ('{ "enabled": true, "allowed_actions": "all", "sha_pinning_required": true }' | ConvertFrom-Json)
+        $snapshot['ActionsPolicies'] = @(@'
+{ "id": 35377, "name": "Require lockfile", "target": "actions", "source_type": "Repository",
+  "source": "AlexeyGane/signallog", "enforcement": "active",
+  "conditions": { "workflow_path": { "include": ["~ALL"], "exclude": [] } }, "rules": [ { "type": "require_lockfile" } ] }
+'@ | ConvertFrom-Json)
         return $snapshot
     }
 
@@ -110,6 +118,13 @@ Describe 'Module and settings file' {
         $workflow = Get-Content -LiteralPath (Join-Path (Split-Path -Parent (Split-Path -Parent $root)) '.github/workflows/review-threads.yml') -Raw
         $workflow | Should -Match '(?m)^  review-threads:\r?\n    name: review-threads\r?$'
         $workflow | Should -Match '(?m)^      pull-requests: write\r?$'
+    }
+    It 'requires actions pinned to a commit and every workflow onboarded to the lockfile (ADR 0004)' {
+        $desired.ActionsPermissions.sha_pinning_required | Should -BeTrue
+        $policy = $desired.ActionsPolicies | Where-Object { $_.name -eq 'Require lockfile' }
+        $policy.enforcement | Should -Be 'active'
+        $policy.conditions.workflow_path.include | Should -Be @('~ALL')
+        @($policy.rules | ForEach-Object { $_.type }) | Should -Be @('require_lockfile')
     }
     It 'allows squash merges only and keeps zero approvals' {
         $desired.Settings.allow_merge_commit | Should -BeFalse
@@ -181,6 +196,25 @@ Describe 'Get-SettingsDrift' {
         $drift = Get-SettingsDrift -Desired $desired -Actual $snapshot
         $drift.Count | Should -Be 1
         $drift[0].Name | Should -Be '(ruleset)'
+    }
+    It 'reports the SHA pinning policy that was off until AB#82' {
+        $snapshot = Add-StatusChecks (New-Snapshot)
+        $snapshot.ActionsPermissions.sha_pinning_required = $false
+        $drift = Get-SettingsDrift -Desired $desired -Actual $snapshot
+        $drift.Count | Should -Be 1
+        "$($drift[0].Area)/$($drift[0].Name)" | Should -Be 'ActionsPermissions/sha_pinning_required'
+    }
+    It 'reports a missing Actions policy and a policy that only evaluates' {
+        $snapshot = Add-StatusChecks (New-Snapshot)
+        $snapshot.ActionsPolicies = @()
+        $drift = Get-SettingsDrift -Desired $desired -Actual $snapshot
+        "$($drift[0].Area)/$($drift[0].Name)" | Should -Be 'ActionsPolicy Require lockfile/(policy)'
+
+        $snapshot = Add-StatusChecks (New-Snapshot)
+        $snapshot.ActionsPolicies[0].enforcement = 'evaluate'
+        $drift = Get-SettingsDrift -Desired $desired -Actual $snapshot
+        $drift.Count | Should -Be 1
+        $drift[0].Name | Should -Be 'enforcement'
     }
     It 'ignores settings the file does not manage' {
         $snapshot = Add-StatusChecks (New-Snapshot)
@@ -382,6 +416,36 @@ Describe 'Set-GitHubState' {
         $drift = Get-SettingsDrift -Desired $desired -Actual $snapshot
         Set-GitHubState -Desired $desired -Actual $snapshot -Drift $drift 6>$null
         Should -Invoke -ModuleName SignalLog.GitHubSettings Invoke-GhApi -ParameterFilter { $Method -eq 'POST' -and $Path -eq 'repos/AlexeyGane/signallog/rulesets' } -Times 1 -Exactly
+    }
+    It 'turns the SHA pinning policy on with the whole Actions permissions' {
+        Mock -ModuleName SignalLog.GitHubSettings Invoke-GhApi { }
+        $snapshot = Add-StatusChecks (New-Snapshot)
+        $snapshot.ActionsPermissions.sha_pinning_required = $false
+        $drift = Get-SettingsDrift -Desired $desired -Actual $snapshot
+        Set-GitHubState -Desired $desired -Actual $snapshot -Drift $drift 6>$null
+        Should -Invoke -ModuleName SignalLog.GitHubSettings Invoke-GhApi -ParameterFilter {
+            $Method -eq 'PUT' -and $Path -eq 'repos/AlexeyGane/signallog/actions/permissions' -and
+            ($Body | ConvertFrom-Json).sha_pinning_required -eq $true -and ($Body | ConvertFrom-Json).enabled -eq $true
+        } -Times 1 -Exactly
+    }
+    It 'creates a missing Actions policy and updates one that differs' {
+        Mock -ModuleName SignalLog.GitHubSettings Invoke-GhApi { }
+        $snapshot = Add-StatusChecks (New-Snapshot)
+        $snapshot.ActionsPolicies = @()
+        $drift = Get-SettingsDrift -Desired $desired -Actual $snapshot
+        Set-GitHubState -Desired $desired -Actual $snapshot -Drift $drift 6>$null
+        Should -Invoke -ModuleName SignalLog.GitHubSettings Invoke-GhApi -ParameterFilter {
+            $Method -eq 'POST' -and $Path -eq 'repos/AlexeyGane/signallog/actions/policies' -and
+            ($Body | ConvertFrom-Json).rules[0].type -eq 'require_lockfile'
+        } -Times 1 -Exactly
+
+        $snapshot = Add-StatusChecks (New-Snapshot)
+        $snapshot.ActionsPolicies[0].enforcement = 'disabled'
+        $drift = Get-SettingsDrift -Desired $desired -Actual $snapshot
+        Set-GitHubState -Desired $desired -Actual $snapshot -Drift $drift 6>$null
+        Should -Invoke -ModuleName SignalLog.GitHubSettings Invoke-GhApi -ParameterFilter {
+            $Method -eq 'PUT' -and $Path -eq 'repos/AlexeyGane/signallog/actions/policies/35377'
+        } -Times 1 -Exactly
     }
     It 'sends security features as status objects' {
         Mock -ModuleName SignalLog.GitHubSettings Invoke-GhApi { }
