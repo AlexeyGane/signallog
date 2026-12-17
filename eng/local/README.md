@@ -117,6 +117,22 @@ each send of the Service Bus client under `Azure.Messaging.ServiceBus` and the H
 `Function.<name>.User` keeps the lines of the function itself, so a copy of the settings needs both lines. To see
 everything again, remove the `Warning` values from `local.settings.json`.
 
+## Run the Query API
+
+The Query API reads what the ingestion stored: `GET /v1/prices/latest` and
+`GET /v1/instruments/{instrumentId}/bars?interval=1m&limit=120` (ADR 0024). Locally there is no API Management, so
+the web UI calls the function app directly.
+
+1. Start the platform, the adapter, the ingress and the ingestion as above, so there are ticks to read.
+2. Copy `local.settings.example.json` to `local.settings.json` in `src/SignalLog.Api`. The function app runs on port
+   7074 and allows CORS for the Vite server at `http://localhost:5173`.
+3. Start it as a fourth startup project, or with `func start` in its folder.
+
+Try it at `http://localhost:7074/v1/prices/latest` and
+`http://localhost:7074/v1/instruments/NDEX.TFM.2026-12/bars?interval=1m&limit=10`. Each call is logged with the
+request units it used: `Read <n> latest prices of <n> instruments for <n> RU`, or `Read <n> bars of 1m of <instrument>
+from <n> documents in <n> partitions for <n> RU`.
+
 ## Integration tests
 
 `tests/SignalLog.Ingress.IntegrationTests` sends ticks through the ingress code to the Service Bus emulator and
@@ -141,6 +157,14 @@ themselves unless `SIGNALLOG_COSMOS_CONNECTION` holds a connection string:
 ```powershell
 $env:SIGNALLOG_COSMOS_CONNECTION = 'AccountEndpoint=https://localhost:8081/;AccountKey=C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==;'
 dotnet test --project tests/SignalLog.Ingestion.IntegrationTests
+```
+
+`tests/SignalLog.Api.IntegrationTests` writes ticks with the store of the ingestion into the same test database and
+reads them with the Query API: bars hold only last trades, span months back from the newest price, and an unknown
+instrument has none. It skips itself on the same condition:
+
+```powershell
+dotnet test --project tests/SignalLog.Api.IntegrationTests
 ```
 
 ## What to expect

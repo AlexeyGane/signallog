@@ -908,8 +908,8 @@ Describe 'Query API (AB#80)' {
         }
     }
 
-    It 'leaves the project of the API out of functions.yml until the API has code' {
-        $environmentTemplate | Should -Not -Match "project: 'src/SignalLog.Api'"
+    It 'has functions.yml publish the code of the API to its app (AB#81)' {
+        $environmentTemplate | Should -Match "\{ name: api\.outputs\.name, project: 'src/SignalLog\.Api' \}"
     }
 
     It 'has a script that creates the app registration SignalLog Query' {

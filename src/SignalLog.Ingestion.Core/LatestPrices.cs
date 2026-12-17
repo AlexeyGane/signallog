@@ -1,4 +1,5 @@
 using SignalLog.Contracts;
+using SignalLog.Store;
 
 namespace SignalLog.Ingestion.Core;
 
@@ -27,7 +28,7 @@ public static class LatestPrices
             EventTimeUtc = data.EventTimeUtc,
             SourceKind = data.SourceKind,
             EventId = tick.Id,
-            OrderKey = TickOrder.KeyOf(data.EventTimeUtc, tick.Id),
+            OrderKey = TickOrder.CreateKey(data.EventTimeUtc, tick.Id),
         };
 
         if (current is null)

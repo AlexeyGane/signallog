@@ -1,4 +1,4 @@
-using SignalLog.Ingestion.Core;
+using SignalLog.Store;
 
 namespace SignalLog.Ingestion.Tests;
 
@@ -13,7 +13,7 @@ public sealed class TickOrderTests
     {
         DateTimeOffset pricedAt = new(2026, 12, 3, 12, 15, 2, 123, TimeSpan.FromHours(3));
 
-        string key = TickOrder.KeyOf(pricedAt, SmallerId);
+        string key = TickOrder.CreateKey(pricedAt, SmallerId);
 
         Assert.Equal($"2026-12-03T09:15:02.1230000Z|{SmallerId}", key);
     }
@@ -24,8 +24,8 @@ public sealed class TickOrderTests
     {
         DateTimeOffset wholeSecond = new(2026, 12, 3, 9, 15, 2, TimeSpan.Zero);
 
-        string earlier = TickOrder.KeyOf(wholeSecond, LargerId);
-        string later = TickOrder.KeyOf(wholeSecond.AddMilliseconds(123), SmallerId);
+        string earlier = TickOrder.CreateKey(wholeSecond, LargerId);
+        string later = TickOrder.CreateKey(wholeSecond.AddMilliseconds(123), SmallerId);
 
         Assert.True(string.CompareOrdinal(later, earlier) > 0);
     }
@@ -35,8 +35,8 @@ public sealed class TickOrderTests
     {
         DateTimeOffset pricedAt = new(2026, 12, 3, 9, 15, 2, TimeSpan.Zero);
 
-        string smaller = TickOrder.KeyOf(pricedAt, SmallerId);
-        string larger = TickOrder.KeyOf(pricedAt, LargerId);
+        string smaller = TickOrder.CreateKey(pricedAt, SmallerId);
+        string larger = TickOrder.CreateKey(pricedAt, LargerId);
 
         Assert.True(string.CompareOrdinal(larger, smaller) > 0);
     }

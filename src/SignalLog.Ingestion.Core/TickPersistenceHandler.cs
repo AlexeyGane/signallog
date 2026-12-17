@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using SignalLog.Contracts;
 using SignalLog.Contracts.Validation;
+using SignalLog.Store;
 
 namespace SignalLog.Ingestion.Core;
 

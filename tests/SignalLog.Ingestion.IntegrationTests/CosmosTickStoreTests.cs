@@ -3,6 +3,8 @@ using Microsoft.Extensions.Time.Testing;
 
 using SignalLog.Contracts;
 using SignalLog.Ingestion.Core;
+using SignalLog.Store;
+using SignalLog.Testing;
 
 namespace SignalLog.Ingestion.IntegrationTests;
 

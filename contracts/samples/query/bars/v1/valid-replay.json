@@ -1,0 +1,29 @@
+{
+  "instrumentId": "NDEX.TFM.2027-02",
+  "priceType": "LAST",
+  "interval": "1m",
+  "bars": [
+    {
+      "startUtc": "2026-12-17T09:13:00.000Z",
+      "open": 38.21,
+      "high": 38.44,
+      "low": 38.19,
+      "close": 38.4,
+      "tickCount": 6,
+      "currency": "EUR",
+      "unit": "MWh",
+      "sourceKinds": ["REPLAY"]
+    },
+    {
+      "startUtc": "2026-12-17T09:15:00.000Z",
+      "open": 38.4,
+      "high": 38.415,
+      "low": 38.37,
+      "close": 38.415,
+      "tickCount": 6,
+      "currency": "EUR",
+      "unit": "MWh",
+      "sourceKinds": ["REPLAY"]
+    }
+  ]
+}

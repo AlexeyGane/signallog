@@ -296,6 +296,7 @@ output functionApps { name: string, project: string }[] = [
   { name: ingress.outputs.name, project: 'src/SignalLog.Ingress' }
   { name: ingestion.outputs.name, project: 'src/SignalLog.Ingestion' }
   { name: adapters.outputs.name, project: 'src/SignalLog.Adapters' }
+  { name: api.outputs.name, project: 'src/SignalLog.Api' }
 ]
 
 @description('Host name of the ingress, which accepts only API Management.')

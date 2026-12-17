@@ -1,10 +1,9 @@
-using SignalLog.Ingestion.Core;
-
-namespace SignalLog.Ingestion;
+namespace SignalLog.Store;
 
 /// <summary>
-/// Where the ingestion stores ticks; bound to the section <see cref="AppSettings.Cosmos"/> with the options pattern
-/// [ms-options-pattern]. Exactly one of <see cref="ConnectionString"/> and <see cref="AccountEndpoint"/> is set.
+/// Where a function app finds the operational store; bound to a section of its app settings with the options pattern
+/// [ms-options-pattern] by <see cref="CosmosServiceCollectionExtensions.AddCosmosClient"/>. Either
+/// <see cref="ConnectionString"/> or <see cref="AccountEndpoint"/> is set, not both.
 /// </summary>
 public sealed class CosmosOptions
 {

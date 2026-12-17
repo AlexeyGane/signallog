@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 
 using SignalLog.Contracts;
 using SignalLog.Ingestion.Core;
+using SignalLog.Store;
 
 namespace SignalLog.Ingestion.Tests;
 
@@ -30,7 +31,7 @@ public sealed class DocumentJsonTests
         // 23:30 at -02:00 on 31 December is already January in UTC
         DateTimeOffset lateEvening = new(2026, 12, 31, 23, 30, 0, TimeSpan.FromHours(-2));
 
-        Assert.Equal("NDEX.TFM.2027-01|2027-01", PriceTickDocument.PartitionKeyOf(Ticks.InstrumentId, lateEvening));
+        Assert.Equal("NDEX.TFM.2027-01|2027-01", PriceTickDocument.CreatePartitionKey(Ticks.InstrumentId, lateEvening));
     }
 
     [Fact]

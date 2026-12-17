@@ -1,0 +1,22 @@
+{
+  "prices": [
+    {
+      "instrumentId": "IFEU.BRN.2027-03",
+      "priceType": "LAST",
+      "price": 64.37,
+      "currency": "USD",
+      "unit": "bbl",
+      "eventTimeUtc": "2026-12-17T09:15:00.000Z",
+      "sourceKind": "REPLAY"
+    },
+    {
+      "instrumentId": "NDEX.TFM.2027-02",
+      "priceType": "LAST",
+      "price": 38.415,
+      "currency": "EUR",
+      "unit": "MWh",
+      "eventTimeUtc": "2026-12-17T09:15:00.000Z",
+      "sourceKind": "REPLAY"
+    }
+  ]
+}

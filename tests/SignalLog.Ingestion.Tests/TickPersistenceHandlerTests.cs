@@ -2,6 +2,7 @@ using System.Text;
 
 using SignalLog.Contracts;
 using SignalLog.Ingestion.Core;
+using SignalLog.Store;
 
 namespace SignalLog.Ingestion.Tests;
 

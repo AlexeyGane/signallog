@@ -27,10 +27,11 @@ src/
   SignalLog.Contracts       CloudEvents payloads and identifier rules (ADR 0012)
   SignalLog.Domain          Venue → Product → Contract, sessions, roll rules (ADR 0014, 0017)
   SignalLog.Observability   Shared OpenTelemetry setup (ADR 0007)
+  SignalLog.Store           Cosmos DB documents and client shared by the ingestion and the API (ADR 0008)
   SignalLog.Adapters        func-signallog-adapters  — timer-triggered adapters
   SignalLog.Ingress         func-signallog-ingress   — HTTP → Service Bus behind APIM
   SignalLog.Ingestion       func-signallog-ingestion — persist and live-push subscriptions
-  SignalLog.Api             func-signallog-api       — Query and Admin API
+  SignalLog.Api             func-signallog-api       — public Query API behind APIM (ADR 0024), later Admin
   SignalLog.Web             web UI: React with TypeScript, built by Vite (ADR 0022)
 tests/
   SignalLog.Contracts.Tests

@@ -11,6 +11,14 @@ const contracts = [
     schema: path.join(root, 'contracts', 'schemas', 'price-tick', 'v1.json'),
     output: path.join(root, 'src', 'SignalLog.Web', 'src', 'contracts', 'price-tick-v1.ts'),
   },
+  {
+    schema: path.join(root, 'contracts', 'schemas', 'query', 'latest-prices', 'v1.json'),
+    output: path.join(root, 'src', 'SignalLog.Web', 'src', 'contracts', 'latest-prices-v1.ts'),
+  },
+  {
+    schema: path.join(root, 'contracts', 'schemas', 'query', 'bars', 'v1.json'),
+    output: path.join(root, 'src', 'SignalLog.Web', 'src', 'contracts', 'bars-v1.ts'),
+  },
 ];
 const banner = [
   '// Generated from contracts/schemas by scripts/generate-contracts.mjs; do not edit.',

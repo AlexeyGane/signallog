@@ -1,4 +1,5 @@
 using SignalLog.Contracts;
+using SignalLog.Store;
 
 namespace SignalLog.Ingestion.Core;
 

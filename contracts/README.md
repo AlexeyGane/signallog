@@ -6,9 +6,19 @@ Message schemas shared by producers and consumers ([ADR 0012](../docs/adr/0012-m
 |---|---|---|---|
 | `signallog.price.tick.v1` | [`schemas/price-tick/v1.json`](schemas/price-tick/v1.json) | [`samples/price-tick/v1/`](samples/price-tick/v1/) | `SignalLog.Contracts`: `CloudEvent<PriceTickData>`, `PriceTickEvents.Create`, `ContractJson.Options` |
 
-- Each schema (JSON Schema 2020-12) describes the whole CloudEvents 1.0 envelope in JSON structured mode together with its `data`. Its `$id` is the raw GitHub URL of the file on `main`; producers send it as `dataschema`.
+The answers of the Query API ([ADR 0024](../docs/adr/0024-public-demo-and-cost-guard.md)) are contracts too, between the API and the web UI:
+
+| Answer | Schema | Samples | .NET types |
+|---|---|---|---|
+| `GET /v1/prices/latest` | [`schemas/query/latest-prices/v1.json`](schemas/query/latest-prices/v1.json) | [`samples/query/latest-prices/v1/`](samples/query/latest-prices/v1/) | `SignalLog.Contracts`: `LatestPricesResponse`, `InstrumentPrice`, `QueryRoutes` |
+| `GET /v1/instruments/{instrumentId}/bars` | [`schemas/query/bars/v1.json`](schemas/query/bars/v1.json) | [`samples/query/bars/v1/`](samples/query/bars/v1/) | `SignalLog.Contracts`: `BarsResponse`, `PriceBar`, `BarParameters` |
+
+The web UI gets TypeScript types of every schema from `npm run contracts` in `src/SignalLog.Web` (ADR 0022); CI fails when they are not current.
+
+- Each event schema (JSON Schema 2020-12) describes the whole CloudEvents 1.0 envelope in JSON structured mode together with its `data`. Its `$id` is the raw GitHub URL of the file on `main`; producers send it as `dataschema`.
 - Unknown attributes and data fields are allowed: additive changes keep the version, and consumers ignore what they do not know. A breaking change gets a new version: a new `type`, a new schema file and new samples next to the old ones.
 - Samples named `valid-*.json` must validate; the contract tests in `tests/SignalLog.Contracts.Tests` check every sample, every message the producer helper writes, and a set of invalid messages that must fail, in CI.
+- A query schema describes the JSON body of an answer, with the same `$id` rule. It repeats the formats of the tick schema (UTC timestamp, instrument ID, currency, unit) instead of referring to that file, so each schema reads on its own; the test `Shared_formats_match_the_tick_schema` keeps the copies equal.
 - `samples/price-tick/v1/valid-unknown-fields.json` shows that fields added later do not break consumers. It carries two fields that v1 does not define: the CloudEvents extension attribute `partitionkey` at the top level and `openInterest` in `data`. JSON has no comments, so they are named here and in the test `Consumer_reads_a_sample_with_unknown_fields`, which also checks that both are still in the file.
 - Wire rules enforced by `ContractJson.Options`: data fields in camelCase, enums as upper-case strings (`LAST`, `REPLAY`), prices as JSON numbers from `decimal`, timestamps in UTC with a trailing `Z` and millisecond precision.
 - Reference data (`reference/instruments.json` and others in [the domain model](../docs/domain/model.md#reference-data-stored-changed-through-pull-requests)) will live here too.
