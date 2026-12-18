@@ -31,8 +31,10 @@ $database = az stack group show --name $stack --resource-group $resourceGroup `
     --query 'outputs.cosmosDatabaseName.value' --output tsv
 if ($LASTEXITCODE -ne 0 -or -not $database) { throw "The stack $stack has no output cosmosDatabaseName." }
 
-# The audience of a data-plane token is the account itself, without the trailing slash
-$token = az account get-access-token --resource $endpoint.TrimEnd('/') --query accessToken --output tsv
+# The data plane of every Cosmos DB account takes a token for the resource https://cosmos.azure.com. The endpoint of
+# the account is no resource of Microsoft Entra: its form https://<account>.documents.azure.com:443/ ends in the port,
+# which no service principal names, so a token for it fails with AADSTS500011
+$token = az account get-access-token --resource 'https://cosmos.azure.com' --query accessToken --output tsv
 if ($LASTEXITCODE -ne 0 -or -not $token) { throw "No Microsoft Entra token for $endpoint." }
 
 $folder = Join-Path -Path (Join-Path -Path $root -ChildPath 'contracts') -ChildPath 'reference'
