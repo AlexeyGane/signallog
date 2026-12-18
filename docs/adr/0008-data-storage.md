@@ -136,6 +136,7 @@ SignalLog may read a real exchange feed, so the store is designed now for a tick
 ## More Information
 
 - Alternative considered for `price-ticks`: hierarchical partition key `[/instrumentId, /month]`. Kept as an option if cross-month queries per instrument become frequent.
+- Reference data, starting with the container `business-calendars`, gets one container per kind in this database; [0025](0025-reference-data-and-market-calendars.md) decides its shape, its access and how it is loaded.
 
 [^ms-cosmos-optimistic-concurrency]: [Microsoft Learn, Transactions and optimistic concurrency control](../references/index.md#ms-cosmos-optimistic-concurrency): a stale `if-match` is rejected with HTTP 412.
 [^ms-cosmos-modeling-data]: [Microsoft Learn, Data modeling in Azure Cosmos DB for NoSQL](../references/index.md#ms-cosmos-modeling-data), section Numbers in JSON.

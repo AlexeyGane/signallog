@@ -168,6 +168,7 @@ Unit tests with `FakeTimeProvider` for `America/New_York`, `Europe/London`, `Eur
 
 ## More Information
 
+- The reference-data store of section 5, its access and the load at deployment are decided in [0025](0025-reference-data-and-market-calendars.md), which also defines business day calendars.
 - NodaTime: https://nodatime.org/
 - IANA Time Zone Database: https://www.iana.org/time-zones
 - `TimeProvider` (.NET 8 and later) and `FakeTimeProvider`: https://learn.microsoft.com/dotnet/standard/datetime/timeprovider-overview

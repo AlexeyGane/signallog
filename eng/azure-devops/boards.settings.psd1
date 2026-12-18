@@ -621,6 +621,23 @@
                         }
                     )
                 }
+                @{
+                    Type        = 'Feature'
+                    Title       = 'Reference data and market calendars'
+                    Area        = 'Architecture'
+                    Tags        = 'ADR-0008; ADR-0014; ADR-0017; ADR-0019; ADR-0025'
+                    Description = 'Facts about venues, products and their calendars live as reviewed reference data, not in code: business day calendars that expiry rules name by ID, trading calendars with sessions, early closes and special closures, and the status of a market when it stops trading without notice. The replay source uses them to name the contracts that trade today.'
+                    Links       = @('https://github.com/AlexeyGane/signallog/blob/main/docs/adr/0025-reference-data-and-market-calendars.md')
+                    Children    = @(
+                        @{
+                            Type               = 'User Story'
+                            Title              = 'Decide the reference data store and the market calendars'
+                            Area               = 'Architecture'
+                            Tags               = 'ADR-0008; ADR-0014; ADR-0017; ADR-0019'
+                            AcceptanceCriteria = 'docs/adr/0025-reference-data-and-market-calendars.md ''Reference data store and market calendars'' is Accepted. It compares a Cosmos DB container per kind of reference data in the database signallog, a separate database, Azure Table Storage, Azure SQL Database on the free tier and files packaged with each app, with cost, the data model for later reference data (products, instruments, market conventions), operations, least privilege and few moving parts, and chooses the container.<br><br>It defines the model: business day calendars with an ID, the weekdays without business, an explicit list of non-business dates, each with a name, a kind (statutory, one-off or exchange closure), a source and the date it was read, and the date through which the list is complete; early closes belong to trading calendars, which are a separate kind; rule kinds for the last trading day in SignalLog.Domain, and products that name their rule kind, its parameters and the IDs of the calendars, including a rule that needs a business day in two calendars. It defines the flow: JSON under contracts/reference with a JSON Schema, changed by pull request, checked in CI (including a test that every calendar covers the next 12 months), loaded after a merge by a workflow whose identity writes only the reference containers, which also removes documents that the files no longer hold; apps read with a role scoped to the container and cache for a day.<br><br>It draws the line to ADR 0019: a halt, a delayed open, a volatility interruption or a price limit is market status, not calendar data. More Information names the later work: the calendar agent, more venues, trading calendars and the revision of ADR 0019. ADR 0008 and ADR 0017 link to the new ADR; new facts cite their sources by key in sources.toml; docs/adr/README.md, the navigation, docs/index.md and docs/note.md list ADR 0025; the strict build of the site and check_references.py pass.'
+                        }
+                    )
+                }
             )
         }
     )
