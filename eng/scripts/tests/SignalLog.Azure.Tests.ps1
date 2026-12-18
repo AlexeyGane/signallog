@@ -1322,7 +1322,9 @@ Describe 'Reference data (ADR 0025, AB#86)' {
     }
 
     It 'signs in to the account with a token of the identity, not with a key' {
-        $import | Should -Match 'az account get-access-token --resource'
+        $import | Should -Match "az account get-access-token --resource 'https://cosmos.azure.com'"
+        # The endpoint ends in :443/, which is no resource of Microsoft Entra (AADSTS500011)
+        $import | Should -Not -Match 'get-access-token --resource \$endpoint'
         $import | Should -Match 'Sync-CosmosReferenceData -Endpoint \$endpoint -AccessToken \$token'
         $import | Should -Not -Match 'listKeys|-Key '
     }
