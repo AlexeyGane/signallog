@@ -14,6 +14,9 @@ param tags object
 @description('Shared throughput of the database in RU/s.')
 param throughput int
 
+@description('Object IDs of the identities that load the reference data (ADR 0025); empty for none.')
+param referenceDataWriterPrincipalIds string[] = []
+
 // A container: its partition key, its time to live in seconds (none when absent) and the paths that it indexes
 type containerSpec = {
   name: string
@@ -22,8 +25,9 @@ type containerSpec = {
   includedPaths: { path: string }[]
 }
 
-// The containers of ADR 0008 that the ingestion writes today; eng/local/cosmos-config.json creates the same ones in
-// the emulator. Each indexes only the paths that the queries filter on.
+// The containers of ADR 0008 that the ingestion writes today and the reference containers of ADR 0025;
+// eng/local/cosmos-config.json creates the same ones in the emulator. Each indexes only the paths that the queries
+// filter on.
 var containers containerSpec[] = [
   {
     name: 'price-ticks'
@@ -43,7 +47,21 @@ var containers containerSpec[] = [
       { path: '/instrumentId/?' }
     ]
   }
+  {
+    // One document per calendar, read by its ID only (ADR 0025): nothing to index
+    name: 'business-calendars'
+    partitionKeyPath: '/id'
+    includedPaths: []
+  }
 ]
+
+// The containers that hold reference data: loaded from contracts/reference by iac.yml, read-only for the apps
+var referenceContainerNames = [
+  'business-calendars'
+]
+
+// Cosmos DB Built-in Data Contributor: read, write and delete items [ms-cosmos-data-plane-roles]
+var cosmosDataContributorRoleId = '00000000-0000-0000-0000-000000000002'
 
 resource account 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' = {
   name: name
@@ -118,6 +136,26 @@ resource sqlContainers 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/conta
         container.?defaultTtl == null ? {} : { defaultTtl: container.?defaultTtl }
       )
     }
+  }
+]
+
+// A data-plane role of Cosmos DB, scoped to one reference container [ms-cosmos-rbac]: the identity that loads the
+// reference data may write those containers and no other (ADR 0025)
+resource referenceDataWriters 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2025-04-15' = [
+  for pair in flatten(map(referenceDataWriterPrincipalIds, principalId => map(
+    referenceContainerNames,
+    containerName => { principalId: principalId, containerName: containerName }
+  ))): {
+    parent: account
+    name: guid(account.id, pair.principalId, pair.containerName, cosmosDataContributorRoleId)
+    properties: {
+      roleDefinitionId: '${account.id}/sqlRoleDefinitions/${cosmosDataContributorRoleId}'
+      principalId: pair.principalId
+      scope: '${account.id}/dbs/${database.name}/colls/${pair.containerName}'
+    }
+    dependsOn: [
+      sqlContainers
+    ]
   }
 ]
 

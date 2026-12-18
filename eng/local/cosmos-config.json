@@ -34,6 +34,18 @@
           { "path": "/*" }
         ]
       }
+    },
+    {
+      "id": "business-calendars",
+      "partitionKeyPath": "/id",
+      "indexingPolicy": {
+        "indexingMode": "consistent",
+        "automatic": true,
+        "includedPaths": [],
+        "excludedPaths": [
+          { "path": "/*" }
+        ]
+      }
     }
   ]
 }

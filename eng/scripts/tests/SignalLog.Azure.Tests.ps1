@@ -799,8 +799,13 @@ Describe 'Function apps (AB#66)' {
         $ingestionCall | Should -Match "serviceBusReceiverSubscription: '\$\{messaging.outputs.topicName\}/persist'"
         $ingestionCall | Should -Match 'cosmosAccountName: database.outputs.name'
         $ingestionCall | Should -Not -Match 'serviceBusSenderTopic'
-        $adaptersCall | Should -Not -Match 'serviceBus|cosmos'
-        $functionApp | Should -Match "(?s)scope: '\$\{cosmosAccount.id\}/dbs/\$\{cosmosDatabaseName\}'"
+        $adaptersCall | Should -Not -Match 'serviceBus'
+        # The adapters read the business day calendars, and no other container (ADR 0025)
+        $adaptersCall | Should -Match "cosmosDataRole: 'reader'"
+        $adaptersCall | Should -Match "cosmosContainerName: 'business-calendars'"
+        $functionApp | Should -Match "(?s)\? '\$\{cosmosAccount.id\}/dbs/\$\{cosmosDatabaseName\}'"
+        $containerScope = "'\$\{cosmosAccount.id\}/dbs/\$\{cosmosDatabaseName\}/colls/\$\{cosmosContainerName\}'"
+        $functionApp | Should -Match ":\s+$containerScope"
     }
 
     It 'admits only Microsoft Entra tokens for SignalLog Ingress at the ingress' {
@@ -1273,5 +1278,52 @@ Describe 'Set-ApiApplication' {
         Set-ApiApplication -DisplayName 'SignalLog Ingress' | Out-Null
 
         ($script:patches[0] | ConvertFrom-Json).PSObject.Properties.Name | Should -Not -Contain 'appRoles'
+    }
+}
+
+Describe 'Reference data (ADR 0025, AB#86)' {
+    BeforeAll {
+        $databaseCall = [regex]::Match($environmentTemplate,
+            "(?s)module database 'modules/database.bicep' = \{.+?\n\}").Value
+        $deployJob = [regex]::Match($iac, '(?ms)^  deploy:\s*$(.+?)(?=^  \S|\z)').Groups[1].Value
+        $import = Get-Content -Raw -LiteralPath (Join-Path -Path $azure -ChildPath 'Import-ReferenceData.ps1')
+        $referenceFolder = Join-Path -Path (Join-Path -Path $root -ChildPath 'contracts') -ChildPath 'reference'
+    }
+
+    It 'keeps the business day calendars in a container read by ID only' {
+        $database | Should -Match "(?s)name: 'business-calendars'\s+partitionKeyPath: '/id'\s+includedPaths: \[\]"
+        $database | Should -Match "(?s)var referenceContainerNames = \[\s+'business-calendars'\s+\]"
+    }
+
+    It 'has a container for every folder of contracts/reference' {
+        $folders = Get-ChildItem -LiteralPath $referenceFolder -Directory | Where-Object Name -NE 'schemas'
+        foreach ($folder in $folders) {
+            $database | Should -Match ([regex]::Escape("'$($folder.Name)'"))
+        }
+    }
+
+    It 'lets the loader write the reference containers and no other, each assignment scoped to its container' {
+        $database | Should -Match "var cosmosDataContributorRoleId = '00000000-0000-0000-0000-000000000002'"
+        $scope = "scope: '\$\{account.id\}/dbs/\$\{database.name\}/colls/\$\{pair.containerName\}'"
+        $database | Should -Match $scope
+        $name = 'guid\(account.id, pair.principalId, pair.containerName, cosmosDataContributorRoleId\)'
+        $database | Should -Match $name
+        $environmentTemplate | Should -Match 'param referenceDataWriterPrincipalIds string\[\] = \[\]'
+        $databaseCall | Should -Match 'referenceDataWriterPrincipalIds: referenceDataWriterPrincipalIds'
+        $prodParameters | Should -Match "(?s)param referenceDataWriterPrincipalIds = \[\s+'[0-9a-f-]{36}'\s+\]"
+    }
+
+    It 'loads contracts/reference in the deploy job, after the stack and with its approval' {
+        $iac | Should -Match "(?s)pull_request:.+?- 'contracts/reference/\*\*'"
+        $iac | Should -Match "(?s)push:.+?- 'contracts/reference/\*\*'"
+        $deployJob | Should -Match '(?s)az stack group create.+?- name: Load the reference data'
+        $deployJob | Should -Match 'run: ./eng/azure/Import-ReferenceData.ps1'
+        $environmentTemplate | Should -Match 'output cosmosDatabaseName string = database.outputs.databaseName'
+    }
+
+    It 'signs in to the account with a token of the identity, not with a key' {
+        $import | Should -Match 'az account get-access-token --resource'
+        $import | Should -Match 'Sync-CosmosReferenceData -Endpoint \$endpoint -AccessToken \$token'
+        $import | Should -Not -Match 'listKeys|-Key '
     }
 }

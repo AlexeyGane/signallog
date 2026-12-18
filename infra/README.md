@@ -88,6 +88,10 @@ gh workflow run web.yml --ref main
 Invoke-RestMethod -Uri "https://$($app.hostName)/version.json"
 ```
 
+### Reference data
+
+The container `business-calendars` holds the business day calendars of `contracts/reference/business-calendars`, one document per calendar, read by its ID ([ADR 0025](../docs/adr/0025-reference-data-and-market-calendars.md)). After the template, the deploy job of `iac.yml` runs `eng/azure/Import-ReferenceData.ps1`: it upserts every file and deletes the documents that no file holds any more. `prod.bicepparam` names the identity of that job, `id-signallog-github-prod`, in `referenceDataWriterPrincipalIds`; the template gives it Cosmos DB Built-in Data Contributor on the reference containers and on no other container. A change of `contracts/reference` alone runs `iac.yml` too, so it waits for your approval like a change of the resources.
+
 ### Data readers
 
 Keys and shared access signatures are off, so you read the data in Data Explorer of Cosmos DB and in Service Bus Explorer with your own account. `prod.bicepparam` lists your object ID in `dataReaderPrincipalIds`, and the template gives you Cosmos DB Built-in Data Reader on the account and Azure Service Bus Data Receiver on the namespace ([ADR 0005, Data readers](../docs/adr/0005-identity-and-access.md#data-readers-revision-3)). Get the object ID of another person with `az ad user show --id <user principal name> --query id --output tsv`.
@@ -103,6 +107,8 @@ pwsh -File eng/azure/Initialize-IngressApplication.ps1
 ```
 
 The script prints the client ID that `prod.bicepparam` names in `ingressClientId`.
+
+The adapters read the business day calendars with Cosmos DB Built-in Data Reader on the container `business-calendars` only, which their app settings name with the endpoint and the database ([ADR 0025](../docs/adr/0025-reference-data-and-market-calendars.md)).
 
 The instance memory of each app is set in `main.bicep`: 512 MB for the ingress, the adapters and the Query API, 2,048 MB for the ingestion until the story *Ingestion handles a high tick rate* measures it ([ADR 0016, Query API](../docs/adr/0016-environments-and-infrastructure-as-code.md#query-api-revision-7)).
 

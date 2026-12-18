@@ -138,3 +138,77 @@ Describe 'SignalLog.Cosmos module' {
         $ticks.indexingPolicy.excludedPaths.path | Should -Be @('/*')
     }
 }
+
+Describe 'Reference data in the emulator (ADR 0025)' {
+    BeforeAll {
+        $reference = Join-Path -Path (Join-Path -Path $root -ChildPath 'contracts') -ChildPath 'reference'
+    }
+
+    It 'creates a container for every folder of contracts/reference, keyed and read by ID' {
+        $folders = Get-ChildItem -LiteralPath $reference -Directory | Where-Object Name -NE 'schemas'
+        $folders | Should -Not -BeNullOrEmpty
+        foreach ($folder in $folders) {
+            $container = $cosmos.containers | Where-Object id -EQ $folder.Name
+            $container | Should -Not -BeNullOrEmpty -Because "contracts/reference/$($folder.Name) needs a container"
+            $container.partitionKeyPath | Should -Be '/id'
+            @($container.indexingPolicy.includedPaths).Count | Should -Be 0
+        }
+    }
+
+    It 'loads it when the platform starts' {
+        $script = Get-Content -LiteralPath (Join-Path -Path $local -ChildPath 'Start-LocalPlatform.ps1') -Raw
+        $script | Should -Match 'Sync-CosmosReferenceData -Endpoint .https://localhost:8081/. -Key \$cosmosKey'
+    }
+
+    It 'reads one document per file, outside the folder of schemas' {
+        $documents = @(Get-ReferenceDocument -Folder $reference)
+        $documents.Container | Should -Not -Contain 'schemas'
+        ($documents | Where-Object Id -EQ 'uk-business-days').Container | Should -Be 'business-calendars'
+    }
+
+    It 'refuses a file that is not named by the ID of its document' {
+        $folder = Join-Path -Path $TestDrive -ChildPath 'reference'
+        $calendars = New-Item -ItemType Directory -Path (Join-Path -Path $folder -ChildPath 'business-calendars')
+        Set-Content -LiteralPath (Join-Path -Path $calendars -ChildPath 'wrong.json') -Value '{ "id": "right" }'
+
+        { Get-ReferenceDocument -Folder $folder } | Should -Throw '*name the file by its ID*'
+    }
+
+    It 'upserts every file and deletes the documents that no file holds' {
+        $folder = Join-Path -Path $TestDrive -ChildPath 'sync'
+        $calendars = New-Item -ItemType Directory -Path (Join-Path -Path $folder -ChildPath 'business-calendars')
+        Set-Content -LiteralPath (Join-Path -Path $calendars -ChildPath 'kept.json') -Value '{ "id": "kept" }'
+        Mock -ModuleName SignalLog.Cosmos Invoke-WebRequest {
+            $body = '{ "Documents": [ { "id": "kept" }, { "id": "stale" } ] }'
+            [pscustomobject]@{ StatusCode = 200; Content = $body; Headers = @{} }
+        }
+
+        $lines = Sync-CosmosReferenceData -Endpoint 'https://localhost:8081/' -Key 'a2V5' -Database 'signallog' `
+            -Folder $folder
+
+        $lines | Should -Be @('business-calendars/kept: upserted', 'business-calendars/stale: deleted')
+        Should -Invoke -ModuleName SignalLog.Cosmos Invoke-WebRequest -Times 1 -Exactly -ParameterFilter {
+            $Method -eq 'POST' -and $Headers['x-ms-documentdb-is-upsert'] -eq 'True' -and
+                $Headers['x-ms-documentdb-partitionkey'] -eq '["kept"]'
+        }
+        Should -Invoke -ModuleName SignalLog.Cosmos Invoke-WebRequest -Times 1 -Exactly -ParameterFilter {
+            $Method -eq 'DELETE' -and $Uri.AbsolutePath -eq '/dbs/signallog/colls/business-calendars/docs/stale'
+        }
+    }
+
+    It 'signs with a Microsoft Entra token when it gets one instead of the key' {
+        $folder = Join-Path -Path $TestDrive -ChildPath 'token'
+        $calendars = New-Item -ItemType Directory -Path (Join-Path -Path $folder -ChildPath 'business-calendars')
+        Set-Content -LiteralPath (Join-Path -Path $calendars -ChildPath 'one.json') -Value '{ "id": "one" }'
+        Mock -ModuleName SignalLog.Cosmos Invoke-WebRequest {
+            [pscustomobject]@{ StatusCode = 200; Content = '{ "Documents": [ { "id": "one" } ] }'; Headers = @{} }
+        }
+
+        $null = Sync-CosmosReferenceData -Endpoint 'https://example.documents.azure.com/' -AccessToken 'token' `
+            -Database 'signallog' -Folder $folder
+
+        Should -Invoke -ModuleName SignalLog.Cosmos Invoke-WebRequest -ParameterFilter {
+            [Uri]::UnescapeDataString($Headers['Authorization']) -eq 'type=aad&ver=1.0&sig=token'
+        }
+    }
+}

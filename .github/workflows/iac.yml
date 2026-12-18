@@ -16,17 +16,20 @@ on:
       - '.github/workflows/iac.yml'
       - 'contracts/schemas/**'
       - 'contracts/openapi/**'
+      - 'contracts/reference/**'
   push:
     branches:
       - main
-    # The template, the schema that API Management validates a tick against (api-management.bicep) and the OpenAPI
-    # document of the Query API (query-api.bicep). The code of the function apps deploys with functions.yml (ADR 0023)
+    # The template, the schema that API Management validates a tick against (api-management.bicep), the OpenAPI
+    # document of the Query API (query-api.bicep) and the reference data that the deploy job loads into Cosmos DB
+    # (ADR 0025). The code of the function apps deploys with functions.yml (ADR 0023)
     paths:
       - 'infra/bicepconfig.json'
       - 'infra/environment/**'
       - '.github/workflows/iac.yml'
       - 'contracts/schemas/**'
       - 'contracts/openapi/**'
+      - 'contracts/reference/**'
   workflow_dispatch:
 
 permissions:
@@ -194,3 +197,9 @@ jobs:
             --only-show-errors \
             --query "resources[].id" \
             --output tsv | sed 's#^/subscriptions/[^/]*##' | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Load the reference data
+        # ADR 0025: each reference container becomes a copy of its folder under contracts/reference, after the
+        # template and with its approval; the template gives this identity a data role on those containers only
+        shell: pwsh
+        run: ./eng/azure/Import-ReferenceData.ps1

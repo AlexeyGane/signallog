@@ -59,6 +59,9 @@ param cosmosDataRole string = 'contributor'
 @description('Database of that account.')
 param cosmosDatabaseName string = ''
 
+@description('A container of that database to scope the role to (ADR 0025). Empty: the whole database.')
+param cosmosContainerName string = ''
+
 @description('Client ID of the app registration whose tokens App Service authentication accepts. Empty: none.')
 param authenticationClientId string = ''
 
@@ -277,7 +280,8 @@ resource cosmosAccount 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' existi
   name: cosmosAccountName
 }
 
-// A data-plane role of Cosmos DB, not an Azure role: it belongs to the account and is scoped to the database
+// A data-plane role of Cosmos DB, not an Azure role: it belongs to the account and is scoped to the database, or to
+// one container of it [ms-cosmos-rbac]
 resource cosmosData 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2025-04-15' = if (!empty(
   cosmosAccountName
 )) {
@@ -286,7 +290,9 @@ resource cosmosData 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@20
   properties: {
     roleDefinitionId: '${cosmosAccount.id}/sqlRoleDefinitions/${cosmosDataRoleId}'
     principalId: site.identity.principalId
-    scope: '${cosmosAccount.id}/dbs/${cosmosDatabaseName}'
+    scope: empty(cosmosContainerName)
+      ? '${cosmosAccount.id}/dbs/${cosmosDatabaseName}'
+      : '${cosmosAccount.id}/dbs/${cosmosDatabaseName}/colls/${cosmosContainerName}'
   }
 }
 
