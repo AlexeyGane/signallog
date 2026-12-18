@@ -15,6 +15,16 @@ The answers of the Query API ([ADR 0024](../docs/adr/0024-public-demo-and-cost-g
 
 The routes and parameters of the Query API are described in [`openapi/query-v1.json`](openapi/query-v1.json), OpenAPI 3.0.3, the latest version that API Management supports in full. API Management imports it and refuses a request whose path or query parameters break it with HTTP 400 before the function is called (`validate-parameters`). The document names the operations and their parameters only; the bodies of the answers are described by the schemas above. The test `QueryOpenApiTests` fails when the document and `QueryRoutes` or `BarParameters` disagree.
 
+## Reference data
+
+Facts about venues and products that the apps read but never write live under [`reference/`](reference/) (ADR 0025): one folder per kind, which becomes a Cosmos DB container of the same name, and one JSON file per document, named by its ID. The JSON Schemas are in [`reference/schemas/`](reference/schemas/). A change goes through a pull request; after the merge, `iac.yml` loads the files into Cosmos DB with the approval of the infrastructure, and deletes documents that no file holds any more.
+
+| Kind | Schema | Documents | Checked by |
+|---|---|---|---|
+| Business day calendars | [`reference/schemas/business-calendar.json`](reference/schemas/business-calendar.json) | [`reference/business-calendars/`](reference/business-calendars/): `uk-business-days`, the bank holidays of England and Wales | `BusinessCalendarTests`: the schema, the file name, dates in order, once, inside the coverage and not on a weekend, and coverage of the next 12 months |
+
+A calendar lists every non-business date between `coversFrom` and `coversThrough` with its name, kind, source and the date the source was read. Add the next year from the source before the coverage test fails, and a one-off holiday as soon as it is announced.
+
 The web UI gets TypeScript types of every schema, and the intervals, defaults and limits of the bars from the OpenAPI document, from `npm run contracts` in `src/SignalLog.Web` (ADR 0022); CI fails when they are not current.
 
 - Each event schema (JSON Schema 2020-12) describes the whole CloudEvents 1.0 envelope in JSON structured mode together with its `data`. Its `$id` is the raw GitHub URL of the file on `main`; producers send it as `dataschema`.

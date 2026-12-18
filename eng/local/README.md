@@ -7,7 +7,7 @@ without an Azure subscription (ADR 0016, environment `local`).
 | --- | --- | --- |
 | Service Bus emulator, topic `price-ticks` with the subscriptions `persist` and `live-push` | Docker container `signallog-servicebus` | AMQP `localhost:5672`, health `http://localhost:5300/health` |
 | SQL Server for the Service Bus emulator | Docker container `signallog-servicebus-sql` | not published on the host |
-| Cosmos DB emulator, database `signallog` with the containers `price-ticks` and `latest-prices` | Windows application | `https://localhost:8081` |
+| Cosmos DB emulator, database `signallog` with the containers `price-ticks`, `latest-prices` and `business-calendars` | Windows application | `https://localhost:8081` |
 | Azurite (Blob, Queue, Table storage) | Visual Studio component | ports 10000, 10001, 10002 |
 
 ## Prerequisites
@@ -59,9 +59,14 @@ the database and containers that `cosmos-config.json` declares, through the REST
 | database `signallog`, 1000 RU/s shared | | |
 | container `price-ticks` | `/pk` | 90 days |
 | container `latest-prices` | `/instrumentId` | none |
+| container `business-calendars` | `/id` | none |
 
 Each container indexes only the paths that its queries filter on (`indexingPolicy` in `cosmos-config.json`), because a
 write pays for every indexed path (ADR 0008).
+
+Then it loads the reference data of `contracts/reference` (ADR 0025): each folder fills the container of the same name,
+one document per file, and documents that no file holds any more are deleted. iac.yml does the same in Azure after
+the template.
 
 A resource that already exists is left as it is, so the script can run any number of times. To change a container,
 for example after a change of `cosmos-config.json`, delete it or the whole database in the Data Explorer

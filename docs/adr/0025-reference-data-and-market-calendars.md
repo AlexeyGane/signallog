@@ -2,12 +2,14 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-12-18 |
-| Date | 2026-12-18 |
+| Status | Accepted 2026-12-18 (revision 1) |
+| Date | 2026-12-18 (revision 1: 2026-12-18) |
 | Deciders | Solution Architect, Key Developer *(both roles held by one person — see README)* |
 | Supersedes | — |
 | Related | [0005](0005-identity-and-access.md), [0008](0008-data-storage.md), [0011](0011-market-data-sourcing-and-licensing.md), [0014](0014-instrument-domain-model.md), [0016](0016-environments-and-infrastructure-as-code.md), [0017](0017-time-and-timezones.md), [0019](0019-market-status-events.md), [0023](0023-deployment-pipelines.md), [0024](0024-public-demo-and-cost-guard.md) |
 | Traces to | NFR-COST-01 (monthly run cost), NFR-SEC-02 (least privilege), NFR-DATA-03 (unambiguous instrument identity), NFR-DEMO-01 (demo always works), BR-INST-04 (resolving M+n), BR-INST-07 (continuous series and rolls); C4 L2: Operational Store, Adapters; Azure Boards Feature "Reference data and market calendars" |
+
+**Revision 1** (2026-12-18, AB#86): the owner chose in the review of the first version that the infrastructure workflow loads the reference data, in the same job and with the same approval as the template, rather than a workflow, environment and identity of their own; the change reached `main` only with the story that builds the store. A calendar also states the first date of its coverage, `coversFrom`, so that a date before the list starts is unknown too.
 
 ## Context and Problem Statement
 
@@ -85,7 +87,7 @@ Sensitivity: option 1 dominates option 4. Option 2 is better only on least privi
 ### Store
 
 - **Containers.** Each kind of reference data gets its own container in the database `signallog`, so that read access can be granted per kind. The first is `business-calendars`; `instruments` ([0008](0008-data-storage.md)), `trading-calendars` and `market-conventions` follow with the stories that need them. The containers share the free throughput of the database; a calendar is read once and cached, so it costs a few request units a day.
-- **Access.** Cosmos DB scopes a data plane role assignment to an account, a database or a single container.[^ms-cosmos-rbac] An app that needs calendars gets Cosmos DB Built-in Data Reader on `business-calendars` only; the identity that loads reference data gets Cosmos DB Built-in Data Contributor on the reference containers only. No app writes reference data.
+- **Access.** Cosmos DB scopes a data plane role assignment to an account, a database or a single container.[^ms-cosmos-rbac] An app that needs calendars gets Cosmos DB Built-in Data Reader on `business-calendars` only; the identity that loads reference data (see [Loading](#loading)) gets Cosmos DB Built-in Data Contributor on the reference containers only. No app writes reference data.
 - **Local development.** `Start-LocalPlatform.ps1` creates the same containers in the emulator and loads the same files.
 
 ### Business day calendars
@@ -98,6 +100,7 @@ A business day calendar answers one question: is this date a business day? It ha
   "name": "UK business days (England and Wales)",
   "timeZone": "Europe/London",
   "nonBusinessWeekdays": ["Saturday", "Sunday"],
+  "coversFrom": "2026-01-01",
   "coversThrough": "2027-12-31",
   "nonBusinessDays": [
     {
@@ -112,7 +115,7 @@ A business day calendar answers one question: is this date a business day? It ha
 ```
 
 - **An explicit list, no formulas.** Every non-business date is written out with its name, its kind (`statutory`, `one-off` or `exchange-closure`), its source and the date it was read. Easter and substitute days are computed by the person who edits the file, not by code, so a reviewer checks dates against the source and nothing else.
-- **Coverage is explicit.** `coversThrough` says how far the list is complete. A date after it is unknown, not a business day: code that asks about it fails instead of guessing. CI fails when a calendar covers less than the next 12 months, which is the yearly reminder to add the next year.
+- **Coverage is explicit.** `coversFrom` and `coversThrough` say where the list is complete. A date outside them is unknown, not a business day: code that asks about it fails instead of guessing. CI fails when a calendar covers less than the next 12 months, which is the yearly reminder to add the next year.
 - **Early closes are not here.** A day with a shortened session is still a business day; it belongs to the trading calendar of the venue (see [Market status](#market-status-and-trading-calendars)).
 
 `uk-business-days` holds the bank holidays of England and Wales.[^gov-uk-bank-holidays] ICE counts its own business days for Brent and UK business days for TTF;[^ice-brn][^ice-tfm-spec] until a difference appears, both rules name `uk-business-days`, and an extra closure of ICE is added as an `exchange-closure` date. This is an approximation, and the place to correct it is the data.
@@ -127,7 +130,8 @@ A business day calendar answers one question: is this date a business day? It ha
 
 - **Source of truth.** `contracts/reference/` holds one JSON file per document and a JSON Schema per kind, and changes only through pull requests, as [0017](0017-time-and-timezones.md) decided.
 - **Checks in CI.** Every file matches its schema; dates are valid, sorted and unique; no listed date falls on a non-business weekday; `coversThrough` reaches 12 months ahead.
-- **Load on merge.** A workflow loads the files into the store after a merge to `main` that changes them, in its own GitHub environment with an identity that can write the reference containers and nothing else, as [0023](0023-deployment-pipelines.md) separates the pipelines of the other parts. The load replaces each document and deletes documents that no file holds any more, so the store is a copy of the folder, not a second place to edit.
+- **Load on merge.** The infrastructure workflow of [0023](0023-deployment-pipelines.md) loads the files after a merge to `main` that changes them, in the same job as the template and after it, so a change of reference data passes the same what-if and the same approval as a change of the resources it lives in. The template gives the identity of that job Cosmos DB Built-in Data Contributor on the reference containers and on no other container. The load replaces each document and deletes documents that no file holds any more, so the store is a copy of the folder, not a second place to edit.
+- **A pipeline of its own later.** A workflow, GitHub environment and identity only for reference data would separate it further, as [0023](0023-deployment-pipelines.md) does for the code of the function apps and the web UI. It comes when changes of reference data become frequent, for example once the calendar agent opens pull requests, and waiting for the approval of the infrastructure starts to slow them down.
 - **Apps cache.** An app reads a calendar when it first needs it and keeps it for a day. If it can't read the calendar and has no copy, it fails the operation and logs why; it doesn't fall back to weekends only.
 
 ### Market status and trading calendars

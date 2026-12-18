@@ -25,3 +25,9 @@ param apiManagementPublisherEmail = '30959257+AlexeyGane@users.noreply.github.co
 param dataReaderPrincipalIds = [
   '7d64b9e5-306f-45b5-a7b5-a29b48562dd2'
 ]
+
+// id-signallog-github-prod, the identity of the deploy job of iac.yml (infra/subscription): it loads the reference
+// data into Cosmos DB after the template (ADR 0025). An object ID, not a secret
+param referenceDataWriterPrincipalIds = [
+  'b12e99a8-5a9c-4d27-8cfc-13fd7d9832b8'
+]

@@ -54,7 +54,7 @@ Tables written before 2026-11-04 (ADR 0001, 0003, 0008) carry a note that they p
 | [0022](0022-web-ui-framework.md) | Web UI framework: React with TypeScript | Accepted | new (supersedes 0015 in part) |
 | [0023](0023-deployment-pipelines.md) | Deployment pipelines: the infrastructure and the code of each part apart | Accepted | new |
 | [0024](0024-public-demo-and-cost-guard.md) | Public demo, fault injection and cost guard | Accepted | new (supersedes 0005 and 0015 in part) |
-| [0025](0025-reference-data-and-market-calendars.md) | Reference data store and market calendars | Accepted | new |
+| [0025](0025-reference-data-and-market-calendars.md) | Reference data store and market calendars | Accepted (revision 1) | new |
 
 ## What changed versus the original ADR files
 

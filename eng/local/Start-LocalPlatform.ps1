@@ -112,6 +112,12 @@ $cosmosConfig = Join-Path -Path $here -ChildPath 'cosmos-config.json'
 Initialize-CosmosResource -Endpoint 'https://localhost:8081/' -Key $cosmosKey -ConfigPath $cosmosConfig |
     ForEach-Object { if ($_ -like '*: created') { Write-Ok $_ } else { Write-Skip $_ } }
 
+Write-Step 'Cosmos DB reference data (contracts/reference, ADR 0025)'
+$repositoryRoot = Split-Path -Parent (Split-Path -Parent $here)
+$referenceFolder = Join-Path -Path (Join-Path -Path $repositoryRoot -ChildPath 'contracts') -ChildPath 'reference'
+Sync-CosmosReferenceData -Endpoint 'https://localhost:8081/' -Key $cosmosKey -Database 'signallog' `
+    -Folder $referenceFolder | ForEach-Object { Write-Ok $_ }
+
 Write-Step 'Azurite (Visual Studio)'
 if (Get-NetTCPConnection -LocalPort 10000 -State Listen -ErrorAction SilentlyContinue) { Write-Skip 'already listening on port 10000' }
 else {

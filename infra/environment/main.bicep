@@ -48,6 +48,9 @@ param apiManagementPublisherEmail string
 @description('Object IDs of the people who read the data in Cosmos DB and Service Bus (ADR 0005 revision 3).')
 param dataReaderPrincipalIds string[] = []
 
+@description('Object IDs of the identities that load contracts/reference into Cosmos DB: iac.yml (ADR 0025).')
+param referenceDataWriterPrincipalIds string[] = []
+
 // Workload name used in every resource name: <type>-signallog-<env> (ADR 0016, CAF abbreviations)
 var workload = 'signallog'
 
@@ -98,6 +101,7 @@ module database 'modules/database.bicep' = {
     location: location
     tags: tags
     throughput: cosmosThroughput
+    referenceDataWriterPrincipalIds: referenceDataWriterPrincipalIds
   }
 }
 
@@ -202,7 +206,7 @@ module ingestion 'modules/function-app.bicep' = {
 // The adapters send ticks through the gateway with a token of their identity for SignalLog Ingestion API; the owner
 // gives that identity the app role Prices.Publish (Initialize-IngestionApi.ps1). The replay adapter stays disabled:
 // the owner turns it on for a test window with Set-ReplayAdapter.ps1, and the next deployment turns it off again
-// (ADR 0000). It needs no data role
+// (ADR 0000). It reads the business day calendars and nothing else of the database (ADR 0025)
 module adapters 'modules/function-app.bicep' = {
   name: 'function-app-adapters'
   params: {
@@ -217,11 +221,17 @@ module adapters 'modules/function-app.bicep' = {
     appSettings: [
       { name: 'Ingress__BaseAddress', value: '${apiManagement.outputs.gatewayUrl}/' }
       { name: 'Ingress__Audience', value: 'api://${ingestionApiClientId}' }
+      { name: 'Cosmos__AccountEndpoint', value: database.outputs.endpoint }
+      { name: 'Cosmos__DatabaseName', value: database.outputs.databaseName }
       { name: 'ReplayAdapterSchedule', value: '*/10 * * * * *' }
       { name: 'AzureWebJobs.ReplayAdapter.Disabled', value: 'true' }
       // Every request to the gateway logs about a dozen lines at Information, as the ingestion does (ADR 0007)
       { name: 'Logging__LogLevel__System.Net.Http.HttpClient', value: 'Warning' }
     ]
+    cosmosAccountName: database.outputs.name
+    cosmosDatabaseName: database.outputs.databaseName
+    cosmosDataRole: 'reader'
+    cosmosContainerName: 'business-calendars'
   }
 }
 
@@ -290,6 +300,9 @@ output serviceBusHostName string = messaging.outputs.hostName
 
 @description('Endpoint of the Cosmos DB account, for the account endpoint of the ingestion.')
 output cosmosEndpoint string = database.outputs.endpoint
+
+@description('Name of the Cosmos DB database, for the load of the reference data (ADR 0025).')
+output cosmosDatabaseName string = database.outputs.databaseName
 
 @description('Names of the function apps and the projects that functions.yml publishes to them (ADR 0023).')
 output functionApps { name: string, project: string }[] = [

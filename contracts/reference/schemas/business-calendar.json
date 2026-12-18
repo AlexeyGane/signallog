@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/AlexeyGane/signallog/main/contracts/reference/schemas/business-calendar.json",
+  "title": "signallog.reference.business-calendar",
+  "description": "A business day calendar (ADR 0025): the weekdays without business and every other non-business date in an explicit list, each with its source. A date between coversFrom and coversThrough is a business day unless it is listed or falls on a non-business weekday; a date outside that range is unknown.",
+  "type": "object",
+  "required": ["id", "name", "timeZone", "nonBusinessWeekdays", "coversFrom", "coversThrough", "nonBusinessDays"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "description": "The ID that expiry rules name; the document ID and the partition key in the store, and the file name.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "name": {
+      "description": "What the calendar is, for people.",
+      "type": "string",
+      "minLength": 1
+    },
+    "timeZone": {
+      "description": "The IANA zone in which the dates are local dates (ADR 0017).",
+      "type": "string",
+      "minLength": 1
+    },
+    "nonBusinessWeekdays": {
+      "description": "The days of the week that are never business days.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] }
+    },
+    "coversFrom": {
+      "description": "The first date for which the list is complete.",
+      "$ref": "#/$defs/date"
+    },
+    "coversThrough": {
+      "description": "The last date for which the list is complete.",
+      "$ref": "#/$defs/date"
+    },
+    "nonBusinessDays": {
+      "description": "Every non-business date between coversFrom and coversThrough that is not a non-business weekday, in date order.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/nonBusinessDay" }
+    }
+  },
+  "$defs": {
+    "date": {
+      "description": "A local date, yyyy-MM-dd.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+    },
+    "nonBusinessDay": {
+      "type": "object",
+      "required": ["date", "name", "kind", "source", "retrievedOn"],
+      "additionalProperties": false,
+      "properties": {
+        "date": { "$ref": "#/$defs/date" },
+        "name": {
+          "description": "The name the source gives the day.",
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "description": "statutory: a holiday by law or custom every year; one-off: a holiday for a single event; exchange-closure: a day on which the venue closes for its own reasons.",
+          "enum": ["statutory", "one-off", "exchange-closure"]
+        },
+        "source": {
+          "description": "The page that states the day.",
+          "type": "string",
+          "pattern": "^https://"
+        },
+        "retrievedOn": {
+          "description": "The date on which the source was read.",
+          "$ref": "#/$defs/date"
+        }
+      }
+    }
+  }
+}
