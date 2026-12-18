@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The operational store in Cosmos DB (ADR 0008) as the ingestion writes it and the Query API reads it: the names of
        the database and containers, the documents, the order key of ticks and the client with the contract's JSON
-       options. One copy for the writer and the reader, so both always agree on the shape of a document. -->
+       options. One copy for the writer and the reader, so both always agree on the shape of a document. Also the
+       business day calendars of the reference data, which the apps only read (ADR 0025). -->
 
   <ItemGroup>
     <PackageReference Include="Azure.Identity" />
@@ -13,5 +14,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SignalLog.Contracts\SignalLog.Contracts.csproj" />
+    <ProjectReference Include="..\SignalLog.Domain\SignalLog.Domain.csproj" />
   </ItemGroup>
 </Project>

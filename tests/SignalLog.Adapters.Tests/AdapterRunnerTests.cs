@@ -75,7 +75,9 @@ public sealed class AdapterRunnerTests
     [Fact]
     public async Task A_publisher_failure_fails_the_run()
     {
-        AdapterRunner runner = new(new ReplaySource(new ReplayOptions(), new FakeTimeProvider(Now)), new FailingPublisher(), new FakeTimeProvider(Now));
+        FakeTimeProvider time = new(Now);
+        ReplaySource source = new(new ReplayOptions(), FixedCalendarSource.Uk, time);
+        AdapterRunner runner = new(source, new FailingPublisher(), time);
 
         await Assert.ThrowsAsync<HttpRequestException>(() => runner.RunAsync(TestContext.Current.CancellationToken));
     }
@@ -83,7 +85,7 @@ public sealed class AdapterRunnerTests
     private static AdapterRunner NewRunner(ITickPublisher publisher)
     {
         FakeTimeProvider time = new(Now);
-        return new AdapterRunner(new ReplaySource(new ReplayOptions(), time), publisher, time);
+        return new AdapterRunner(new ReplaySource(new ReplayOptions(), FixedCalendarSource.Uk, time), publisher, time);
     }
 
     private static JsonSchema LoadSchema()

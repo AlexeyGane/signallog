@@ -7,12 +7,13 @@ How exchanges divide time: trading sessions, settlement periods, peak windows an
 Source of truth: `contracts/reference/instruments.json` (added with the replay adapter). The rows follow the exchanges' product pages and specifications.[^ice-brn][^ice-tfm][^ice-jkm][^eex-contract-specifications-0105a]
 
 | Product | MIC | Code | Quote | Tick | Contract size | Settlement | Session (anchor zone) |
-|---|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- | --- |
 | Brent Crude Futures | IFEU | `BRN` | USD/[bbl](../standards/concepts-and-sources.md#units) | 0.01 | 1,000 bbl | EFP, optional cash vs ICE Brent Index | 20:00–18:00 New York (**Inferred** anchor, section 1.1) |
 | Dutch TTF Natural Gas Futures | NDEX | `TFM` | EUR/MWh | 0.005 | 1 MW × hours of delivery | physical, TTF | 00:50–22:00 London (**Inferred** anchor, section 1.1) |
 | JKM LNG (Platts) Futures | IFEU | `JKM` | USD/MMBtu | 0.001 | 10,000 MMBtu | cash vs Platts JKM average[^spglobal-jkm] | 00:50–22:00 London (**Inferred** anchor, section 1.1) |
 | EEX THE Natural Gas Month Futures | XEEE | `G0BM`[^ecc-circular-2021-13] | EUR/MWh | 0.005 | 1 MW × hours of delivery | physical, THE[^trading-hub-europe-2021-10-01] | 08:00–18:00 Berlin (**unverified**) |
 
+<a id="last-trading-day-rules"></a>
 [Last trading day](glossary.md#last-trading-day) rules:
 
 - **Brent:** last business day of the second month preceding the contract month (earlier if that is the business day before Christmas or New Year's Day).[^ice-brn]
@@ -20,12 +21,14 @@ Source of truth: `contracts/reference/instruments.json` (added with the replay a
 - **JKM:** 15th calendar day of the month before the contract month, or the preceding business day.[^ice-jkm]
 - **THE month:** second exchange day before the first [delivery day](glossary.md#delivery-day).[^eex-contract-specifications-0105a]
 
+The replay source applies the Brent and TTF rules in code, as rule kinds in `SignalLog.Domain` ([ADR 0025](../adr/0025-reference-data-and-market-calendars.md)). Both rules count the business days of the calendar `uk-business-days`; for Brent this is an approximation of ICE's own business days, as ADR 0025 explains. Both take the trading date as the date in London, the zone of that calendar, so a contract rolls at midnight London time, although the Brent session is anchored to New York (section 1.1).
+
 ### 1.1 Session anchor zones
 
 ICE product pages give each session in New York, London and Singapore time without naming the zone it is defined in.[^ice-brn][^ice-tfm][^ice-jkm] Twice a year US and UK clocks change on different dates ([time and delivery](time-and-delivery.md#2-dst-transitions-used-in-the-examples)); in those weeks only the anchor column keeps its value. The pages were read on 2026-10-30, when London was already on GMT and New York still on EDT (four hours apart), and on 2026-11-07, when both were on standard time (five hours apart):
 
 | Product | New York, 2026-10-30 | New York, 2026-11-07 | London, 2026-11-07 | Column that stayed fixed |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | Brent (`BRN`) | 20:00–18:00 | 20:00–18:00 | 01:00–23:00 | New York |
 | TTF (`TFM`) | 20:50–18:00 | 19:50–17:00 | 00:50–22:00 | London |
 | JKM (`JKM`) | 20:50–18:00 | 19:50–17:00 | 00:50–22:00 | London |
@@ -48,7 +51,7 @@ Power is not in the current scope (oil, gas, LNG). These conventions are recorde
 Example, Berlin, delivery day 2026-10-25 (25 hours, 22:00Z on 24 Oct to 23:00Z on 25 Oct), hourly labels:
 
 | Hour | UTC | Local |
-|---|---|---|
+| --- | --- | --- |
 | 2 | 23:00Z | 01:00 (+02:00) |
 | 3A | 00:00Z | 02:00 (+02:00) |
 | 3B | 01:00Z | 02:00 (+01:00) |
@@ -65,7 +68,7 @@ Delivery day 2026-03-29 (23 hours, 23:00Z on 28 Mar to 22:00Z on 29 Mar): hour 2
 Example, long day 2026-10-25 (02:00 BST → 01:00 GMT at 01:00Z):
 
 | Period | UTC | Local |
-|---|---|---|
+| --- | --- | --- |
 | SP3 | 00:00Z | 01:00 BST (+01:00) |
 | SP4 | 00:30Z | 01:30 BST (+01:00) |
 | SP5 | 01:00Z | 01:00 GMT (+00:00), repeated hour |
@@ -116,7 +119,7 @@ A [market convention](glossary.md#market-convention) is reference data with effe
 ## 5. Open questions
 
 | Question | Why it matters | Where to look |
-|---|---|---|
+| --- | --- | --- |
 | Confirm the inferred session anchors (section 1.1) and the zone of the Sunday opens | Session boundaries and staleness alerts during US/UK mismatch weeks | ICE product pages between 2027-03-14 and 2027-03-28, when US clocks have changed and UK clocks have not; ICE trading-hours notices |
 | EEX continuous trading hours for gas futures | Staleness alerts for `G0BM` | EEX trading-hours document (chart not machine-readable) |
 | Current EEX product code list | `G0BM` comes from a 2021 ECC circular; the 2026 contract specifications were read without their table of codes | EEX product list |

@@ -18,6 +18,7 @@
     <ProjectReference Include="..\SignalLog.Contracts\SignalLog.Contracts.csproj" />
     <ProjectReference Include="..\SignalLog.Domain\SignalLog.Domain.csproj" />
     <ProjectReference Include="..\SignalLog.Observability\SignalLog.Observability.csproj" />
+    <ProjectReference Include="..\SignalLog.Store\SignalLog.Store.csproj" />
   </ItemGroup>
 
   <ItemGroup>

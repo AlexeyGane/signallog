@@ -1,18 +1,29 @@
 using SignalLog.Common;
 using SignalLog.Contracts;
+using SignalLog.Domain;
 
 namespace SignalLog.Adapters.Core;
 
 /// <summary>
-/// The replay source (ADR 0011): synthetic last prices, marked <see cref="SourceKind.Replay"/>.
+/// The replay source (ADR 0011): synthetic last prices of the front month of each product, marked
+/// <see cref="SourceKind.Replay"/>.
 /// </summary>
 /// <remarks>
+/// <para>
+/// The front month is found on each run from the product's last-trading-day rule and its business day calendar, read
+/// through <see cref="IBusinessCalendarSource"/> (ADR 0025). The trading date is the local date of the calendar's zone,
+/// so a product rolls to the next contract month at midnight in that zone after the last trading day. Without the
+/// calendar, or for a date it does not cover, the run fails rather than guess.
+/// </para>
+/// <para>
 /// The price is a pure function of seed, instrument and time, because a timer function keeps no state between runs:
 /// two noise layers (hourly and daily knots) with cosine interpolation between them, so the price moves smoothly from
 /// minute to minute and wanders within ±<see cref="ReplayInstrument.Range"/> of the base price. The random numbers
 /// come from SplitMix64 over a FNV-1a hash of the instrument id, not from <see cref="Random"/> or
 /// <see cref="string.GetHashCode()"/>: the sequence of <see cref="Random"/> for a seed and string hash codes are not
-/// guaranteed to stay the same across .NET versions and processes.
+/// guaranteed to stay the same across .NET versions and processes. The price depends on the instrument id, so the
+/// line of the new front month starts at another level after a roll, as a real roll does.
+/// </para>
 /// </remarks>
 public sealed class ReplaySource : IMarketDataSource
 {
@@ -92,15 +103,18 @@ public sealed class ReplaySource : IMarketDataSource
     private static readonly DateTimeOffset Epoch = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private readonly ReplayOptions _options;
+    private readonly IBusinessCalendarSource _calendars;
     private readonly TimeProvider _timeProvider;
 
     /// <summary>Creates the source.</summary>
-    public ReplaySource(ReplayOptions options, TimeProvider timeProvider)
+    public ReplaySource(ReplayOptions options, IBusinessCalendarSource calendars, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(calendars);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
         _options = options;
+        _calendars = calendars;
         _timeProvider = timeProvider;
     }
 
@@ -108,16 +122,18 @@ public sealed class ReplaySource : IMarketDataSource
     public string AdapterId => "replay";
 
     /// <inheritdoc />
-    public ValueTask<IReadOnlyList<PriceTickData>> GetTicksAsync(CancellationToken cancellationToken)
+    public async ValueTask<IReadOnlyList<PriceTickData>> GetTicksAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         DateTimeOffset now = _timeProvider.GetUtcNow();
         // The wire format carries milliseconds (ADR 0017)
         DateTimeOffset eventTime = new(now.Ticks - (now.Ticks % TimeSpan.TicksPerMillisecond), TimeSpan.Zero);
-        List<PriceTickData> ticks = new(_options.Instruments.Count);
-        foreach (ReplayInstrument instrument in _options.Instruments)
+        List<PriceTickData> ticks = new(_options.Products.Count);
+        foreach (ReplayProduct product in _options.Products)
         {
+            ReplayInstrument instrument =
+                await GetFrontMonthAsync(product, eventTime, cancellationToken).ConfigureAwait(false);
             ticks.Add(new PriceTickData
             {
                 InstrumentId = instrument.InstrumentId,
@@ -130,7 +146,28 @@ public sealed class ReplaySource : IMarketDataSource
             });
         }
 
-        return ValueTask.FromResult<IReadOnlyList<PriceTickData>>(ticks);
+        return ticks;
+    }
+
+    /// <summary>
+    /// The instrument of the front month of <paramref name="product"/> at <paramref name="time"/>, on the local date
+    /// of the product's calendar.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The calendar is not in the store.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The calendar does not cover the date.</exception>
+    public async ValueTask<ReplayInstrument> GetFrontMonthAsync(
+        ReplayProduct product,
+        DateTimeOffset time,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(product);
+
+        BusinessCalendar calendar =
+            await _calendars.GetAsync(product.CalendarId, cancellationToken).ConfigureAwait(false);
+        DateOnly tradingDate = calendar.GetLocalDate(time);
+        ContractMonth month = FrontMonth.Find(product.LastTradingDayRule, calendar, tradingDate);
+
+        return product.ToInstrument(month);
     }
 
     /// <summary>The synthetic price of an instrument at a time, rounded to its tick size.</summary>

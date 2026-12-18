@@ -29,6 +29,7 @@
     <Project Path="tests/SignalLog.Common.Tests/SignalLog.Common.Tests.csproj" />
     <Project Path="tests/SignalLog.Contracts.Tests/SignalLog.Contracts.Tests.csproj" />
     <Project Path="tests/SignalLog.Contracts.Validation.Tests/SignalLog.Contracts.Validation.Tests.csproj" />
+    <Project Path="tests/SignalLog.Domain.Tests/SignalLog.Domain.Tests.csproj" />
     <Project Path="tests/SignalLog.Ingestion.IntegrationTests/SignalLog.Ingestion.IntegrationTests.csproj" />
     <Project Path="tests/SignalLog.Ingestion.Tests/SignalLog.Ingestion.Tests.csproj" />
     <Project Path="tests/SignalLog.Ingress.IntegrationTests/SignalLog.Ingress.IntegrationTests.csproj" />

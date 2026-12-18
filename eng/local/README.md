@@ -81,7 +81,9 @@ the same schema as the gateway.
 1. Start the platform with `Start-LocalPlatform.ps1`.
 2. Copy `local.settings.example.json` to `local.settings.json` in `src/SignalLog.Ingress` and in
    `src/SignalLog.Adapters`. The copies are ignored by git. The ingress listens on port 7071 at `/v1/ticks`; the
-   adapter runs every 10 seconds on port 7072 and posts to the ingress.
+   adapter runs every 10 seconds on port 7072 and posts to the ingress. The adapter reads the calendar
+   `uk-business-days` from the emulator to pick the front month of each product, so it needs the `Cosmos__` settings
+   of its example file and the reference data that the platform script loads; without the calendar every run fails.
 3. Start both function apps: in Visual Studio set both projects as startup projects, or run `func start` in each
    folder with Azure Functions Core Tools.
 
@@ -134,7 +136,8 @@ the web UI calls the function app directly.
 3. Start it as a fourth startup project, or with `func start` in its folder.
 
 Try it at `http://localhost:7074/v1/prices/latest` and
-`http://localhost:7074/v1/instruments/NDEX.TFM.2026-12/bars?interval=1m&limit=10`. Each call is logged with the
+`http://localhost:7074/v1/instruments/NDEX.TFM.2027-01/bars?interval=1m&limit=10`; take the instrument ID from the
+latest prices, because the replay prices the front month, which changes at each roll. Each call is logged with the
 request units it used: `Read <n> latest prices of <n> instruments for <n> RU`, or `Read <n> bars of 1m of <instrument>
 from <n> documents in <n> partitions for <n> RU`.
 

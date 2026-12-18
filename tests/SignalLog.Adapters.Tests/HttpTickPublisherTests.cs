@@ -68,7 +68,8 @@ public sealed class HttpTickPublisherTests
     private static async Task<IReadOnlyList<CloudEvent<PriceTickData>>> NewEventsAsync()
     {
         FakeTimeProvider time = new(new DateTimeOffset(2026, 11, 11, 9, 15, 2, 123, TimeSpan.Zero));
-        IReadOnlyList<PriceTickData> ticks = await new ReplaySource(new ReplayOptions(), time).GetTicksAsync(TestContext.Current.CancellationToken);
+        ReplaySource source = new(new ReplayOptions(), FixedCalendarSource.Uk, time);
+        IReadOnlyList<PriceTickData> ticks = await source.GetTicksAsync(TestContext.Current.CancellationToken);
         return [.. ticks.Select(t => PriceTickEvents.Create(t, "/adapters/replay", TraceParent, time))];
     }
 
