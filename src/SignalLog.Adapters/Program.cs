@@ -1,6 +1,7 @@
 using Azure.Core;
 using Azure.Identity;
 
+using Microsoft.Azure.Cosmos;
 using Microsoft.Azure.Functions.Worker.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -9,7 +10,9 @@ using Microsoft.Extensions.Options;
 using SignalLog.Adapters;
 using SignalLog.Adapters.Core;
 using SignalLog.Contracts;
+using SignalLog.Domain;
 using SignalLog.Observability;
+using SignalLog.Store;
 
 FunctionsApplicationBuilder builder = FunctionsApplication.CreateBuilder(args);
 
@@ -36,6 +39,20 @@ builder.Services
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(new ReplayOptions());
+
+// The business day calendars of the reference data (ADR 0025): one point read per calendar a day, through the Cosmos DB
+// account from its section (AppSettings.Cosmos), the emulator locally and the managed identity in Azure
+builder.Services.AddCosmosClient(AppSettings.Cosmos);
+builder.Services.AddSingleton<IBusinessCalendarSource>(static services =>
+{
+    string databaseName = services.GetRequiredService<IOptions<CosmosOptions>>().Value.DatabaseName;
+    CosmosBusinessCalendarSource store = new(services.GetRequiredService<CosmosClient>(), databaseName);
+
+    return new CachingBusinessCalendarSource(
+        store,
+        services.GetRequiredService<TimeProvider>(),
+        services.GetRequiredService<ReplayOptions>().CalendarCacheDuration);
+});
 builder.Services.AddSingleton<ReplaySource>();
 builder.Services.AddSingleton<ITickPublisher>(static services =>
 {

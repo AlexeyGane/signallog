@@ -1,9 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Market data adapter components shared by every venue adapter (ADR 0011, ADR 0013): the source abstraction,
-       the replay source, the tick publisher and one adapter run. No package dependencies; the function app hosts them. -->
+       the replay source, the tick publisher and one adapter run. No package dependencies; the function app hosts them
+       and supplies the business day calendars (ADR 0025). -->
 
   <ItemGroup>
     <ProjectReference Include="..\SignalLog.Common\SignalLog.Common.csproj" />
     <ProjectReference Include="..\SignalLog.Contracts\SignalLog.Contracts.csproj" />
+    <ProjectReference Include="..\SignalLog.Domain\SignalLog.Domain.csproj" />
   </ItemGroup>
 </Project>

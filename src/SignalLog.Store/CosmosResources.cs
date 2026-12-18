@@ -22,4 +22,13 @@ public static class CosmosResources
     /// The partition key of <see cref="LatestPrices"/>: <see cref="LatestPriceDocument.InstrumentId"/>.
     /// </summary>
     public const string LatestPricesPartitionKeyPath = "/instrumentId";
+
+    /// <summary>
+    /// The business day calendars of the reference data (ADR 0025); document id the calendar ID, which the products
+    /// name.
+    /// </summary>
+    public const string BusinessCalendars = "business-calendars";
+
+    /// <summary>The partition key of <see cref="BusinessCalendars"/>: the document id.</summary>
+    public const string BusinessCalendarsPartitionKeyPath = "/id";
 }

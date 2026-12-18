@@ -20,7 +20,12 @@
     <None Include="..\..\contracts\schemas\price-tick\v1.json" Link="contracts\schemas\price-tick\v1.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup Label="The business day calendars of the reference data, read as the store reads them (ADR 0025)">
+    <None Include="..\..\contracts\reference\business-calendars\*.json" LinkBase="contracts\reference\business-calendars" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\SignalLog.Adapters.Core\SignalLog.Adapters.Core.csproj" />
+    <ProjectReference Include="..\..\src\SignalLog.Store\SignalLog.Store.csproj" />
   </ItemGroup>
 </Project>

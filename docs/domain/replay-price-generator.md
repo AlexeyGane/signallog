@@ -1,6 +1,6 @@
 # Replay price generator
 
-How the replay adapter turns a seed, an [instrument](glossary.md#instrument) and a moment in time into a believable last price: why the price is a pure function rather than a random walk, how the random numbers are made without `System.Random`, how cosine interpolation smooths them, and how the result is kept inside a band and on the tick grid. The decision to use replay as the default source is in [ADR 0011](../adr/0011-market-data-sourcing-and-licensing.md) and on [Market data sources](market-data-sources.md); the code is `ReplaySource` in `src/SignalLog.Adapters.Core`. Figures on this page were computed on 2026-11-12 by running that code.
+How the replay adapter turns a seed, an [instrument](glossary.md#instrument) and a moment in time into a believable last price: why the price is a pure function rather than a random walk, how the random numbers are made without `System.Random`, how cosine interpolation smooths them, how the result is kept inside a band and on the tick grid, and which contract the price belongs to. The decision to use replay as the default source is in [ADR 0011](../adr/0011-market-data-sourcing-and-licensing.md) and on [Market data sources](market-data-sources.md); the code is `ReplaySource` in `src/SignalLog.Adapters.Core`, and the rules that pick the contract are in `src/SignalLog.Domain`. Figures on this page were computed on 2026-11-12 by running that code.
 
 ## 1. The problem: a price without memory
 
@@ -65,7 +65,7 @@ At 09:15 the hourly layer is a quarter of the way from the 09:00 knot to the 10:
 Every knot `k` needs a random value `r(k)` in `[-1, 1)` with three properties:
 
 | Property | Why |
-|---|---|
+| --- | --- |
 | Deterministic | The same key and knot always give the same value, so the price is reproducible |
 | Random-looking | Neighbouring knots 7,513 and 7,514 give unrelated values |
 | Direct access | The value of knot `k` is computed without generating knots 0 to `k - 1` |
@@ -76,7 +76,7 @@ A random number generator such as `System.Random` is a **stream**: the 7,513th v
 The algorithms below use a few fixed constants. They are not tuning values: changing one changes every replayed price. The code writes the 64-bit patterns in hexadecimal, as their sources publish them, so they can be compared with the source digit by digit, and gives the decimal value in a comment.
 
 | Constant | Hexadecimal | Decimal | What it is | Used in |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `GoldenGamma` | 0x9E3779B97F4A7C15 | 11 400 714 819 323 198 485 | 2⁶⁴ / φ₁ rounded down, φ₁ ≈ 1.6180 the golden ratio[^jdk8-splittablerandom-gamma] | SplitMix64 (4.1), knot keys (4.3) |
 | `MixMultiplier1` | 0xBF58476D1CE4E5B9 | 13 787 848 793 156 543 929 | First multiplier of Stafford's Mix13 | SplitMix64 (4.1) |
 | `MixMultiplier2` | 0x94D049BB133111EB | 10 723 151 780 598 845 931 | Second multiplier of Mix13 | SplitMix64 (4.1) |
@@ -95,7 +95,7 @@ Counts of bits are small numbers that no source writes in hexadecimal, so the co
 **Generalized golden ratios.** φ₁ and φ₃ belong to a family that Martin Roberts uses to build quasirandom sequences, which cover a space as evenly as possible. For a dimension d, φ_d is the only positive root of xᵈ⁺¹ = x + 1. In dimension 1 the equation is x² = x + 1, and its root φ₁ ≈ 1.6180 is the golden ratio. Roberts writes that the Dutch architect and Benedictine monk Hans van der Laan called the family *harmonious numbers* in 1928. Van der Laan discovered φ₂ that year as the base of his system of architectural proportions and called it the *plastic number*.[^padovan-2002] In one dimension Roberts places the n-th point at the fractional part of s + n·α, and α = 1/φ gives the lowest discrepancy; in d dimensions α has the components 1/φ_d, 1/φ_d², …, 1/φ_dᵈ.[^roberts-2018-family] The first three members:
 
 | d | Equation | φ_d | 2⁶⁴ / φ_d, rounded down |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1 | x² = x + 1 | φ₁ ≈ 1.6180, the golden ratio | 0x9E3779B97F4A7C15 (`GoldenGamma`) |
 | 2 | x³ = x + 1 | φ₂ ≈ 1.3247, the plastic constant | 0xC13FA9A902A6328F (not used) |
 | 3 | x⁴ = x + 1 | φ₃ ≈ 1.2207 | 0xD1B54A32D192ED03 (`DailySalt`) |
@@ -172,7 +172,7 @@ value = a + (b - a) · w(f)
 ```
 
 | f | cos(π·f) | w(f) |
-|---|---|---|
+| --- | --- | --- |
 | 0 | 1 | 0 |
 | 0.25 | 0.7071 | 0.1464 |
 | 0.5 | 0 | 0.5 |
@@ -213,12 +213,12 @@ price = base · (1 + range · noise)
 final = round(price / tick) · tick         round half to even, in decimal
 ```
 
-The defaults (`ReplayOptions`) sit near the market of November 2026:
+The defaults (`ReplayOptions`) sit near the market of November 2026. They belong to a product; the instrument is its front month (section 7.1), which on 2026-11-11 was `NDEX.TFM.2026-12` for TTF and `IFEU.BRN.2027-01` for Brent:
 
-| Instrument | Base | Range | Band | Tick size |
-|---|---|---|---|---|
-| TTF `NDEX.TFM.2026-12` | 85 EUR/MWh | ±8 % | 78.20 – 91.80 EUR/MWh | 0.005 EUR/MWh |
-| Brent `IFEU.BRN.2027-01` | 91 USD/bbl | ±6 % | 85.54 – 96.46 USD/bbl | 0.01 USD/bbl |
+| Product | Base | Range | Band | Tick size |
+| --- | --- | --- | --- | --- |
+| TTF `NDEX.TFM` | 85 EUR/MWh | ±8 % | 78.20 – 91.80 EUR/MWh | 0.005 EUR/MWh |
+| Brent `IFEU.BRN` | 91 USD/bbl | ±6 % | 85.54 – 96.46 USD/bbl | 0.01 USD/bbl |
 
 Example: a raw TTF price of 82.7263 EUR/MWh divided by the tick of 0.005 EUR/MWh is 16,545.26 ticks, rounded to 16,545 ticks, times 0.005 EUR/MWh is **82.725 EUR/MWh**. The arithmetic is in `decimal`, as [ADR 0012](../adr/0012-message-contract-and-versioning.md) requires for prices; only the noise itself is a `double`.
 
@@ -236,9 +236,34 @@ xychart-beta
 Over these three days, one price per minute (4,321 prices per instrument):
 
 | Instrument | Lowest | Highest | Distinct prices | Largest one-minute step |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | TTF | 79.110 EUR/MWh | 90.935 EUR/MWh | 1,683 | 0.205 EUR/MWh |
 | Brent | 86.49 USD/bbl | 94.85 USD/bbl | 785 | 0.16 USD/bbl |
+
+<a id="front-month"></a>
+### 7.1 Which contract: the front month
+
+Each run prices the [front month](glossary.md#front-month) of each product at the moment of the run. `ReplayOptions` names, for each product, the calendar and the [last trading day](glossary.md#last-trading-day) rule ([market conventions](market-conventions.md#last-trading-day-rules)):
+
+| Product | Rule in `SignalLog.Domain` | Calendar |
+| --- | --- | --- |
+| TTF `NDEX.TFM` | `BusinessDaysBeforeDeliveryRule`, 2 business days before the first day of the delivery month | `uk-business-days` |
+| Brent `IFEU.BRN` | `LastBusinessDayBeforeContractMonthRule`, last business day of the 2nd month before the contract month, one business day earlier before Christmas Day or New Year's Day | `uk-business-days` |
+
+1. The source reads the calendar from the Cosmos DB container `business-calendars` and keeps it for one day (`CalendarCacheDuration`, default 1 day), as [ADR 0025](../adr/0025-reference-data-and-market-calendars.md) decides.
+2. The trading date is the date of the moment in the zone of the calendar, Europe/London.
+3. The front month is the first contract whose last trading day is on or after the trading date. A contract stays the front month until midnight London time at the end of its last trading day.
+
+If the calendar is missing, or the trading date is outside the dates that the calendar covers, the run fails and logs why; it doesn't fall back to weekends only.
+
+Example, the roll of 2026-12-30: that day is the last trading day of both `NDEX.TFM.2027-01` and `IFEU.BRN.2027-02`. For Brent the last business day of December 2026 is 31 December, the business day before New Year's Day, so the rule moves it one business day earlier.
+
+| Time in London | TTF | Brent |
+| --- | --- | --- |
+| 2026-12-30 23:59 | `NDEX.TFM.2027-01` | `IFEU.BRN.2027-02` |
+| 2026-12-31 00:00 | `NDEX.TFM.2027-02` | `IFEU.BRN.2027-03` |
+
+The price is a function of the instrument ID (section 4.3), so at a roll the line of each product continues from another level, as the price of a new contract does.
 
 ## 8. How large can one minute's step be
 
@@ -256,13 +281,18 @@ For TTF that bounds a one-minute step at `85 · 0.08 · 0.032 ≈ 0.22` EUR/MWh,
 ## 9. What the tests guarantee
 
 | Property | Test in `tests/SignalLog.Adapters.Tests` |
-|---|---|
+| --- | --- |
 | The same seed and time give the same ticks in another instance | `Same_seed_and_time_give_the_same_ticks_in_another_instance` |
 | Another seed gives other prices | `Another_seed_gives_other_prices` |
 | Prices stay in the band, on the tick grid, and move between runs | `Prices_stay_in_the_band_on_the_tick_grid_and_move_between_runs` |
 | Consecutive minutes move by small steps | `Consecutive_minutes_move_by_small_steps` |
 | Ticks are REPLAY LAST prices at the current millisecond | `Ticks_are_replay_last_prices_of_every_instrument_at_the_current_millisecond` |
 | The events of a run validate against the v1 schema | `Publishes_one_event_per_instrument_that_validates_against_the_v1_schema` |
+| The front months roll at midnight in London | `The_front_months_roll_at_midnight_in_london` |
+| The trading date is the date in London in summer too | `The_trading_date_is_the_date_in_london_in_summer_too` |
+| Without the calendar, or outside its coverage, the run fails | `Without_the_calendar_the_run_fails`, `On_a_date_the_calendar_does_not_cover_the_run_fails` |
+
+The last trading day rules, the front month and the cache of calendars have their own unit tests in `tests/SignalLog.Domain.Tests`.
 
 ## 10. Limits
 
@@ -270,13 +300,15 @@ The generator draws a believable line, not a model of the market:
 
 - The price never leaves its band and always drifts back towards the base; real prices trend and break out.
 - There are no jumps (Brent fell more than 8 % on one day in early November 2026), no fat tails and no changes in volatility.
-- There are no trading sessions, weekends, holidays or outages, so the alerting rules of [ADR 0017](../adr/0017-time-and-timezones.md) cannot be exercised yet.
+- There are no trading sessions or outages, and prices move on weekends and holidays too, so the alerting rules of [ADR 0017](../adr/0017-time-and-timezones.md) cannot be exercised yet. The calendar only decides which contract trades.
+- Only the front month is priced; there is no curve of later months.
 
 The next replay stories address these: [reference data](glossary.md#reference-data) for instruments, calibration from public statistics ([market data sources](market-data-sources.md), section 2), sessions and injected faults. They can replace the formula without touching anything else, because it sits behind `IMarketDataSource`.
 
 ## See also
 
-- Code: `ReplaySource` and `ReplayOptions` in [src/SignalLog.Adapters.Core](https://github.com/AlexeyGane/signallog/tree/main/src/SignalLog.Adapters.Core); tests in [tests/SignalLog.Adapters.Tests](https://github.com/AlexeyGane/signallog/tree/main/tests/SignalLog.Adapters.Tests).
+- Code: `ReplaySource` and `ReplayOptions` in [src/SignalLog.Adapters.Core](https://github.com/AlexeyGane/signallog/tree/main/src/SignalLog.Adapters.Core), the rules and the front month in [src/SignalLog.Domain](https://github.com/AlexeyGane/signallog/tree/main/src/SignalLog.Domain); tests in [tests/SignalLog.Adapters.Tests](https://github.com/AlexeyGane/signallog/tree/main/tests/SignalLog.Adapters.Tests) and [tests/SignalLog.Domain.Tests](https://github.com/AlexeyGane/signallog/tree/main/tests/SignalLog.Domain.Tests).
+- [ADR 0025](../adr/0025-reference-data-and-market-calendars.md): the reference data and the business day calendars.
 - [ADR 0011](../adr/0011-market-data-sourcing-and-licensing.md) and [Market data sources](market-data-sources.md): why replay is the default source.
 
 [^perlin-1985]: [Perlin 1985](../references/index.md#perlin-1985): procedural noise from random values at lattice points joined by smooth interpolation.

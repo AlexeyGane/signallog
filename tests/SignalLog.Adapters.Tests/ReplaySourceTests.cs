@@ -4,20 +4,31 @@ using Microsoft.Extensions.Time.Testing;
 
 using SignalLog.Adapters.Core;
 using SignalLog.Contracts;
+using SignalLog.Domain;
 
 namespace SignalLog.Adapters.Tests;
 
-// The replay source is a pure function of seed, instrument and time (ADR 0011): reproducible, bounded, on the tick grid.
+// The replay source is a pure function of seed, instrument and time (ADR 0011): reproducible, bounded, on the tick
+// grid; it prices the front month of each product on the UK business days of the reference data (ADR 0025).
 public sealed class ReplaySourceTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 11, 9, 15, 2, 123, TimeSpan.Zero);
     private static readonly ReplayOptions Options = new();
 
+    // The front months on 11 November 2026, the instruments the known prices were computed for
+    private static readonly ReplayInstrument[] Instruments =
+    [
+        Options.Products[0].ToInstrument(new ContractMonth(2026, 12)),
+        Options.Products[1].ToInstrument(new ContractMonth(2027, 1)),
+    ];
+
     [Fact]
     public async Task Same_seed_and_time_give_the_same_ticks_in_another_instance()
     {
-        IReadOnlyList<PriceTickData> first = await new ReplaySource(Options, new FakeTimeProvider(Now)).GetTicksAsync(TestContext.Current.CancellationToken);
-        IReadOnlyList<PriceTickData> second = await new ReplaySource(new ReplayOptions(), new FakeTimeProvider(Now)).GetTicksAsync(TestContext.Current.CancellationToken);
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        IReadOnlyList<PriceTickData> first = await NewSource(Options, Now).GetTicksAsync(cancellationToken);
+        IReadOnlyList<PriceTickData> second =
+            await NewSource(new ReplayOptions(), Now).GetTicksAsync(cancellationToken);
 
         Assert.Equal(first, second);
     }
@@ -32,7 +43,7 @@ public sealed class ReplaySourceTests
     [InlineData(1, 2, "88.58")]
     public void Known_prices_stay_the_same(int instrument, int days, string expected)
     {
-        ReplayInstrument replayInstrument = Options.Instruments[instrument];
+        ReplayInstrument replayInstrument = Instruments[instrument];
 
         decimal price = ReplaySource.PriceAt(replayInstrument, Options.Seed, Now.AddDays(days));
 
@@ -42,7 +53,7 @@ public sealed class ReplaySourceTests
     [Fact]
     public void Another_seed_gives_other_prices()
     {
-        ReplayInstrument ttf = Options.Instruments[0];
+        ReplayInstrument ttf = Instruments[0];
         int differences = 0;
         for (int minute = 0; minute < 60; minute++)
         {
@@ -59,7 +70,7 @@ public sealed class ReplaySourceTests
     [Fact]
     public void Prices_stay_in_the_band_on_the_tick_grid_and_move_between_runs()
     {
-        foreach (ReplayInstrument instrument in Options.Instruments)
+        foreach (ReplayInstrument instrument in Instruments)
         {
             decimal low = instrument.BasePrice * (decimal)(1.0 - instrument.Range);
             decimal high = instrument.BasePrice * (decimal)(1.0 + instrument.Range);
@@ -80,7 +91,7 @@ public sealed class ReplaySourceTests
     [Fact]
     public void Consecutive_minutes_move_by_small_steps()
     {
-        foreach (ReplayInstrument instrument in Options.Instruments)
+        foreach (ReplayInstrument instrument in Instruments)
         {
             decimal limit = instrument.BasePrice * (decimal)instrument.Range * 0.1m;
             for (int minute = 0; minute < 24 * 60; minute++)
@@ -96,9 +107,10 @@ public sealed class ReplaySourceTests
     {
         DateTimeOffset withSubMilliseconds = Now.AddTicks(4567);
 
-        IReadOnlyList<PriceTickData> ticks = await new ReplaySource(Options, new FakeTimeProvider(withSubMilliseconds)).GetTicksAsync(TestContext.Current.CancellationToken);
+        IReadOnlyList<PriceTickData> ticks =
+            await NewSource(Options, withSubMilliseconds).GetTicksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(Options.Instruments.Select(static i => i.InstrumentId), ticks.Select(static t => t.InstrumentId));
+        Assert.Equal(["NDEX.TFM.2026-12", "IFEU.BRN.2027-01"], ticks.Select(static t => t.InstrumentId));
         Assert.All(ticks, static t =>
         {
             Assert.Equal(SourceKind.Replay, t.SourceKind);
@@ -112,8 +124,64 @@ public sealed class ReplaySourceTests
     [Fact]
     public async Task Default_instruments_are_valid_instrument_ids()
     {
-        IReadOnlyList<PriceTickData> ticks = await new ReplaySource(Options, new FakeTimeProvider(Now)).GetTicksAsync(TestContext.Current.CancellationToken);
+        IReadOnlyList<PriceTickData> ticks =
+            await NewSource(Options, Now).GetTicksAsync(TestContext.Current.CancellationToken);
 
         Assert.All(ticks, static t => Assert.True(Identifiers.IsInstrumentId(t.InstrumentId), t.InstrumentId));
+    }
+
+    // ADR 0025, confirmation: both products roll at midnight in London after their last trading day, 30 December 2026
+    [Theory]
+    [InlineData("2026-12-30T23:59:59.999Z", "NDEX.TFM.2027-01", "IFEU.BRN.2027-02")]
+    [InlineData("2026-12-31T00:00:00.000Z", "NDEX.TFM.2027-02", "IFEU.BRN.2027-03")]
+    public async Task The_front_months_roll_at_midnight_in_london(string time, string ttf, string brent)
+    {
+        DateTimeOffset now = DateTimeOffset.Parse(time, CultureInfo.InvariantCulture);
+
+        IReadOnlyList<PriceTickData> ticks =
+            await NewSource(Options, now).GetTicksAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([ttf, brent], ticks.Select(static t => t.InstrumentId));
+    }
+
+    // In summer London is an hour ahead of UTC: TTF August 2027 stops on 29 July, and 23:00 UTC is already 30 July
+    [Theory]
+    [InlineData("2027-07-29T22:59:59Z", "NDEX.TFM.2027-08")]
+    [InlineData("2027-07-29T23:00:00Z", "NDEX.TFM.2027-09")]
+    public async Task The_trading_date_is_the_date_in_london_in_summer_too(string time, string expected)
+    {
+        DateTimeOffset now = DateTimeOffset.Parse(time, CultureInfo.InvariantCulture);
+
+        ReplayInstrument instrument = await NewSource(Options, now)
+            .GetFrontMonthAsync(Options.Products[0], now, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, instrument.InstrumentId);
+    }
+
+    [Fact]
+    public async Task Without_the_calendar_the_run_fails()
+    {
+        ReplaySource source = new(Options, new FixedCalendarSource(), new FakeTimeProvider(Now));
+
+        InvalidOperationException exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            async () => await source.GetTicksAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains(ReplayOptions.UkBusinessDays, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task On_a_date_the_calendar_does_not_cover_the_run_fails()
+    {
+        DateTimeOffset afterTheCoverage = new(2028, 1, 3, 9, 0, 0, TimeSpan.Zero);
+
+        ReplaySource source = NewSource(Options, afterTheCoverage);
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            async () => await source.GetTicksAsync(TestContext.Current.CancellationToken));
+    }
+
+    private static ReplaySource NewSource(ReplayOptions options, DateTimeOffset now)
+    {
+        return new ReplaySource(options, FixedCalendarSource.Uk, new FakeTimeProvider(now));
     }
 }

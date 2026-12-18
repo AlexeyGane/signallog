@@ -11,6 +11,12 @@ public static class AppSettings
     public const string Ingress = "Ingress";
 
     /// <summary>
+    /// The Cosmos DB account and database, bound to <see cref="Store.CosmosOptions"/>: where the replay reads the
+    /// business day calendars (ADR 0025).
+    /// </summary>
+    public const string Cosmos = "Cosmos";
+
+    /// <summary>
     /// The NCRONTAB schedule of <see cref="ReplayAdapter"/> (six fields, seconds first), for example
     /// <c>0 */1 * * * *</c> for second 0 of every minute. A flat name, one per adapter function
     /// (<c>{FunctionName}Schedule</c>), so the same name works as an environment variable on Linux and on Windows.
