@@ -32,6 +32,38 @@ describe('App', () => {
     expect(api.getBars).not.toHaveBeenCalled();
   });
 
+  it('says that the prices are frozen when the newest one is old', async () => {
+    render(<App api={fakeApi()} />);
+
+    const notice = await screen.findByRole('note');
+    expect(notice.textContent).toContain('The prices are frozen.');
+    expect(notice.textContent).toContain('No source has sent a price since 2026-12-17 09:15 UTC.');
+  });
+
+  it('shows no notice while the prices are fresh', async () => {
+    const api = fakeApi();
+    const now = new Date().toISOString();
+    api.getLatestPrices.mockResolvedValue({
+      prices: latestPricesSample.prices.map((price) => ({ ...price, eventTimeUtc: now })),
+    });
+
+    render(<App api={api} />);
+
+    expect(await screen.findByRole('button', { name: 'NDEX.TFM.2027-02' })).toBeDefined();
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  it('links the documentation and the source code', () => {
+    render(<App api={fakeApi()} />);
+
+    expect(screen.getByRole('link', { name: 'documentation' }).getAttribute('href')).toBe(
+      'https://alexeygane.github.io/signallog/',
+    );
+    expect(screen.getByRole('link', { name: 'source code on GitHub' }).getAttribute('href')).toBe(
+      'https://github.com/AlexeyGane/signallog',
+    );
+  });
+
   it('shows the bars of the instrument that is clicked, with a caption', async () => {
     const api = fakeApi();
     render(<App api={api} />);

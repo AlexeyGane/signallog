@@ -164,6 +164,9 @@ Visual Studio starts the four function apps and the web UI together.
    `The operation has timed out`.
 6. Start with F5. The page opens on `http://localhost:5173`.
 
+`SignalLog.slnx` already marks SignalLog.Web for **Build** and **Deploy** (`<Build />` and `<Deploy />`), which Visual
+Studio needs to start the web UI with F5. `dotnet build` of the solution still runs no npm.
+
 The page reads the Query API of prod (`.env.development`). To read the local Query API, put
 `VITE_QUERY_URL=http://localhost:7074/v1` into `src/SignalLog.Web/.env.development.local`, which git ignores, and
 start the debugging again: Vite reads the file when it starts. Delete the file to read prod again.

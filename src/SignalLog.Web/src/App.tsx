@@ -3,6 +3,9 @@ import { BarsPanel } from './BarsPanel';
 import { BuildInfo } from './BuildInfo';
 import type { PriceBar } from './contracts/bars-v1';
 import { defaultBarInterval, type BarInterval } from './contracts/query-parameters-v1';
+import { isFrozen, newestEventTime } from './freshness';
+import { FrozenNotice } from './FrozenNotice';
+import { documentationUrl, repositoryUrl } from './links';
 import { describeFailure, loading, type Load } from './load';
 import { PriceTable } from './PriceTable';
 import { toLatestRows, type PriceRow } from './prices';
@@ -80,14 +83,21 @@ export function App({ api }: { readonly api: QueryApi }) {
 
   const shownPrices = prices?.request === pricesRequest ? prices.load : loading;
   const shownBars = bars?.request === barsRequest ? bars.load : loading;
+  const newest = shownPrices.status === 'loaded' ? newestEventTime(shownPrices.value.map((row) => row.price)) : null;
 
   return (
     <main>
       <h1>SignalLog</h1>
       <p>
+        SignalLog is an event-driven platform on Azure, built with .NET 10, that collects futures prices of oil and gas,
+        stores them and serves them through a Query API. Read how it is built in the{' '}
+        <a href={documentationUrl}>documentation</a> and the <a href={repositoryUrl}>source code on GitHub</a>.
+      </p>
+      <p>
         Latest prices from the Query API. They load when the page opens and when you select Refresh. Select an
         instrument to see its bars.
       </p>
+      {newest && isFrozen(newest, now) && <FrozenNotice newest={newest} />}
       <button
         type="button"
         onClick={() => {
