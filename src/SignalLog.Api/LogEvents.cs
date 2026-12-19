@@ -26,4 +26,20 @@ public static class LogEvents
 
     /// <summary>A request for bars had wrong parameters and got HTTP 400 (Information).</summary>
     public const string BarsRefused = nameof(BarsRefused);
+
+    /// <summary>Id of <see cref="DemoAnswered"/>.</summary>
+    public const int DemoAnsweredId = 5;
+
+    /// <summary>
+    /// A start, heartbeat or status request of the live demo was answered, with its outcome (Information).
+    /// </summary>
+    public const string DemoAnswered = nameof(DemoAnswered);
+
+    /// <summary>Id of <see cref="DemoScheduleFailed"/>.</summary>
+    public const int DemoScheduleFailedId = 6;
+
+    /// <summary>
+    /// The message of the next replay slot could not be scheduled; the next heartbeat tries again (Warning).
+    /// </summary>
+    public const string DemoScheduleFailed = nameof(DemoScheduleFailed);
 }

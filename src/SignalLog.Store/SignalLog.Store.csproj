@@ -2,10 +2,12 @@
   <!-- The operational store in Cosmos DB (ADR 0008) as the ingestion writes it and the Query API reads it: the names of
        the database and containers, the documents, the order key of ticks and the client with the contract's JSON
        options. One copy for the writer and the reader, so both always agree on the shape of a document. Also the
-       business day calendars of the reference data, which the apps only read (ADR 0025). -->
+       business day calendars of the reference data, which the apps only read (ADR 0025), and the state of the live demo
+       with the scheduler of its replay slots on Service Bus, which the API and the adapters share (ADR 0024). -->
 
   <ItemGroup>
     <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="Azure.Messaging.ServiceBus" />
     <PackageReference Include="Microsoft.Azure.Cosmos" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
     <!-- The Cosmos DB SDK needs a direct reference, also with System.Text.Json (Microsoft Learn, SDK best practices) -->

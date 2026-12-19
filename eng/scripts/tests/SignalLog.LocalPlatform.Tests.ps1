@@ -212,3 +212,43 @@ Describe 'Reference data in the emulator (ADR 0025)' {
         }
     }
 }
+
+Describe 'Reset-LiveDemo.ps1 (AB#97)' {
+    BeforeAll {
+        $resetScript = Join-Path -Path $local -ChildPath 'Reset-LiveDemo.ps1'
+    }
+
+    It 'parses without errors' {
+        $errors = $null
+        $null = [System.Management.Automation.Language.Parser]::ParseFile($resetScript, [ref] $null, [ref] $errors)
+        $errors | Should -BeNullOrEmpty
+    }
+
+    It 'refuses an endpoint that is not on this machine' {
+        { & $resetScript -Endpoint 'https://example.documents.azure.com/' } |
+            Should -Throw '*emulator on this machine only*'
+    }
+
+    It 'deletes the document state of the container demo, keyed by its ID' {
+        Mock -ModuleName SignalLog.Cosmos Invoke-WebRequest { [pscustomobject]@{ StatusCode = 204; Content = '' } }
+
+        $deleted = Remove-CosmosDocument -Endpoint 'https://localhost:8081/' -Key 'a2V5' -Database 'signallog' `
+            -Container 'demo' -Id 'state' -PartitionKey 'state'
+
+        $deleted | Should -BeTrue
+        Should -Invoke -ModuleName SignalLog.Cosmos Invoke-WebRequest -Times 1 -Exactly -ParameterFilter {
+            $Method -eq 'DELETE' -and $Uri.AbsolutePath -eq '/dbs/signallog/colls/demo/docs/state' -and
+                $Headers['x-ms-documentdb-partitionkey'] -eq '["state"]'
+        }
+    }
+
+    It 'answers false when there is no document, and throws on any other error' {
+        Mock -ModuleName SignalLog.Cosmos Invoke-WebRequest { [pscustomobject]@{ StatusCode = 404; Content = '' } }
+        Remove-CosmosDocument -Endpoint 'https://localhost:8081/' -Key 'a2V5' -Database 'signallog' `
+            -Container 'demo' -Id 'state' -PartitionKey 'state' | Should -BeFalse
+
+        Mock -ModuleName SignalLog.Cosmos Invoke-WebRequest { [pscustomobject]@{ StatusCode = 503; Content = 'down' } }
+        { Remove-CosmosDocument -Endpoint 'https://localhost:8081/' -Key 'a2V5' -Database 'signallog' `
+                -Container 'demo' -Id 'state' -PartitionKey 'state' } | Should -Throw '*503*'
+    }
+}

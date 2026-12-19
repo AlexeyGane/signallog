@@ -796,7 +796,7 @@ Describe 'Function apps (AB#66)' {
         # \s* before the end of the line also takes the carriage return of a file with CRLF line endings
         $names = [regex]::Matches($functionApp, '(?m)^\s+name: guid\((.+)\)\s*$') |
             ForEach-Object { $_.Groups[1].Value }
-        $names.Count | Should -Be 5
+        $names.Count | Should -Be 9
         foreach ($name in $names) {
             $name | Should -Match 'site\.id'
             $name | Should -Not -Match 'principalId'
@@ -809,13 +809,20 @@ Describe 'Function apps (AB#66)' {
         $ingestionCall | Should -Match "serviceBusReceiverSubscription: '\$\{messaging.outputs.topicName\}/persist'"
         $ingestionCall | Should -Match 'cosmosAccountName: database.outputs.name'
         $ingestionCall | Should -Not -Match 'serviceBusSenderTopic'
-        $adaptersCall | Should -Not -Match 'serviceBus'
-        # The adapters read the business day calendars, and no other container (ADR 0025)
+        # The adapters receive and schedule the slots of the live demo on its queue, and nothing else of Service Bus
+        # (ADR 0024)
+        $adaptersCall | Should -Match 'serviceBusReceiverQueue: messaging.outputs.replayDemoQueueName'
+        $adaptersCall | Should -Match 'serviceBusSenderQueue: messaging.outputs.replayDemoQueueName'
+        $adaptersCall | Should -Not -Match 'serviceBusSenderTopic|serviceBusReceiverSubscription'
+        # The adapters read the business day calendars and the state of the live demo, and no other container
+        # (ADR 0025, ADR 0024)
         $adaptersCall | Should -Match "cosmosDataRole: 'reader'"
-        $adaptersCall | Should -Match "cosmosContainerName: 'business-calendars'"
-        $functionApp | Should -Match "(?s)\? '\$\{cosmosAccount.id\}/dbs/\$\{cosmosDatabaseName\}'"
-        $containerScope = "'\$\{cosmosAccount.id\}/dbs/\$\{cosmosDatabaseName\}/colls/\$\{cosmosContainerName\}'"
-        $functionApp | Should -Match ":\s+$containerScope"
+        $adaptersCall | Should -Match "(?s)cosmosContainerNames: \[\s+'business-calendars'\s+'demo'\s+\]"
+        $adaptersCall | Should -Not -Match 'cosmosWriterContainerName'
+        $functionApp | Should -Match "scope: '\$\{cosmosAccount.id\}/dbs/\$\{cosmosDatabaseName\}'"
+        $containerScope = "'\$\{cosmosAccount.id\}/dbs/\$\{cosmosDatabaseName\}/colls/\$\{containerName\}'"
+        $functionApp | Should -Match "scope: $containerScope"
+        $functionApp | Should -Match '(?s)if \(!empty\(\s+cosmosAccountName\s+\) && empty\(cosmosContainerNames\)\)' 
     }
 
     It 'admits only Microsoft Entra tokens for SignalLog Ingress at the ingress' {
@@ -880,7 +887,12 @@ Describe 'Query API (AB#80)' {
         $environmentTemplate | Should -Match $name
         $apiCall | Should -Match 'maximumInstanceCount: 2'
         $apiCall | Should -Match "cosmosDataRole: 'reader'"
-        $apiCall | Should -Not -Match 'serviceBus'
+        # Besides reading, it writes the state of the live demo and schedules its slots, nothing else (ADR 0024)
+        $apiCall | Should -Match "cosmosWriterContainerName: 'demo'"
+        $apiCall | Should -Match 'serviceBusSenderQueue: messaging.outputs.replayDemoQueueName'
+        $apiCall | Should -Not -Match 'serviceBusReceiver|serviceBusSenderTopic|cosmosContainerNames'
+        $writerScope = "'\$\{cosmosAccount.id\}/dbs/\$\{cosmosDatabaseName\}/colls/\$\{cosmosWriterContainerName\}'"
+        $functionApp | Should -Match "(?s)resource cosmosWriter .+?cosmosDataContributorRoleId.+?scope: $writerScope"
         $functionApp | Should -Match "var cosmosDataReaderRoleId = '00000000-0000-0000-0000-000000000001'"
         $choice = "cosmosDataRole == 'reader' \? cosmosDataReaderRoleId : cosmosDataContributorRoleId"
         $functionApp | Should -Match $choice
@@ -1337,5 +1349,97 @@ Describe 'Reference data (ADR 0025, AB#86)' {
         $import | Should -Not -Match 'get-access-token --resource \$endpoint'
         $import | Should -Match 'Sync-CosmosReferenceData -Endpoint \$endpoint -AccessToken \$token'
         $import | Should -Not -Match 'listKeys|-Key '
+    }
+}
+
+Describe 'Live demo (AB#97)' {
+    BeforeAll {
+        function Get-ModuleCall([string] $Name, [string] $File) {
+            [regex]::Match($environmentTemplate, "(?s)module $Name 'modules/$File' = \{.+?\n\}").Value
+        }
+        $apiCall = Get-ModuleCall 'api' 'function-app.bicep'
+        $adaptersCall = Get-ModuleCall 'adapters' 'function-app.bicep'
+        $demoCall = Get-ModuleCall 'demoApi' 'demo-api.bicep'
+        $demoApi = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'demo-api.bicep')
+        $demoPolicy = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'demo-policy.xml')
+        $localServiceBus = Get-Content -Raw -LiteralPath (Join-Path -Path $local -ChildPath 'servicebus-config.json') |
+            ConvertFrom-Json
+        $liveDemoScript = Get-Content -Raw -LiteralPath (Join-Path -Path $azure -ChildPath 'Set-LiveDemo.ps1')
+    }
+
+    It 'creates the queue replay-demo with duplicate detection, so one message runs each slot (ADR 0024)' {
+        $messaging | Should -Match "(?s)resource replayDemo 'Microsoft.ServiceBus/namespaces/queues@[0-9-]+' = \{"
+        $queue = [regex]::Match($messaging, "(?s)resource replayDemo .+?\n\}").Value
+        $queue | Should -Match "name: 'replay-demo'"
+        $queue | Should -Match 'requiresDuplicateDetection: true'
+        $queue | Should -Match "duplicateDetectionHistoryTimeWindow: 'PT10M'"
+        $queue | Should -Match 'deadLetteringOnMessageExpiration: false'
+        $messaging | Should -Match 'output replayDemoQueueName string = replayDemo.name'
+    }
+
+    It 'declares the same queue in the local Service Bus emulator' {
+        $queues = $localServiceBus.UserConfig.Namespaces[0].Queues
+        $queues.Name | Should -Be @('replay-demo')
+        $queues[0].Properties.RequiresDuplicateDetection | Should -BeTrue
+    }
+
+    It 'keeps the state of the live demo in the container demo, keyed by its id, for 2 days after its last write' {
+        $database | Should -Match "(?s)name: 'demo'\s+partitionKeyPath: '/id'\s+// [^\n]+\s+defaultTtl: 172800\s+includedPaths: \[\]"
+        $database | Should -Not -Match "(?s)var referenceContainerNames = \[[^\]]*'demo'"
+        ($localCosmos.containers | Where-Object id -EQ 'demo').partitionKeyPath | Should -Be '/id'
+    }
+
+    It 'turns the demo on with every deployment and sets the first quotas on the API' {
+        $environmentTemplate | Should -Match "var demoEnabledSetting = \{ name: 'Demo__Enabled', value: 'true' \}"
+        $apiCall | Should -Match 'demoEnabledSetting'
+        $adaptersCall | Should -Match 'demoEnabledSetting'
+        $apiCall | Should -Match "\{ name: 'Demo__LinkMinutesPerDay', value: '30' \}"
+        $apiCall | Should -Match "\{ name: 'Demo__GlobalMinutesPerDay', value: '60' \}"
+        $apiCall | Should -Match "\{ name: 'Demo__IdleMinutes', value: '5' \}"
+        $apiCall | Should -Match 'serviceBusNamespaceSetting'
+        $adaptersCall | Should -Match 'serviceBusNamespaceSetting'
+    }
+
+    It 'leaves the timer of the replay adapter disabled for the owner' {
+        $adaptersCall | Should -Match "name: 'AzureWebJobs.ReplayAdapter.Disabled', value: 'true'"
+    }
+
+    It 'gives each queue role only to the app that needs it, scoped to the queue' {
+        $functionApp | Should -Match '(?s)resource queueSender .+?scope: namespace::senderQueue'
+        $functionApp | Should -Match '(?s)resource queueReceiver .+?scope: namespace::receiverQueue'
+        $functionApp | Should -Match '(?s)resource queueSender .+?serviceBusDataSenderRoleId'
+        $functionApp | Should -Match '(?s)resource queueReceiver .+?serviceBusDataReceiverRoleId'
+    }
+
+    It 'imports the live demo API from its OpenAPI document under demo/v1, with no subscription key' {
+        $demoApi | Should -Match "name: 'demo-v1'"
+        $demoApi | Should -Match "path: 'demo/v1'"
+        $demoApi | Should -Match "serviceUrl: 'https://\$\{apiHostName\}/v1/demo'"
+        $demoApi | Should -Match 'subscriptionRequired: false'
+        $demoApi | Should -Match "loadTextContent\('../../../contracts/openapi/demo-v1.json'\)"
+        $demoCall | Should -Match 'apiHostName: api.outputs.hostName'
+        $demoCall | Should -Match "'https://\$\{web.outputs.hostName\}'"
+        $environmentTemplate | Should -Match 'output demoUrl string = demoApi.outputs.demoUrl'
+    }
+
+    It 'allows GET and POST from the site only, checks parameters, caps the calls and signs in to the backend' {
+        $demoPolicy | Should -Match '(?s)<allowed-methods[^>]*>\s+<method>GET</method>\s+<method>POST</method>'
+        $demoPolicy | Should -Match 'terminate-unmatched-request="true"'
+        $demoPolicy | Should -Match '<validate-parameters specified-parameter-action="prevent"'
+        $demoPolicy | Should -Match '<authentication-managed-identity resource="__QUERY_CLIENT_ID__" />'
+        $demoPolicy | Should -Match '<limit-concurrency key="demo-v1" max-count="__MAX_CONCURRENCY__">'
+    }
+
+    It 'builds the site with the live demo API of the stack' {
+        $web | Should -Match 'outputs.demoUrl.value'
+        $web | Should -Match 'VITE_DEMO_URL: \$\{\{ env.DEMO_URL \}\}'
+    }
+
+    It 'has a kill switch that sets Demo__Enabled on the API and the adapters' {
+        $liveDemoScript | Should -Match "\[ValidateSet\('On', 'Off'\)\] \[string\] \`$State"
+        $liveDemoScript | Should -Match "\`$setting = 'Demo__Enabled'"
+        $liveDemoScript | Should -Match "foreach \(\`$app in @\('api', 'adapters'\)\)"
+        $liveDemoScript | Should -Match "'functionapp', 'config', 'appsettings', 'set'"
+        { [scriptblock]::Create($liveDemoScript) } | Should -Not -Throw
     }
 }

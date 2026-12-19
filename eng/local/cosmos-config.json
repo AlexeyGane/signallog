@@ -46,6 +46,19 @@
           { "path": "/*" }
         ]
       }
+    },
+    {
+      "id": "demo",
+      "partitionKeyPath": "/id",
+      "defaultTtl": 172800,
+      "indexingPolicy": {
+        "indexingMode": "consistent",
+        "automatic": true,
+        "includedPaths": [],
+        "excludedPaths": [
+          { "path": "/*" }
+        ]
+      }
     }
   ]
 }

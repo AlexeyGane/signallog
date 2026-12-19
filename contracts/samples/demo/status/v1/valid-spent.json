@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "running": false,
+  "endsUtc": null,
+  "secondsLeftToday": 0,
+  "availableAgainUtc": "2026-12-20T00:00:00.000Z",
+  "idleAfterSeconds": 300
+}
