@@ -1,7 +1,46 @@
 import { describe, expect, it } from 'vitest';
-import type { SignallogPriceTickV1 } from './contracts/price-tick-v1';
-import { fixtureEvents, replayLastEvent } from './fixture';
-import { formatAge, formatPrice, toRows } from './prices';
+import type { InstrumentPrice } from './contracts/latest-prices-v1';
+import { latestPricesSample } from './fixture';
+import { formatAge, formatPrice, toLatestRows } from './prices';
+
+const [brent, ttf] = latestPricesSample.prices;
+if (!brent || !ttf) throw new Error('The sample of the latest prices must hold Brent and TTF.');
+
+/** A price of another contract of the same product, older or newer than the given one by some minutes. */
+function otherContract(price: InstrumentPrice, instrumentId: string, minutes: number): InstrumentPrice {
+  const eventTime = new Date(Date.parse(price.eventTimeUtc) + minutes * 60_000);
+  return { ...price, instrumentId, eventTimeUtc: eventTime.toISOString() };
+}
+
+describe('toLatestRows', () => {
+  it('keeps one instrument per product, in the order of the Query API', () => {
+    expect(toLatestRows(latestPricesSample.prices).map((row) => row.key)).toEqual([
+      'IFEU.BRN.2027-03 LAST',
+      'NDEX.TFM.2027-02 LAST',
+    ]);
+  });
+
+  it('drops a contract whose last price is older than the price of the next contract', () => {
+    const expired = otherContract(ttf, 'NDEX.TFM.2027-01', -3 * 24 * 60);
+
+    const rows = toLatestRows([brent, expired, ttf]);
+
+    expect(rows.map((row) => row.price.instrumentId)).toEqual(['IFEU.BRN.2027-03', 'NDEX.TFM.2027-02']);
+  });
+
+  it('keeps every price type of the instrument it shows', () => {
+    const settle: InstrumentPrice = { ...ttf, priceType: 'SETTLE', eventTimeUtc: '2026-12-16T16:30:00.000Z' };
+
+    expect(toLatestRows([ttf, settle]).map((row) => row.key)).toEqual([
+      'NDEX.TFM.2027-02 LAST',
+      'NDEX.TFM.2027-02 SETTLE',
+    ]);
+  });
+
+  it('gives no rows for no prices', () => {
+    expect(toLatestRows([])).toEqual([]);
+  });
+});
 
 describe('formatAge', () => {
   const eventTime = '2026-12-13T10:00:00.000Z';
@@ -22,22 +61,6 @@ describe('formatAge', () => {
 
 describe('formatPrice', () => {
   it('writes the price with its currency per unit', () => {
-    expect(formatPrice(replayLastEvent.data)).toBe('38.415 EUR/MWh');
-  });
-});
-
-describe('toRows', () => {
-  it('puts the newest price first', () => {
-    const older = { ...replayLastEvent, id: 'older' };
-    const newer: SignallogPriceTickV1 = {
-      ...replayLastEvent,
-      id: 'newer',
-      data: { ...replayLastEvent.data, eventTimeUtc: '2027-01-01T00:00:00.000Z' },
-    };
-    expect(toRows([older, newer]).map((row) => row.id)).toEqual(['newer', 'older']);
-  });
-
-  it('keeps every sample of the contract', () => {
-    expect(toRows(fixtureEvents)).toHaveLength(fixtureEvents.length);
+    expect(formatPrice(ttf)).toBe('38.415 EUR/MWh');
   });
 });

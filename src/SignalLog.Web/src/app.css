@@ -49,3 +49,37 @@ main {
   font-size: 0.75rem;
   margin-top: 2rem;
 }
+
+.prices tr.selected {
+  background: #f6f8fa;
+}
+
+.prices tbody tr {
+  cursor: pointer;
+}
+
+/* The instrument is a button for the keyboard, but reads as the text of the row */
+.instrument {
+  background: none;
+  border: none;
+  color: #0969da;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-decoration: underline;
+}
+
+.bars {
+  margin-top: 2rem;
+}
+
+.bars .caption {
+  color: #59636e;
+  font-size: 0.875rem;
+}
+
+/* Lightweight Charts fills its container (autoSize), so the container sets the size */
+.chart {
+  height: 24rem;
+  width: 100%;
+}

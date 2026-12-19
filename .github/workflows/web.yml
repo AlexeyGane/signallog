@@ -1,5 +1,5 @@
 # ADR 0023 — the web UI reaches prod apart from the resources and the function apps. A push to main that changes the
-# web UI, or the contract that it shows, builds the site, uploads it to the Static Web App and checks that the site
+# web UI, or the contracts that it shows or calls, builds the site, uploads it to the Static Web App and checks that the site
 # serves this build. The job signs in with OpenID Connect and no secret as id-signallog-github-prod-web, from the GitHub
 # Environment prod-web, which admits only main and asks no one: the identity may only read the app and the stack and
 # read the deployment token of the app, which the upload needs (ADR 0005). The token is read when the job runs and is
@@ -14,6 +14,7 @@ on:
     paths:
       - 'src/SignalLog.Web/**'
       - 'contracts/schemas/**'
+      - 'contracts/openapi/**'
   # A change to this workflow alone deploys nothing on its merge; run it by hand after the merge
   workflow_dispatch:
 
@@ -70,24 +71,33 @@ jobs:
             exit 1
           fi
 
-      - name: Read the Static Web App from the stack
-        # The stack of iac.yml names the app and its default host name
+      - name: Read the Static Web App and the Query API from the stack
+        # The stack of iac.yml names the app, its default host name and the base URL of the Query API, which the
+        # page calls from the browser (ADR 0024)
         run: |
-          read -r name host < <(az stack group show --name "$STACK" --resource-group "$RESOURCE_GROUP" \
-            --query '[outputs.webApp.value.name, outputs.webApp.value.hostName]' --output tsv | paste -sd ' ')
+          read -r name host query < <(az stack group show --name "$STACK" --resource-group "$RESOURCE_GROUP" \
+            --query '[outputs.webApp.value.name, outputs.webApp.value.hostName, outputs.queryUrl.value]' \
+            --output tsv | paste -sd ' ')
           if [[ -z "$name" || -z "$host" ]]; then
             echo "::error::The stack $STACK names no Static Web App"
             exit 1
           fi
-          echo "Static Web App: $name at https://$host/"
+          if [[ -z "$query" ]]; then
+            echo "::error::The stack $STACK names no Query API (output queryUrl)"
+            exit 1
+          fi
+          echo "Static Web App: $name at https://$host/, Query API: $query"
           echo "WEB_APP_NAME=$name" >> "$GITHUB_ENV"
           echo "WEB_APP_HOST=$host" >> "$GITHUB_ENV"
+          echo "QUERY_URL=$query" >> "$GITHUB_ENV"
 
       - name: Build the web UI
         working-directory: src/SignalLog.Web
         env:
           # The build writes it to version.json, the meta tag build of index.html and the footer of the page
           VITE_BUILD_COMMIT: ${{ github.sha }}
+          # The page reads the prices from it; the build fails without it (vite.config.ts)
+          VITE_QUERY_URL: ${{ env.QUERY_URL }}
         run: |
           npm ci
           npm run build
@@ -140,3 +150,16 @@ jobs:
             echo "### Web UI"
             echo "- https://$WEB_APP_HOST/ serves the build of \`$GITHUB_SHA\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check that the Query API answers the site
+        # The browser reads the prices only if the CORS policy of the gateway names the origin of the site
+        run: |
+          origin="https://$WEB_APP_HOST"
+          headers="$(curl --silent --show-error --fail --output /dev/null --dump-header - --header "Origin: $origin" \
+            "$QUERY_URL/prices/latest")"
+          allowed="$(grep -i '^access-control-allow-origin:' <<< "$headers" | cut -d ' ' -f 2- | tr -d '\r' || true)"
+          if [[ "$allowed" != "$origin" ]]; then
+            echo "::error::$QUERY_URL/prices/latest allows the origin '${allowed:-none}', not $origin"
+            exit 1
+          fi
+          echo "- $QUERY_URL answers $origin (CORS)" >> "$GITHUB_STEP_SUMMARY"

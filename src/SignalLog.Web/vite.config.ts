@@ -1,6 +1,6 @@
 // Vite builds the web UI (ADR 0022); Vitest reads the same file.
 import react from '@vitejs/plugin-react';
-import type { Plugin } from 'vite';
+import { loadEnv, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 // web.yml passes the commit that it builds (ADR 0023); a build without it, on a developer machine, is dev
@@ -25,13 +25,33 @@ function buildVersion(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [react(), buildVersion()],
-  server: {
-    // The fixture imports the samples from contracts/ at the root of the repository
-    fs: { allow: ['../..'] },
-  },
-  test: {
-    environment: 'jsdom',
-  },
+/**
+ * The base URL of the Query API for a build: web.yml passes the output queryUrl of the stack, and npm run dev reads
+ * .env.development. A build without it fails, so that the site never calls a wrong address (ADR 0024).
+ */
+function requireQueryUrl(mode: string): void {
+  const queryUrl = loadEnv(mode, import.meta.dirname, 'VITE_')['VITE_QUERY_URL'] ?? '';
+  // https, a host, a path without a slash at its end, and no query or fragment: the page appends /prices/latest
+  if (!/^https:\/\/[^/?#]+(\/[^?#]*[^/?#])?$/.test(queryUrl)) {
+    throw new Error(`VITE_QUERY_URL must be the https base URL of the Query API, but it is '${queryUrl}'.`);
+  }
+}
+
+export default defineConfig(({ command, mode }) => {
+  if (command === 'build') requireQueryUrl(mode);
+
+  return {
+    plugins: [react(), buildVersion()],
+    server: {
+      // The Query API allows only this origin (CORS), so the server stops instead of moving to another free port;
+      // .vscode/launch.json opens the same address when Visual Studio starts the project.
+      port: 5173,
+      strictPort: true,
+      // The tests import the samples from contracts/ at the root of the repository
+      fs: { allow: ['../..'] },
+    },
+    test: {
+      environment: 'jsdom',
+    },
+  };
 });

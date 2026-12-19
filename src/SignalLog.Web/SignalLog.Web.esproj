@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.VisualStudio.JavaScript.Sdk/1.0.7784132">
+  <!-- The web UI in the solution (JavaScript Project System), so that Visual Studio starts it with the function apps
+       (Multiple startup projects). npm stays the build tool: dotnet build runs neither npm install nor the build
+       script, in CI and on a developer machine; npm ci and the npm scripts of the README do that. -->
+  <PropertyGroup>
+    <ShouldRunNpmInstall>false</ShouldRunNpmInstall>
+    <ShouldRunBuildScript>false</ShouldRunBuildScript>
+    <!-- Start: the Vite server on http://localhost:5173, which reads the Query API of .env.development; Visual Studio
+         then opens that address in the browser of .vscode/launch.json, which it needs to start the project -->
+    <StartupCommand>npm run dev</StartupCommand>
+    <BuildOutputFolder>$(MSBuildProjectDirectory)\dist</BuildOutputFolder>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The analyzers of Directory.Packages.props are for C# only. NuGet rejects them here (NU1012) because the SDK
+         sets the platform None without a version. -->
+    <GlobalPackageReference Remove="@(GlobalPackageReference)" />
+  </ItemGroup>
+</Project>

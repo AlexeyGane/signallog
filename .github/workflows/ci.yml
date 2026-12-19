@@ -142,4 +142,8 @@ jobs:
         run: npm test
 
       - name: Build
+        env:
+          # The build fails without a Query API (vite.config.ts). CI only checks that the page builds, so any address
+          # of the right form does; web.yml builds the site with the queryUrl of the stack
+          VITE_QUERY_URL: https://query.example.invalid/query/v1
         run: npx vite build

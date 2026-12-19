@@ -79,7 +79,7 @@ The project adds or changes these rules:
 
 A rule is not turned off in a file with an `eslint-disable` comment without a reason on the same line, and the review has to accept it. There is no such comment in the code today.
 
-`formatPrice` writes the price as JavaScript writes the number it received. The price of the contract is a JSON number, which TypeScript types as `number`; a fixed number of decimals per instrument is decided with the price chart.
+`formatPrice` writes the price as JavaScript writes the number it received. The price of the contract is a JSON number, which TypeScript types as `number`. The price chart shows as many decimals as the prices of its bars carry (`toPricePrecision` in `bars.ts`), so the contract needs no number of decimals per instrument.
 
 ## 6. Formatting
 

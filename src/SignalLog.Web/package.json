@@ -20,6 +20,7 @@
     "contracts:check": "node scripts/generate-contracts.mjs --check"
   },
   "dependencies": {
+    "lightweight-charts": "^5.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

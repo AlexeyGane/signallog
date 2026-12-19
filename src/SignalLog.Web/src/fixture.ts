@@ -1,13 +1,14 @@
-// Prices for the page until the Query API serves them: the samples of the contract, which the contract tests of
-// the .NET projects validate against the schema.
-import replayLast from '../../../contracts/samples/price-tick/v1/valid-ttf-last.json';
-import unknownFields from '../../../contracts/samples/price-tick/v1/valid-unknown-fields.json';
-import type { SignallogPriceTickV1 } from './contracts/price-tick-v1';
+// Answers of the Query API for the tests: the samples of the contract, which the contract tests of the .NET projects
+// validate against the schemas.
+import bars from '../../../contracts/samples/query/bars/v1/valid-replay.json';
+import latestPrices from '../../../contracts/samples/query/latest-prices/v1/valid-replay.json';
+import type { SignallogQueryBarsV1 } from './contracts/bars-v1';
+import type { SignallogQueryLatestPricesV1 } from './contracts/latest-prices-v1';
 
-// A JSON import types "1.0" as string, not as the literal of the schema: the samples are valid by the tests above
+// A JSON import types "LAST" as string, not as the literal of the schema: the samples are valid by the tests above
 
-/** The LAST price of TTF from the replay source: the sample that a test changes to make its own events. */
-export const replayLastEvent = replayLast as SignallogPriceTickV1;
+/** The latest prices of TTF and Brent from the replay source. */
+export const latestPricesSample = latestPrices as SignallogQueryLatestPricesV1;
 
-/** Every sample of the contract. */
-export const fixtureEvents: readonly SignallogPriceTickV1[] = [replayLastEvent, unknownFields as SignallogPriceTickV1];
+/** Two one-minute bars of TTF from the replay source. */
+export const barsSample = bars as SignallogQueryBarsV1;
