@@ -29,7 +29,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
         - 'azure/login@v3.1.0'
-        - 'azure/static-web-apps-deploy@1a947af9992250f3bc2e68ad0754c0b0c11566c9'
+        - 'azure/static-web-apps-deploy@v1-self-hosted'
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'
@@ -73,9 +73,9 @@ dependencies:
         commit: 'sha1-a641126d1b8aa4d1fa005f4f92df94a3a4c4c906'
         owner_id: 6844498
         repo_id: 210798615
-    'azure/static-web-apps-deploy@1a947af9992250f3bc2e68ad0754c0b0c11566c9':
-        ref: 'v1'
-        commit: 'sha1-1a947af9992250f3bc2e68ad0754c0b0c11566c9'
+    'azure/static-web-apps-deploy@v1-self-hosted':
+        ref: 'v1-self-hosted'
+        commit: 'sha1-bb3e0823fddcb8c7802f28562d613974885851d9'
         owner_id: 6844498
         repo_id: 256014197
     'github/codeql-action@v4.39.6':
