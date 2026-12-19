@@ -2336,6 +2336,28 @@ stability = "pinned"
 note      = "tag v1 = 1a947af; a Docker action whose Dockerfile starts FROM mcr.microsoft.com/appsvc/staticappsclient:stable; inputs skip_app_build, production_branch, azure_static_web_apps_api_token"
 
 [[source]]
+id        = "gh-swa-deploy-action-self-hosted"
+type      = "software"
+title     = "Azure/static-web-apps-deploy, branch v1-self-hosted"
+publisher = "Azure on GitHub"
+url       = "https://github.com/Azure/static-web-apps-deploy/tree/bb3e0823fddcb8c7802f28562d613974885851d9"
+accessed  = "2026-12-19"
+tier      = 1
+stability = "pinned"
+note      = "branch v1-self-hosted = bb3e082 (2024-09-11); action.yml runs docker://mcr.microsoft.com/appsvc/staticappsclient:stable with the entrypoint /entrypoint.sh; inputs skip_app_build, production_branch, azure_static_web_apps_api_token"
+
+[[source]]
+id        = "gh-swa-issue-1828"
+type      = "webpage"
+title     = "static-web-apps-deploy: v1 is both a tag and a branch, so @v1 fails in workflows that use an action lockfile (issue #1828)"
+publisher = "Azure on GitHub"
+url       = "https://github.com/Azure/static-web-apps/issues/1828"
+accessed  = "2026-12-19"
+tier      = 1
+stability = "living"
+note      = "opened 2026-12-07, open without an answer on 2026-12-19; tag v1 = 1a947af, branch v1 = 4d27395; a commit pin does not help; the reporter uses @v1-self-hosted, which runs the same image; issue #1818 (2026-10-20) reports the same"
+
+[[source]]
 id        = "ms-apim-policy-reference"
 type      = "webpage"
 title     = "Azure API Management policy reference"
@@ -2742,6 +2764,17 @@ url       = "https://github.com/github/gh-actions-lock"
 tier      = 1
 stability = "pinned"
 note      = "README and verify/README.md: the verify action checks the downloaded binary against checksums.json; container images are not locked"
+
+[[source]]
+id        = "gh-actions-lock-334"
+type      = "webpage"
+title     = "Support fully qualified refs (refs/tags/, refs/heads/) for tags and branches that share a name (issue #334)"
+publisher = "GitHub"
+url       = "https://github.com/github/gh-actions-lock/issues/334"
+accessed  = "2026-12-19"
+tier      = 1
+stability = "living"
+note      = "opened 2026-12-02, Backlog on 2026-12-19; without a lockfile Actions uses the tag, with a lockfile it refuses the reference; proposes uses: owner/repo@refs/tags/v1"
 
 [[source]]
 id        = "ms-workload-identity-federation"
