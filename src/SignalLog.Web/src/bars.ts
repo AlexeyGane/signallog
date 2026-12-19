@@ -1,6 +1,7 @@
 import type { CandlestickData, UTCTimestamp } from 'lightweight-charts';
 import type { PriceBar } from './contracts/bars-v1';
 import type { BarInterval } from './contracts/query-parameters-v1';
+import { toUtcParts } from './utcTime';
 
 const millisecondsPerSecond = 1000;
 const millisecondsPerMinute = 60 * millisecondsPerSecond;
@@ -50,11 +51,4 @@ export function describeBars(bars: readonly PriceBar[], interval: BarInterval): 
   const [endDate, endTime] = toUtcParts(end);
   const until = endDate === startDate ? endTime : `${endDate} ${endTime}`;
   return `Last ${count} of ${minutes} min with ticks, ${startDate} ${startTime} to ${until} UTC`;
-}
-
-/** The date and the time to the minute of a moment in UTC: ["2026-12-17", "09:13"]. */
-function toUtcParts(time: Date): [date: string, time: string] {
-  // toISOString gives "2026-12-17T09:13:00.000Z": characters 0 to 9 are the date, 11 to 15 the hours and minutes
-  const iso = time.toISOString();
-  return [iso.slice(0, 10), iso.slice(11, 16)];
 }

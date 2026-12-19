@@ -83,3 +83,13 @@ main {
   height: 24rem;
   width: 100%;
 }
+
+/* The notice that the prices are frozen: the colours of the REPLAY badge, which marks the same synthetic prices */
+.notice {
+  background: #fff8c5;
+  border: 1px solid #d4a72c;
+  border-radius: 0.375rem;
+  color: #3b2300;
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+}
