@@ -517,9 +517,10 @@ Describe 'Workflow web.yml (ADR 0023)' {
     }
 
     It 'uploads the build of the job with the action locked to a commit, without building again' {
-        $web | Should -Match '(?m)uses: Azure/static-web-apps-deploy@v1\s*$'
+        # The commit of the tag v1: the action also has a branch v1, so gh actions-lock cannot resolve v1 (ADR 0004)
+        $web | Should -Match '(?m)uses: Azure/static-web-apps-deploy@1a947af9992250f3bc2e68ad0754c0b0c11566c9 # v1\s*$'
         $lock = Get-Content -Raw -LiteralPath (Join-Path -Path $workflows -ChildPath 'actions.lock')
-        $lock | Should -Match "'azure/static-web-apps-deploy@v1':\s+ref: 'v1'\s+commit: 'sha1-[0-9a-f]{40}'"
+        $lock | Should -Match "'azure/static-web-apps-deploy@1a947af9992250f3bc2e68ad0754c0b0c11566c9':\s+ref: '[^']+'\s+commit: 'sha1-1a947af9992250f3bc2e68ad0754c0b0c11566c9'"
         $web | Should -Match '(?m)^          app_location: src/SignalLog.Web/dist\s*$'
         $web | Should -Match '(?m)^          skip_app_build: true\s*$'
         $web | Should -Match '(?m)^          production_branch: main\s*$'
