@@ -312,6 +312,8 @@ FakesAssemblies/
 node_modules/
 # Build output of the web UI (Vite)
 src/SignalLog.Web/dist/
+# Local settings of the web UI, such as another VITE_QUERY_URL (src/SignalLog.Web/.env.development)
+src/SignalLog.Web/.env*.local
 
 # Visual Studio 6 build log
 *.plg

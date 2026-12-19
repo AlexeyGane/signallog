@@ -1,3 +1,6 @@
 dist
 src/contracts
 package-lock.json
+# Written by dotnet build of SignalLog.Web.esproj
+bin
+obj

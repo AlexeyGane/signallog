@@ -496,6 +496,7 @@ Describe 'Workflow web.yml (ADR 0023)' {
         $web | Should -Match '(?s)on:\s+push:\s+branches:\s+- main'
         $web | Should -Match "(?m)^      - 'src/SignalLog.Web/\*\*'\s*$"
         $web | Should -Match "(?m)^      - 'contracts/schemas/\*\*'\s*$"
+        $web | Should -Match "(?m)^      - 'contracts/openapi/\*\*'\s*$"
         $web | Should -Match '(?m)^  workflow_dispatch:\s*$'
         $web | Should -Not -Match 'pull_request:'
         $web | Should -Not -Match "- '.github/workflows/web.yml'"
@@ -532,6 +533,13 @@ Describe 'Workflow web.yml (ADR 0023)' {
 
     It 'reads the app from the output webApp of the stack' {
         $web | Should -Match 'outputs.webApp.value.name, outputs.webApp.value.hostName'
+    }
+
+    It 'builds the page with the Query API of the stack and checks that the API answers the site (AB#95)' {
+        $web | Should -Match 'outputs.webApp.value.hostName, outputs.queryUrl.value'
+        $web | Should -Match 'VITE_QUERY_URL: \$\{\{ env.QUERY_URL \}\}'
+        $web | Should -Match '--header "Origin: \$origin"'
+        $web | Should -Match '"\$allowed" != "\$origin"'
     }
 
     It 'runs bash with pipefail' {

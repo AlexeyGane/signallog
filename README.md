@@ -53,12 +53,16 @@ Build rules applied to every project (`Directory.Build.props`): nullable referen
 
 ### Web UI
 
-`src/SignalLog.Web` is a React project with TypeScript, built by Vite (ADR 0022). It needs Node.js 26 (`.nvmrc`); the page shows the samples of the PriceTick v1 contract until the Query API serves prices. The [TypeScript coding standard](docs/standards/typescript.md) says how the code is written and what checks each rule.
+`src/SignalLog.Web` is a React project with TypeScript, built by Vite (ADR 0022). It needs Node.js 26 (`.nvmrc`). The page reads the latest prices from the Query API when it opens and when Refresh is pressed; a click on an instrument shows its bars in a chart (Lightweight Charts). The [TypeScript coding standard](docs/standards/typescript.md) says how the code is written and what checks each rule.
+
+The base URL of the Query API comes from `VITE_QUERY_URL`. `npm run dev` takes it from `.env.development`, which names the Query API of prod; the gateway allows `http://localhost:5173`. Another API, such as a local one, goes into `.env.development.local`, which git ignores. A build fails without the variable; `web.yml` sets it from the output `queryUrl` of the stack.
+
+The solution holds the project as `SignalLog.Web.esproj`, so Visual Studio starts it with `npm run dev` and opens the page in the browser of `src/SignalLog.Web/.vscode/launch.json`; without that file Visual Studio cannot start the project. Visual Studio takes Node.js from the `PATH` of Windows, not from a shell where a version manager such as fnm set it. The server stops when port 5173 is taken, because the gateway allows only that origin. `dotnet build` runs neither npm install nor the build script: run `npm ci` once before.
 
 ```powershell
 Set-Location -LiteralPath src/SignalLog.Web
 npm ci
-npm run dev              # the page on http://localhost:5173
+npm run dev              # the page on http://localhost:5173, with the Query API of .env.development
 npm run typecheck        # tsc --build over tsconfig.app.json and tsconfig.node.json
 npm run lint             # ESLint with type information; a warning fails too
 npm run format:check     # Prettier; npm run format rewrites the files

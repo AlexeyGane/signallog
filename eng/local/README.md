@@ -141,6 +141,37 @@ latest prices, because the replay prices the front month, which changes at each 
 request units it used: `Read <n> latest prices of <n> instruments for <n> RU`, or `Read <n> bars of 1m of <instrument>
 from <n> documents in <n> partitions for <n> RU`.
 
+## Run everything from Visual Studio
+
+Visual Studio starts the four function apps and the web UI together.
+
+1. Start the platform with `Start-LocalPlatform.ps1`.
+2. Copy `local.settings.example.json` to `local.settings.json` in each function app, as above. When a change adds a
+   setting to an example file, add it to your copy too, because the copy does not change by itself. Since AB#87 the
+   adapter needs `Cosmos__ConnectionString` and `Cosmos__DatabaseName`; without them it stops at start with
+   `Set either the app setting Cosmos__ConnectionString or Cosmos__AccountEndpoint, not both.`
+3. After you add or change a `local.settings.json`, rebuild the solution (**Build > Rebuild Solution**). Visual Studio
+   copies the file to the build output only when it builds the project; a function app without it stops with
+   `Worker runtime cannot be 'None'`.
+4. Run `npm ci` in `src/SignalLog.Web` after every change of `package-lock.json`. Visual Studio runs `npm run dev`
+   with the Node.js of the `PATH` of Windows, so Node.js has to be there, not only in a shell where a version manager
+   such as fnm set it.
+5. In **Solution > Configure Startup Projects**, choose **Multiple startup projects** and set **Start** for
+   SignalLog.Ingress, SignalLog.Adapters, SignalLog.Ingestion, SignalLog.Api and SignalLog.Web. Choose a
+   **Debug Target** for each: the profile of the project for a function app, and `localhost (Edge)` or
+   `localhost (Chrome)` for the web UI. With an empty Debug Target the debugger did not attach to the worker of a
+   function app, and its host stopped after 60 seconds with `Starting worker process failed` and
+   `The operation has timed out`.
+6. Start with F5. The page opens on `http://localhost:5173`.
+
+The page reads the Query API of prod (`.env.development`). To read the local Query API, put
+`VITE_QUERY_URL=http://localhost:7074/v1` into `src/SignalLog.Web/.env.development.local`, which git ignores, and
+start the debugging again: Vite reads the file when it starts. Delete the file to read prod again.
+
+In development React runs each effect twice, so the page cancels its first request. The Query API then stops reading,
+and the debugger breaks on `CosmosOperationCanceledException` as user-unhandled. Continue, or clear
+**Break when this exception type is user-unhandled** in the Exception Settings of that exception.
+
 ## Integration tests
 
 `tests/SignalLog.Ingress.IntegrationTests` sends ticks through the ingress code to the Service Bus emulator and
