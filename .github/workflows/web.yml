@@ -71,12 +71,13 @@ jobs:
             exit 1
           fi
 
-      - name: Read the Static Web App and the Query API from the stack
-        # The stack of iac.yml names the app, its default host name and the base URL of the Query API, which the
-        # page calls from the browser (ADR 0024)
+      - name: Read the Static Web App, the Query API and the live demo API from the stack
+        # The stack of iac.yml names the app, its default host name and the base URLs of the Query API and the live
+        # demo API, which the page calls from the browser (ADR 0024)
         run: |
-          read -r name host query < <(az stack group show --name "$STACK" --resource-group "$RESOURCE_GROUP" \
-            --query '[outputs.webApp.value.name, outputs.webApp.value.hostName, outputs.queryUrl.value]' \
+          read -r name host query demo < <(az stack group show --name "$STACK" --resource-group "$RESOURCE_GROUP" \
+            --query '[outputs.webApp.value.name, outputs.webApp.value.hostName, outputs.queryUrl.value,
+              outputs.demoUrl.value]' \
             --output tsv | paste -sd ' ')
           if [[ -z "$name" || -z "$host" ]]; then
             echo "::error::The stack $STACK names no Static Web App"
@@ -86,10 +87,15 @@ jobs:
             echo "::error::The stack $STACK names no Query API (output queryUrl)"
             exit 1
           fi
-          echo "Static Web App: $name at https://$host/, Query API: $query"
+          if [[ -z "$demo" ]]; then
+            echo "::error::The stack $STACK names no live demo API (output demoUrl)"
+            exit 1
+          fi
+          echo "Static Web App: $name at https://$host/, Query API: $query, live demo API: $demo"
           echo "WEB_APP_NAME=$name" >> "$GITHUB_ENV"
           echo "WEB_APP_HOST=$host" >> "$GITHUB_ENV"
           echo "QUERY_URL=$query" >> "$GITHUB_ENV"
+          echo "DEMO_URL=$demo" >> "$GITHUB_ENV"
 
       - name: Build the web UI
         working-directory: src/SignalLog.Web
@@ -98,6 +104,8 @@ jobs:
           VITE_BUILD_COMMIT: ${{ github.sha }}
           # The page reads the prices from it; the build fails without it (vite.config.ts)
           VITE_QUERY_URL: ${{ env.QUERY_URL }}
+          # The page starts the live demo and sends its heartbeats there; the build fails without it too
+          VITE_DEMO_URL: ${{ env.DEMO_URL }}
         run: |
           npm ci
           npm run build

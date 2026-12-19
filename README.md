@@ -8,7 +8,7 @@ SignalLog ingests futures prices for crude oil, natural gas and LNG from ICE Fut
 
 ## Status
 
-Runs in Azure on synthetic prices. The replay adapter sends ticks through API Management and Service Bus to the ingestion, which stores them in Cosmos DB, and the Query API serves them to the web UI. Between demos the replay adapter is off, so the web UI shows the last prices it sent and says that they are frozen. Push over SignalR, the live demo on demand and adapters for licensed sources come next ([ADR 0024](docs/adr/0024-public-demo-and-cost-guard.md)). Decisions are recorded in [docs/adr](docs/adr/README.md).
+Runs in Azure on synthetic prices. The replay adapter sends ticks through API Management and Service Bus to the ingestion, which stores them in Cosmos DB, and the Query API serves them to the web UI. "Start live demo" on the web UI runs the replay adapter on demand, within a daily quota; between demos it is off, so the web UI shows the last prices it sent and says that they are frozen. Push over SignalR, fault scenarios, invite codes and adapters for licensed sources come next ([ADR 0024](docs/adr/0024-public-demo-and-cost-guard.md)). Decisions are recorded in [docs/adr](docs/adr/README.md).
 
 Web UI: **https://proud-field-04459780f.3.azurestaticapps.net/** (Azure Static Web Apps, [ADR 0016](docs/adr/0016-environments-and-infrastructure-as-code.md)).
 

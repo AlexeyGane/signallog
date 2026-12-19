@@ -13,6 +13,14 @@ The answers of the Query API ([ADR 0024](../docs/adr/0024-public-demo-and-cost-g
 | `GET /v1/prices/latest` | [`schemas/query/latest-prices/v1.json`](schemas/query/latest-prices/v1.json) | [`samples/query/latest-prices/v1/`](samples/query/latest-prices/v1/) | `SignalLog.Contracts`: `LatestPricesResponse`, `InstrumentPrice`, `QueryRoutes` |
 | `GET /v1/instruments/{instrumentId}/bars` | [`schemas/query/bars/v1.json`](schemas/query/bars/v1.json) | [`samples/query/bars/v1/`](samples/query/bars/v1/) | `SignalLog.Contracts`: `BarsResponse`, `PriceBar`, `BarParameters` |
 
+The live demo API ([ADR 0024](../docs/adr/0024-public-demo-and-cost-guard.md)) answers every operation with the same body, with HTTP 200, HTTP 403 or HTTP 409:
+
+| Answer | Schema | Samples | .NET types |
+|---|---|---|---|
+| `GET /v1/demo/status`, `POST /v1/demo/start`, `POST /v1/demo/heartbeat` | [`schemas/demo/status/v1.json`](schemas/demo/status/v1.json) | [`samples/demo/status/v1/`](samples/demo/status/v1/) | `SignalLog.Contracts`: `DemoStatusResponse`, `DemoRoutes` |
+
+Its operations are described in [`openapi/demo-v1.json`](openapi/demo-v1.json); none takes a parameter or a body. The test `DemoContractTests` fails when the document and `DemoRoutes` disagree. The messages of the queue `replay-demo` that run the replay adapter during the demo carry no body: `ReplayDemoSlots` names their slot and message ID, which the API and the adapters share.
+
 The routes and parameters of the Query API are described in [`openapi/query-v1.json`](openapi/query-v1.json), OpenAPI 3.0.3, the latest version that API Management supports in full. API Management imports it and refuses a request whose path or query parameters break it with HTTP 400 before the function is called (`validate-parameters`). The document names the operations and their parameters only; the bodies of the answers are described by the schemas above. The test `QueryOpenApiTests` fails when the document and `QueryRoutes` or `BarParameters` disagree.
 
 ## Reference data

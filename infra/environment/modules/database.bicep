@@ -25,9 +25,9 @@ type containerSpec = {
   includedPaths: { path: string }[]
 }
 
-// The containers of ADR 0008 that the ingestion writes today and the reference containers of ADR 0025;
-// eng/local/cosmos-config.json creates the same ones in the emulator. Each indexes only the paths that the queries
-// filter on.
+// The containers of ADR 0008 that the ingestion writes today, the reference containers of ADR 0025 and the state of the
+// live demo (ADR 0024); eng/local/cosmos-config.json creates the same ones in the emulator. Each indexes only the paths
+// that the queries filter on.
 var containers containerSpec[] = [
   {
     name: 'price-ticks'
@@ -51,6 +51,16 @@ var containers containerSpec[] = [
     // One document per calendar, read by its ID only (ADR 0025): nothing to index
     name: 'business-calendars'
     partitionKeyPath: '/id'
+    includedPaths: []
+  }
+  {
+    // The state of the live demo, one document read and written by its ID only (ADR 0024): nothing to index. Every
+    // write starts its time to live again; after 2 days without a start or a heartbeat its counts and its lease are
+    // of no use, and the next start begins from an empty state
+    name: 'demo'
+    partitionKeyPath: '/id'
+    // 2 days in seconds
+    defaultTtl: 172800
     includedPaths: []
   }
 ]

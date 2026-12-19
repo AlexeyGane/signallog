@@ -1,7 +1,8 @@
 // The resources of one environment in rg-signallog-<env> (ADR 0016): monitoring, the storage of the function apps,
 // messaging, the database, the roles of the people who read its data, the function apps of the ingress, the
 // ingestion, the adapters and the Query API with their roles (ADR 0005, ADR 0006), the gateway with its APIs
-// (ADR 0010, ADR 0024), and the Static Web App of the web UI (ADR 0015).
+// (ADR 0010, ADR 0024), the queue and the state of the live demo (ADR 0024), and the Static Web App of the web UI
+// (ADR 0015).
 // GitHub Actions deploys it as the deployment stack stack-signallog-<env> with the identity of the environment
 // (iac.yml); a pull request shows its what-if. The code of the apps and the site reach the environment with their
 // own workflows (ADR 0023).
@@ -124,6 +125,9 @@ var apiName = 'func-${workload}-api-${environment}-${suffix}'
 // sign in with the identity of the app
 var serviceBusNamespaceSetting = { name: 'ServiceBus__fullyQualifiedNamespace', value: messaging.outputs.hostName }
 
+// The kill switch of the live demo on the API and the adapters (ADR 0024): every deployment turns the demo on again
+var demoEnabledSetting = { name: 'Demo__Enabled', value: 'true' }
+
 // The ingestion gateway (ADR 0010); its API follows the ingress, see ticks-api.bicep
 var tickSchemaName = 'price-tick-v1'
 
@@ -204,9 +208,11 @@ module ingestion 'modules/function-app.bicep' = {
 }
 
 // The adapters send ticks through the gateway with a token of their identity for SignalLog Ingestion API; the owner
-// gives that identity the app role Prices.Publish (Initialize-IngestionApi.ps1). The replay adapter stays disabled:
-// the owner turns it on for a test window with Set-ReplayAdapter.ps1, and the next deployment turns it off again
-// (ADR 0000). It reads the business day calendars and nothing else of the database (ADR 0025)
+// gives that identity the app role Prices.Publish (Initialize-IngestionApi.ps1). The timer of the replay adapter stays
+// disabled: the owner turns it on for a test window with Set-ReplayAdapter.ps1, and the next deployment turns it off
+// again (ADR 0000). While the live demo runs, the function ReplayDemo runs the replay once per message of the queue
+// replay-demo and schedules the next one (ADR 0024). The app reads the business day calendars and the state of the
+// demo and nothing else of the database (ADR 0025, ADR 0024)
 module adapters 'modules/function-app.bicep' = {
   name: 'function-app-adapters'
   params: {
@@ -225,13 +231,22 @@ module adapters 'modules/function-app.bicep' = {
       { name: 'Cosmos__DatabaseName', value: database.outputs.databaseName }
       { name: 'ReplayAdapterSchedule', value: '*/10 * * * * *' }
       { name: 'AzureWebJobs.ReplayAdapter.Disabled', value: 'true' }
+      serviceBusNamespaceSetting
+      // The kill switch of the live demo; Set-LiveDemo.ps1 turns it off and on (ADR 0024)
+      demoEnabledSetting
       // Every request to the gateway logs about a dozen lines at Information, as the ingestion does (ADR 0007)
       { name: 'Logging__LogLevel__System.Net.Http.HttpClient', value: 'Warning' }
     ]
     cosmosAccountName: database.outputs.name
     cosmosDatabaseName: database.outputs.databaseName
     cosmosDataRole: 'reader'
-    cosmosContainerName: 'business-calendars'
+    cosmosContainerNames: [
+      'business-calendars'
+      'demo'
+    ]
+    serviceBusNamespaceName: messaging.outputs.name
+    serviceBusReceiverQueue: messaging.outputs.replayDemoQueueName
+    serviceBusSenderQueue: messaging.outputs.replayDemoQueueName
   }
 }
 
@@ -246,8 +261,9 @@ module web 'modules/static-web-app.bicep' = {
   }
 }
 
-// Reads the prices for the web UI (ADR 0024). Only API Management calls it: App Service authentication accepts only
-// tokens for SignalLog Query of the identity of the gateway, as at the ingress. It only reads the database
+// Reads the prices for the web UI and keeps the lease of the live demo (ADR 0024). Only API Management calls it: App
+// Service authentication accepts only tokens for SignalLog Query of the identity of the gateway, as at the ingress. It
+// reads the database, writes only the container demo, and schedules the slots of the demo on the queue replay-demo
 module api 'modules/function-app.bicep' = {
   name: 'function-app-api'
   params: {
@@ -264,10 +280,18 @@ module api 'modules/function-app.bicep' = {
       { name: 'Cosmos__AccountEndpoint', value: database.outputs.endpoint }
       { name: 'Cosmos__DatabaseName', value: database.outputs.databaseName }
       { name: 'Logging__LogLevel__System.Net.Http.HttpClient', value: 'Warning' }
+      serviceBusNamespaceSetting
+      demoEnabledSetting
+      // The quotas of the live demo in minutes per UTC day (ADR 0024); the owner may change them without a deployment
+      { name: 'Demo__LinkMinutesPerDay', value: '30' }
+      { name: 'Demo__GlobalMinutesPerDay', value: '60' }
     ]
     cosmosAccountName: database.outputs.name
     cosmosDatabaseName: database.outputs.databaseName
     cosmosDataRole: 'reader'
+    cosmosWriterContainerName: 'demo'
+    serviceBusNamespaceName: messaging.outputs.name
+    serviceBusSenderQueue: messaging.outputs.replayDemoQueueName
     authenticationClientId: queryClientId
     authenticationAllowedPrincipalIds: [
       apiManagement.outputs.principalId
@@ -278,6 +302,20 @@ module api 'modules/function-app.bicep' = {
 // The public reads of the web UI on the gateway (ADR 0024); the local Vite server may call them too, for development
 module queryApi 'modules/query-api.bicep' = {
   name: 'query-api'
+  params: {
+    serviceName: apiManagement.outputs.name
+    queryClientId: queryClientId
+    apiHostName: api.outputs.hostName
+    allowedOrigins: [
+      'https://${web.outputs.hostName}'
+      'http://localhost:5173'
+    ]
+  }
+}
+
+// The live demo operations of the web UI on the gateway (ADR 0024), with the same origins as the Query API
+module demoApi 'modules/demo-api.bicep' = {
+  name: 'demo-api'
   params: {
     serviceName: apiManagement.outputs.name
     queryClientId: queryClientId
@@ -320,6 +358,9 @@ output ticksUrl string = ticksApi.outputs.ticksUrl
 
 @description('Base URL of the Query API on the gateway, which the web UI calls (ADR 0024).')
 output queryUrl string = queryApi.outputs.queryUrl
+
+@description('Base URL of the live demo API on the gateway, which the web UI calls (ADR 0024).')
+output demoUrl string = demoApi.outputs.demoUrl
 
 @description('Name and default host name of the Static Web App that web.yml deploys the web UI to (ADR 0023).')
 output webApp { name: string, hostName: string } = {

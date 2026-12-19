@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/AlexeyGane/signallog/main/contracts/schemas/demo/status/v1.json",
+  "title": "signallog.demo.status.v1",
+  "description": "The answer of the live demo API (ADR 0024) to GET /v1/demo/status, POST /v1/demo/start and POST /v1/demo/heartbeat: whether the live demo runs, until when, and how much of the quota of the bare link is left today. The same body comes with HTTP 403 when the quota is spent or the demo is turned off, and with HTTP 409 when a heartbeat finds no running demo. Unknown fields are allowed: additive changes keep the version, clients ignore what they do not know.",
+  "type": "object",
+  "required": ["enabled", "running", "endsUtc", "secondsLeftToday", "availableAgainUtc"],
+  "properties": {
+    "enabled": {
+      "description": "False when the owner has turned the live demo off (kill switch); nobody can start it then.",
+      "type": "boolean"
+    },
+    "running": {
+      "description": "True while a lease is active: the replay adapter sends ticks.",
+      "type": "boolean"
+    },
+    "endsUtc": {
+      "description": "When the running demo stops unless a heartbeat extends it; null when it does not run.",
+      "oneOf": [{ "$ref": "#/$defs/utcTimestamp" }, { "type": "null" }]
+    },
+    "secondsLeftToday": {
+      "description": "Seconds of the live demo that the bare link may still start or extend today (UTC day), within the global cap.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "availableAgainUtc": {
+      "description": "When the quota is spent: the start of the next UTC day, when it is available again; otherwise null.",
+      "oneOf": [{ "$ref": "#/$defs/utcTimestamp" }, { "type": "null" }]
+    }
+  },
+  "$defs": {
+    "utcTimestamp": {
+      "description": "RFC 3339 timestamp in UTC with a trailing Z (ADR 0017).",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,7})?Z$"
+    }
+  }
+}

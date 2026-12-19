@@ -1,0 +1,126 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { DemoAnswer, DemoApi } from './demoApi';
+import { activityEvents, describeDemoFailure, heartbeatIntervalMilliseconds, isIdle, isRunning } from './liveDemo';
+import { loading, type Load } from './load';
+
+// The time of the last activity is kept to the second it matters: a pointer that moves keeps it within this much, so
+// the page does not render again on every move
+const activityResolutionMilliseconds = 5 * 1000;
+
+/** What the page knows of the live demo, and how it starts it. */
+export interface LiveDemo {
+  /** The last answer of the live demo API, or the read that is under way or failed. */
+  readonly answer: Load<DemoAnswer>;
+
+  /** True while the demo runs at the moment now. */
+  readonly running: boolean;
+
+  /** True when the visitor has been away for the idle time: the tab sends no heartbeats. */
+  readonly idle: boolean;
+
+  /** True while the document is visible (Page Visibility API). */
+  readonly visible: boolean;
+
+  /** True while a start is under way, so the button can't send it twice. */
+  readonly starting: boolean;
+
+  /** Starts the live demo, or joins the one that runs, and counts as activity. */
+  readonly start: () => void;
+}
+
+/**
+ * The live demo as ADR 0024 decides it for the browser: reads its status when the page opens, starts it on request,
+ * and sends a heartbeat once a minute, and at once when the tab becomes visible again, but only while the demo runs,
+ * the tab is visible and the visitor is not idle. A hidden or forgotten tab sends nothing, so the server ends the lease
+ * within its heartbeat window. The server checks every limit again; the browser's checks only save money.
+ */
+export function useLiveDemo(api: DemoApi, now: Date): LiveDemo {
+  const [answer, setAnswer] = useState<Load<DemoAnswer>>(loading);
+  const [starting, setStarting] = useState(false);
+  const [visible, setVisible] = useState(() => document.visibilityState === 'visible');
+  const [lastActivity, setLastActivity] = useState(() => new Date());
+  const lastHeartbeat = useRef(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void api.getStatus(controller.signal).then(
+      (read) => {
+        if (!controller.signal.aborted) setAnswer({ status: 'loaded', value: read });
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted) setAnswer({ status: 'failed', message: describeDemoFailure(error) });
+      },
+    );
+    return () => {
+      controller.abort();
+    };
+  }, [api]);
+
+  useEffect(() => {
+    const onVisibility = () => {
+      setVisible(document.visibilityState === 'visible');
+    };
+    const onActivity = () => {
+      setLastActivity((last) => {
+        const time = Date.now();
+        return time - last.getTime() < activityResolutionMilliseconds ? last : new Date(time);
+      });
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    for (const name of activityEvents) window.addEventListener(name, onActivity, { passive: true });
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      for (const name of activityEvents) window.removeEventListener(name, onActivity);
+    };
+  }, []);
+
+  const running = answer.status === 'loaded' && isRunning(answer.value.status, now);
+  const idle = isIdle(lastActivity, now);
+
+  useEffect(() => {
+    if (!running || !visible || idle) return;
+
+    const controller = new AbortController();
+    const beat = () => {
+      lastHeartbeat.current = Date.now();
+      void api.heartbeat(controller.signal).then(
+        (read) => {
+          if (!controller.signal.aborted) setAnswer({ status: 'loaded', value: read });
+        },
+        () => {
+          // A lost heartbeat is not shown: the next one comes within the heartbeat window, and the lease ends by itself
+          // if none does
+        },
+      );
+    };
+
+    // At once when the tab has become visible or the visitor is back, unless a start or a heartbeat has just been sent
+    if (Date.now() - lastHeartbeat.current >= heartbeatIntervalMilliseconds) beat();
+    const timer = setInterval(beat, heartbeatIntervalMilliseconds);
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [api, running, visible, idle]);
+
+  const start = useCallback(() => {
+    setLastActivity(new Date());
+    setStarting(true);
+    lastHeartbeat.current = Date.now();
+    void api
+      .start(new AbortController().signal)
+      .then(
+        (read) => {
+          setAnswer({ status: 'loaded', value: read });
+        },
+        (error: unknown) => {
+          setAnswer({ status: 'failed', message: describeDemoFailure(error) });
+        },
+      )
+      .finally(() => {
+        setStarting(false);
+      });
+  }, [api]);
+
+  return { answer, running, idle, visible, starting, start };
+}

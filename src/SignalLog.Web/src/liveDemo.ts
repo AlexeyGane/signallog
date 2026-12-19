@@ -1,0 +1,46 @@
+import type { SignallogDemoStatusV1 } from './contracts/demo-status-v1';
+import { DemoApiError } from './demoApi';
+
+/**
+ * How often a visible tab whose visitor is active sends a heartbeat: once a minute (ADR 0024), well inside the
+ * heartbeat window of 3 minutes after which the server ends the lease.
+ * See https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/.
+ */
+export const heartbeatIntervalMilliseconds = 60 * 1000;
+
+/**
+ * A visible tab whose visitor has not moved the pointer, typed, scrolled or touched the page for 15 minutes stops
+ * sending heartbeats and offers to resume (ADR 0024), so a forgotten tab does not keep the demo running.
+ */
+export const idleAfterMilliseconds = 15 * 60 * 1000;
+
+/**
+ * How often the page reads the prices while the demo runs and the tab is visible: every 10 seconds, as often as the
+ * replay adapter sends ticks. When the demo does not run, the page does not poll (ADR 0024).
+ */
+export const pricePollMilliseconds = 10 * 1000;
+
+/** The events that count as the visitor being active. */
+export const activityEvents = ['pointermove', 'pointerdown', 'keydown', 'scroll', 'touchstart', 'wheel'] as const;
+
+/** True while the demo runs at the moment now: the server says so and its lease has not ended yet. */
+export function isRunning(status: SignallogDemoStatusV1, now: Date): boolean {
+  return status.running && status.endsUtc !== null && Date.parse(status.endsUtc) > now.getTime();
+}
+
+/** True when the visitor's last activity is longer ago than the idle time. */
+export function isIdle(lastActivity: Date, now: Date): boolean {
+  return now.getTime() - lastActivity.getTime() > idleAfterMilliseconds;
+}
+
+const secondsPerMinute = 60;
+
+/** Whole minutes in a number of seconds, rounded down, for the quota left today. */
+export function wholeMinutes(seconds: number): number {
+  return Math.floor(seconds / secondsPerMinute);
+}
+
+/** The message that the page shows when a request of the live demo fails. */
+export function describeDemoFailure(error: unknown): string {
+  return error instanceof DemoApiError ? error.message : 'The live demo API could not be reached.';
+}

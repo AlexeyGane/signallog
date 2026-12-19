@@ -12,4 +12,13 @@ public static class AppSettings
 
     /// <summary>The limits of a request, bound to <see cref="Core.QueryOptions"/>.</summary>
     public const string Query = "Query";
+
+    /// <summary>The numbers of the live demo and its kill switch, bound to <see cref="Core.DemoOptions"/>.</summary>
+    public const string Demo = "Demo";
+
+    /// <summary>
+    /// The Service Bus namespace (<c>ServiceBus__fullyQualifiedNamespace</c> in Azure, a connection string locally),
+    /// where the API schedules the slots of the replay adapter (ADR 0024).
+    /// </summary>
+    public const string ServiceBus = "ServiceBus";
 }

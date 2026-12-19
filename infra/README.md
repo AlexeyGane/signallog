@@ -5,7 +5,7 @@ The Azure resources of SignalLog in Bicep ([ADR 0016](../docs/adr/0016-environme
 | Folder | Scope | Deployed by |
 |---|---|---|
 | `subscription` | the subscription: one resource group per environment, their tags, the monthly budget and the identities of GitHub Actions | the subscription owner, with `eng/azure/Deploy-AzureSubscription.ps1` |
-| `environment` | one environment in `rg-signallog-<env>`: monitoring, storage, Service Bus, Cosmos DB, the function apps of the ingress, the ingestion, the adapters and the Query API, and the Static Web App of the web UI | GitHub Actions, with `.github/workflows/iac.yml`, after the owner approves the run; the code of the function apps with `.github/workflows/functions.yml` and the web UI with `.github/workflows/web.yml` ([ADR 0023](../docs/adr/0023-deployment-pipelines.md)) |
+| `environment` | one environment in `rg-signallog-<env>`: monitoring, storage, Service Bus, Cosmos DB, the function apps of the ingress, the ingestion, the adapters and the Query API, the APIs of the gateway, and the Static Web App of the web UI | GitHub Actions, with `.github/workflows/iac.yml`, after the owner approves the run; the code of the function apps with `.github/workflows/functions.yml` and the web UI with `.github/workflows/web.yml` ([ADR 0023](../docs/adr/0023-deployment-pipelines.md)) |
 
 `bicepconfig.json` raises the linter rules that guard against mistakes to errors. CI compiles every `.bicep` and `.bicepparam` file under `infra` with a pinned Bicep version and fails on any error.
 
@@ -108,7 +108,7 @@ pwsh -File eng/azure/Initialize-IngressApplication.ps1
 
 The script prints the client ID that `prod.bicepparam` names in `ingressClientId`.
 
-The adapters read the business day calendars with Cosmos DB Built-in Data Reader on the container `business-calendars` only, which their app settings name with the endpoint and the database ([ADR 0025](../docs/adr/0025-reference-data-and-market-calendars.md)).
+The adapters read the business day calendars and the state of the live demo with Cosmos DB Built-in Data Reader on the containers `business-calendars` and `demo` only, which their app settings name with the endpoint and the database ([ADR 0025](../docs/adr/0025-reference-data-and-market-calendars.md), [ADR 0024](../docs/adr/0024-public-demo-and-cost-guard.md)).
 
 The instance memory of each app is set in `main.bicep`: 512 MB for the ingress, the adapters and the Query API, 2,048 MB for the ingestion until the story *Ingestion handles a high tick rate* measures it ([ADR 0016, Query API](../docs/adr/0016-environments-and-infrastructure-as-code.md#query-api-revision-7)).
 
@@ -135,6 +135,25 @@ The merge that added the code also added the app to `functionApps`, an output of
 gh workflow run functions.yml --ref main --repo AlexeyGane/signallog
 ```
 
+### Live demo
+
+"Start live demo" on the web UI runs the replay adapter for everyone with the link, within a quota ([ADR 0024, revision 1](../docs/adr/0024-public-demo-and-cost-guard.md)). The function app of the API keeps the lease in the container `demo` (one document, Cosmos DB Built-in Data Contributor on that container only) and schedules the next slot of 10 seconds on the Service Bus queue `replay-demo`. The function `ReplayDemo` of the adapters runs the replay once per message and, while the lease lasts, schedules the next one; the message ID names the slot, so duplicate detection keeps one message per slot. The adapters read the container `demo` and receive and send on the queue, nothing more. Visitors call the API through API Management, under `demo/v1`, as they call the Query API under `query/v1`; the output `demoUrl` of the stack holds its base URL, which `web.yml` builds into the site.
+
+| Operation | What it does |
+|---|---|
+| `GET {demoUrl}/status` | Whether the demo runs, until when, and the seconds of the quota left today (`contracts/schemas/demo/status/v1.json`) |
+| `POST {demoUrl}/start` | Starts the demo, or joins the one that runs. HTTP 403 with the same body when the quota is spent or the demo is turned off |
+| `POST {demoUrl}/heartbeat` | Keeps the running demo running for 3 more minutes. HTTP 409 when no demo runs |
+
+The numbers are app settings of the API, which you may change without a deployment; each change restarts the app: `Demo__LinkMinutesPerDay` (30) and `Demo__GlobalMinutesPerDay` (60) in `main.bicep`, and `Demo__HeartbeatWindow` (00:03:00) and `Demo__LeaseLength` (01:00:00) by default in the code. To turn the demo off at once, and on again:
+
+```powershell
+pwsh -File eng/azure/Set-LiveDemo.ps1 -State Off
+pwsh -File eng/azure/Set-LiveDemo.ps1 -State On
+```
+
+The script sets `Demo__Enabled` on the API and the adapters. The next deployment turns the demo on again.
+
 ### Ingestion gateway
 
 API Management on the Consumption tier is the only way in: it checks the token of the producer and its app role `Prices.Publish`, then the tick against the schema, and calls the ingress with its own identity, the only one that the ingress accepts ([ADR 0010, The gateway in Azure](../docs/adr/0010-api-management-ingestion-gateway.md#gateway-in-azure-revision-2)). As an owner of the directory, create the app registration *SignalLog Ingestion API*, which gives you the role too:
@@ -151,7 +170,7 @@ To check the whole path, send one tick through the gateway with your own token a
 pwsh -File eng/azure/Send-TestTick.ps1
 ```
 
-The replay adapter is deployed with its function disabled. Turn it on for a few minutes, here five; the next deployment turns it off as well:
+The timer of the replay adapter is deployed disabled; the live demo runs the replay through its own function (see [Live demo](#live-demo)). Turn the timer on for a few minutes, here five; the next deployment turns it off as well:
 
 ```powershell
 pwsh -File eng/azure/Set-ReplayAdapter.ps1 -State On -Minutes 5

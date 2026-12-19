@@ -23,4 +23,18 @@ public static class AppSettings
     /// Without it the host reports, when it indexes the function, that the expression does not resolve to a value.
     /// </summary>
     public const string ReplayAdapterSchedule = nameof(ReplayAdapter) + "Schedule";
+
+    /// <summary>
+    /// The Service Bus namespace of the queue replay-demo (ADR 0024), for its trigger and for the sender that schedules
+    /// the next slot: the setting itself holds a connection string locally (the emulator); in Azure
+    /// <c>ServiceBus__fullyQualifiedNamespace</c> names the namespace, and the system-assigned managed identity signs
+    /// in (ADR 0005).
+    /// </summary>
+    public const string ServiceBus = "ServiceBus";
+
+    /// <summary>
+    /// The kill switch of the live demo, bound to <see cref="DemoSwitch"/>: <c>Demo__Enabled</c>, the same setting as
+    /// on the API, set by eng/azure/Set-LiveDemo.ps1.
+    /// </summary>
+    public const string Demo = "Demo";
 }
