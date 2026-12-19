@@ -54,9 +54,14 @@ BeforeAll {
 Describe 'Workflow <Name>' -ForEach $workflows {
     It 'names a release tag in every uses: line, not a branch or a commit SHA' {
         foreach ($reference in @(Get-ActionReference $Path)) {
-            # vMAJOR.MINOR.PATCH, or only vMAJOR where the action publishes no other tag (static-web-apps-deploy);
-            # a prefix such as verify/ is part of the tag name of gh-actions-lock
-            $reference.Ref | Should -Match '^(?:[a-z]+/)?v\d+(?:\.\d+\.\d+)?$' -Because "$($reference.Step) in $Name"
+            # The one exception (ADR 0004): Azure/static-web-apps-deploy has a tag v1 and a branch v1 at different
+            # commits and no other release tag, so its uses: line names the commit of the tag v1
+            if ($reference.Action -eq 'Azure/static-web-apps-deploy') {
+                $reference.Ref | Should -Be '1a947af9992250f3bc2e68ad0754c0b0c11566c9' -Because "the commit of the tag v1 of $($reference.Step) in $Name"
+                continue
+            }
+            # vMAJOR.MINOR.PATCH; a prefix such as verify/ is part of the tag name of gh-actions-lock
+            $reference.Ref | Should -Match '^(?:[a-z]+/)?v\d+\.\d+\.\d+$' -Because "$($reference.Step) in $Name"
         }
     }
     It 'uses one version for all steps of the same action' {
