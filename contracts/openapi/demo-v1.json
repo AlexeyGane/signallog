@@ -1,0 +1,52 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "SignalLog demo v1",
+    "version": "1",
+    "description": "The live demo API of the public demo (ADR 0024): anyone with the link starts the live demo and keeps it running with heartbeats, within the quota of the bare link and the global cap. No operation takes a parameter or a body. Every answer is described by the JSON Schema contracts/schemas/demo/status/v1.json."
+  },
+  "paths": {
+    "/status": {
+      "get": {
+        "operationId": "get-demo-status",
+        "summary": "Get whether the live demo runs and the quota left today",
+        "responses": {
+          "200": {
+            "description": "The status: contracts/schemas/demo/status/v1.json."
+          }
+        }
+      }
+    },
+    "/start": {
+      "post": {
+        "operationId": "start-demo",
+        "summary": "Start the live demo, or join the one that runs",
+        "responses": {
+          "200": {
+            "description": "The demo runs: contracts/schemas/demo/status/v1.json."
+          },
+          "403": {
+            "description": "The quota is spent or the demo is turned off: contracts/schemas/demo/status/v1.json."
+          }
+        }
+      }
+    },
+    "/heartbeat": {
+      "post": {
+        "operationId": "heartbeat-demo",
+        "summary": "Keep the running live demo running",
+        "responses": {
+          "200": {
+            "description": "The demo runs: contracts/schemas/demo/status/v1.json."
+          },
+          "403": {
+            "description": "The quota is spent or the demo is turned off: contracts/schemas/demo/status/v1.json."
+          },
+          "409": {
+            "description": "No demo runs: contracts/schemas/demo/status/v1.json."
+          }
+        }
+      }
+    }
+  }
+}

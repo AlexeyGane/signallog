@@ -31,4 +31,13 @@ public static class CosmosResources
 
     /// <summary>The partition key of <see cref="BusinessCalendars"/>: the document id.</summary>
     public const string BusinessCalendarsPartitionKeyPath = "/id";
+
+    /// <summary>
+    /// The state of the live demo (ADR 0024): one document, <see cref="DemoStateDocument.StateId"/>, that the API
+    /// writes and the replay adapter reads.
+    /// </summary>
+    public const string Demo = "demo";
+
+    /// <summary>The partition key of <see cref="Demo"/>: the document id.</summary>
+    public const string DemoPartitionKeyPath = "/id";
 }

@@ -26,19 +26,26 @@ function buildVersion(): Plugin {
 }
 
 /**
- * The base URL of the Query API for a build: web.yml passes the output queryUrl of the stack, and npm run dev reads
- * .env.development. A build without it fails, so that the site never calls a wrong address (ADR 0024).
+ * The base URLs of the Query API and the live demo API for a build: web.yml passes the outputs queryUrl and demoUrl of
+ * the stack, and npm run dev reads .env.development. A build without them fails, so that the site never calls a wrong
+ * address (ADR 0024).
  */
-function requireQueryUrl(mode: string): void {
-  const queryUrl = loadEnv(mode, import.meta.dirname, 'VITE_')['VITE_QUERY_URL'] ?? '';
-  // https, a host, a path without a slash at its end, and no query or fragment: the page appends /prices/latest
-  if (!/^https:\/\/[^/?#]+(\/[^?#]*[^/?#])?$/.test(queryUrl)) {
-    throw new Error(`VITE_QUERY_URL must be the https base URL of the Query API, but it is '${queryUrl}'.`);
+function requireApiUrls(mode: string): void {
+  const env = loadEnv(mode, import.meta.dirname, 'VITE_');
+  for (const [name, api] of [
+    ['VITE_QUERY_URL', 'the Query API'],
+    ['VITE_DEMO_URL', 'the live demo API'],
+  ] as const) {
+    const url = env[name] ?? '';
+    // https, a host, a path without a slash at its end, and no query or fragment: the page appends the operation
+    if (!/^https:\/\/[^/?#]+(\/[^?#]*[^/?#])?$/.test(url)) {
+      throw new Error(`${name} must be the https base URL of ${api}, but it is '${url}'.`);
+    }
   }
 }
 
 export default defineConfig(({ command, mode }) => {
-  if (command === 'build') requireQueryUrl(mode);
+  if (command === 'build') requireApiUrls(mode);
 
   return {
     plugins: [react(), buildVersion()],

@@ -1,0 +1,37 @@
+<policies>
+  <inbound>
+    <base />
+    <!-- First, so that it answers the preflight requests too; only the site and the local Vite server may call. The web
+         UI sends POST without a body or headers of its own, a simple request, so browsers send no preflight for it -->
+    <cors allow-credentials="false" terminate-unmatched-request="true">
+      <allowed-origins>
+__ORIGINS__
+      </allowed-origins>
+      <allowed-methods preflight-result-max-age="3600">
+        <method>GET</method>
+        <method>POST</method>
+      </allowed-methods>
+      <allowed-headers>
+        <header>traceparent</header>
+        <header>tracestate</header>
+      </allowed-headers>
+    </cors>
+    <!-- Before the backend: the operations of contracts/openapi/demo-v1.json take no parameter, and parameters that the
+         document does not name are let through, as on the Query API -->
+    <validate-parameters specified-parameter-action="prevent" unspecified-parameter-action="ignore" />
+    <authentication-managed-identity resource="__QUERY_CLIENT_ID__" />
+  </inbound>
+  <backend>
+    <!-- The Consumption tier counts no key per caller (ADR 0024): this caps the calls in flight; the quotas of the
+         demo are counted by the function app -->
+    <limit-concurrency key="demo-v1" max-count="__MAX_CONCURRENCY__">
+      <forward-request timeout="20" />
+    </limit-concurrency>
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

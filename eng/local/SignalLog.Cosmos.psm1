@@ -245,6 +245,35 @@ function Sync-CosmosReferenceData {
     }
 }
 
+function Remove-CosmosDocument {
+    <#
+    .SYNOPSIS
+        Deletes one document of a container signed with the master key; true when it was deleted, false when there
+        was none.
+    .PARAMETER PartitionKey
+        The value of the partition key of the document; the ID where the container is keyed by ID.
+    #>
+    param(
+        [Parameter(Mandatory)] [Uri] $Endpoint,
+        [Parameter(Mandatory)] [string] $Key,
+        [Parameter(Mandatory)] [string] $Database,
+        [Parameter(Mandatory)] [string] $Container,
+        [Parameter(Mandatory)] [string] $Id,
+        [Parameter(Mandatory)] [string] $PartitionKey
+    )
+
+    $link = "dbs/$Database/colls/$Container/docs/$Id"
+    $headers = @{ 'x-ms-documentdb-partitionkey' = (ConvertTo-Json -InputObject @($PartitionKey) -Compress) }
+    $response = Send-CosmosRequest -Endpoint $Endpoint -Key $Key -Method 'DELETE' -ResourceType 'docs' `
+        -ResourceLink $link -Path $link -Headers $headers
+    if ($response.StatusCode -eq 404) { return $false }
+    if ($response.StatusCode -ge 400) {
+        throw "Cosmos DB answered $($response.StatusCode) to the delete of $Container/$Id`: $($response.Content)"
+    }
+
+    return $true
+}
+
 function Get-CosmosDocumentId {
     <# The IDs of all documents of a container, page by page, with a query across its partitions. #>
     param(
@@ -274,4 +303,4 @@ function Get-CosmosDocumentId {
 }
 
 Export-ModuleMember -Function Get-CosmosAuthorization, Get-CosmosContainerBody, Initialize-CosmosResource, `
-    Get-ReferenceDocument, Sync-CosmosReferenceData
+    Get-ReferenceDocument, Sync-CosmosReferenceData, Remove-CosmosDocument
