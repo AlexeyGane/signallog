@@ -109,13 +109,13 @@ They are therefore different instruments: `NDEX.TFM.<period>` and `IFEU.TFN.<per
 
 **Nasdaq Commodities** is no longer a relevant venue: Euronext completed the acquisition of its Nordic power futures business in July 2025.[^fow-2025-07-31-euronext] An earlier agreement under which EEX would have acquired that business was terminated on 2024-06-26.[^eex-2024-06-26-nasdaq]
 
-## 5. Lessons from production data formats
+## 5. Requirements from energy data formats
 
-Former employer data seen by the project author (volume forecasts and deal prices, not market data) is **not** used in SignalLog: it is confidential and it is not market data. It confirmed requirements that the model must support:
+Energy data outside the exchange feeds above, such as hub codes, product units and delivery periods, adds requirements that the model must support:
 
 - **Units and currencies per product.** Some gas products are quoted in pence per therm, not in pounds (**Inferred** for ICE UK NBP; to verify in the contract specification before such a product is added). A currency `GBX` and unit `therm` would be required.
-- **Effective-dated [reference data](glossary.md#reference-data).** Hub codes change: French gas zones were merged into a single trading point (**Inferred**: November 2018; to verify), yet older data still carried the old zone codes. Hub reference data needs validity dates, like market conventions in ADR 0017.
-- **Delivery periods as start and end dates.** Forecast observations carried a start and an end date per period, which matches the [extent](glossary.md#extent) of a `DeliveryPeriod` in ADR 0014.
+- **Effective-dated [reference data](glossary.md#reference-data).** Hub codes change: French gas zones were merged into a single trading point (**Inferred**: November 2018; to verify), so data recorded before a merge carries codes that no longer exist. Hub reference data needs validity dates, like market conventions in ADR 0017.
+- **Delivery periods as start and end dates.** A delivery period is stored as a start and an end date, which matches the [extent](glossary.md#extent) of a `DeliveryPeriod` in ADR 0014.
 - **IEC 62325 (ENTSO-E).** The IEC framework for energy market communications; ENTSO-E's library lists IEC 62325-451-6 for the publication of market information, which the Transparency Platform uses.[^entsoe-edi-library] Relevant only if power enters scope.
 
 ## 6. Open questions

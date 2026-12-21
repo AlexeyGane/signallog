@@ -557,6 +557,13 @@
                             Tags               = 'BR-PRICE-01'
                             AcceptanceCriteria = 'The day-ahead example on the tenors page shows its currency and unit (EUR/MWh); a search of the documentation finds no other price, tick size or quantity whose unit is missing from the number itself, its column header or its row label; the documentation standard has a writing rule for it; the strict site build passes.'
                         }
+                        @{
+                            Type               = 'User Story'
+                            Title              = 'Remove the former employer data from the market data sources page'
+                            Area               = 'Architecture'
+                            Tags               = 'ADR-0011; BR-SRC-02'
+                            AcceptanceCriteria = 'docs/domain/market-data-sources.md no longer says which data of a former employer the author saw or what it contained.<br><br>Section 5 is renamed "Requirements from energy data formats" and keeps its requirements (units and currencies per product, effective-dated hub codes, delivery periods as start and end dates, IEC 62325) without that origin.<br><br>The link in docs/note.md points to the new anchor of section 5.<br><br>A search of the repository finds no other description of former employer data; BR-SRC-02 keeps its general rule.<br><br>The strict site build and eng/docs/check_references.py pass.'
+                        }
                     )
                 }
                 @{
