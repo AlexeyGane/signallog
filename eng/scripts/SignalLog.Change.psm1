@@ -18,6 +18,11 @@ Set-StrictMode -Version Latest
 
 $script:Ctx = $null
 
+# The Azure DevOps token stays inside the module and is never part of the context: the context is returned and
+# shown on the console when a caller forgets | Out-Null, and Format-List or ConvertTo-Json would show any
+# property of it.
+$script:BoardToken = $null
+
 # An Azure CLI access token lives about an hour; a change run can wait many hours for the owner's merge.
 # The token is taken again when it is older than this, and once more when Azure DevOps answers with a
 # sign-in page instead of JSON.
@@ -30,6 +35,8 @@ function Initialize-ChangeContext {
     <#
     .SYNOPSIS
         Sets the repository, board and site the module works with, and gets an Azure DevOps token.
+    .OUTPUTS
+        The context. It holds no token, so it is safe to show on the console.
     #>
     [CmdletBinding()]
     param(
@@ -44,6 +51,7 @@ function Initialize-ChangeContext {
     if (-not $Staging) { throw 'Staging is required: the folder with the scripts and evidence of the change.' }
     $fromAz = -not $Token
     if ($fromAz) { $Token = Get-AzDevOpsToken }
+    $script:BoardToken = $Token
     $script:Ctx = [pscustomobject]@{
         Repository   = $Repository
         Owner        = $Repository.Split('/')[0]
@@ -53,7 +61,6 @@ function Initialize-ChangeContext {
         BaseUrl      = "https://dev.azure.com/$Organization/$Project"
         SiteUrl      = $SiteUrl.TrimEnd('/')
         Staging      = $Staging
-        Headers      = $(if ($Token) { @{ Authorization = "Bearer $Token" } } else { @{} })
         TokenFromAz  = $fromAz
         TokenTaken   = Get-Date
     }
@@ -70,7 +77,7 @@ function Update-BoardToken {
     <# Takes a new Azure DevOps token from the Azure CLI. A token given for tests is never replaced. #>
     $ctx = Get-ChangeContext
     if (-not $ctx.TokenFromAz) { return $false }
-    $ctx.Headers = @{ Authorization = "Bearer $(Get-AzDevOpsToken)" }
+    $script:BoardToken = Get-AzDevOpsToken
     $ctx.TokenTaken = Get-Date
     Write-Host '    ~ Azure DevOps token renewed' -ForegroundColor DarkGray
     return $true
@@ -79,6 +86,12 @@ function Update-BoardToken {
 function Get-ChangeContext {
     if (-not $script:Ctx) { throw 'Call Initialize-ChangeContext first.' }
     return $script:Ctx
+}
+
+function Get-BoardHeader {
+    # Built for each request from the token inside the module, so the header never sits in the context
+    if (-not $script:BoardToken) { return @{} }
+    return @{ Authorization = "Bearer $script:BoardToken" }
 }
 
 function Write-ChangeStep([string] $Text) { Write-Host ''; Write-Host "==> $Text" -ForegroundColor Cyan }
@@ -126,7 +139,7 @@ function Invoke-BoardApi {
     $ctx = Get-ChangeContext
     if ($ctx.TokenFromAz -and ((Get-Date) - $ctx.TokenTaken).TotalMinutes -ge $script:TokenMaxAgeMinutes) { Update-BoardToken | Out-Null }
     $uri = if ($Path -like 'https://*') { $Path } else { "$($ctx.BaseUrl)/_apis/$Path" }
-    $request = @{ Method = $Method; Uri = $uri; Headers = $ctx.Headers; ContentType = $ContentType }
+    $request = @{ Method = $Method; Uri = $uri; Headers = (Get-BoardHeader); ContentType = $ContentType }
     if ($InFile) { $request.InFile = $InFile }
     elseif ($null -ne $Body) {
         $json = if ($Body -is [string]) { $Body } else { ConvertTo-Json -InputObject $Body -Depth 10 }
@@ -135,7 +148,7 @@ function Invoke-BoardApi {
     $response = Invoke-BoardRequest -Request $request
     # With an expired or missing token Azure DevOps answers 203 with its sign-in page (HTML), not JSON
     if ($response -is [string] -and (Update-BoardToken)) {
-        $request.Headers = $ctx.Headers
+        $request.Headers = Get-BoardHeader
         $response = Invoke-BoardRequest -Request $request
     }
     if ($response -is [string]) { throw "Azure DevOps answered $Method $uri with a page instead of JSON (expired or missing token?). Run az login and start the script again." }
@@ -896,9 +909,13 @@ function Invoke-Change {
           Workflow      workflow file deployed on main (default docs.yml; $null = no deployment)
           Published     URL named in the result comment
           ResultChecks  scriptblock returning an ordered dictionary name -> bool or scriptblock
+          Session       optional https URL of the Claude session that made the change: the Claude-Session trailer
+                        of the commit and the last line of the pull request; without it neither is written
     #>
     param([Parameter(Mandatory)] [hashtable] $Change)
     $ctx = Get-ChangeContext
+    $session = [string] $Change['Session']
+    if ($session -and $session -notlike 'https://*') { throw "Session must be an https URL: $session" }
 
     Write-ChangeStep '1. Work item'
     $id = Resolve-ChangeWorkItem -Change $Change
@@ -910,7 +927,8 @@ function Invoke-Change {
     $files = $Change.Files
     $evidenceMarker = "[evidence AB#$id]"
     $resultMarker = "[result AB#$id]"
-    $trailer = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`nClaude-Session: https://claude.ai/code/session_01RLzhf5iziPxvCyLkZjanXQ"
+    $trailer = 'Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>'
+    if ($session) { $trailer += "`nClaude-Session: $session" }
 
     $merged = Get-ChangePullRequest -Branch $branch -State merged
     $open = Get-ChangePullRequest -Branch $branch -State open
@@ -950,7 +968,9 @@ function Invoke-Change {
         Write-ChangeStep '4. Signed commit and pull request'
         $message = "$title`n`n$((Expand-ChangeText $Change.CommitBody $values).Trim())`n`nWork item: AB#$id`n`n$trailer"
         New-SignedCommit -Branch $branch -Message $message -Files $files -OnBranch:$fromTree
-        $body = "$((Expand-ChangeText $Change.PrBody $values).Trim())`n`n🤖 Generated with [Claude Code](https://claude.com/claude-code)`n`nhttps://claude.ai/code/session_01RLzhf5iziPxvCyLkZjanXQ"
+        $generated = '🤖 Generated with [Claude Code](https://claude.com/claude-code)'
+        $body = "$((Expand-ChangeText $Change.PrBody $values).Trim())`n`n$generated"
+        if ($session) { $body += "`n`n$session" }
         $open = New-ChangePullRequest -Branch $branch -Title $title -Body $body
         if ((Get-BoardItem -Id $id).fields.'System.State' -ne 'Resolved') { Set-BoardItemState -Id $id -State 'Resolved' }
     }

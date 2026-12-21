@@ -38,7 +38,30 @@ Describe 'Module' {
         $ctx.Owner | Should -Be 'AlexeyGane'
         $ctx.Name | Should -Be 'signallog'
         $ctx.BaseUrl | Should -Be 'https://dev.azure.com/alexeygane/SignalLog'
-        $ctx.Headers.Authorization | Should -Be 'Bearer test-token'
+    }
+
+    It 'keeps the Azure DevOps token out of the output of Initialize-ChangeContext' {
+        # A caller that forgets | Out-Null sees the context on the console (found in AB#97)
+        $ctx = Initialize-ChangeContext -Staging 'S' -Token 'secret-token-97'
+        $shown = @(
+            $ctx | Out-String
+            $ctx | Format-List -Property * | Out-String
+            $ctx | ConvertTo-Json -Depth 5
+            Get-ChangeContext | Out-String
+        ) -join "`n"
+        $shown | Should -Not -BeLike '*secret-token-97*'
+        $ctx.PSObject.Properties.Name | Should -Not -Contain 'Headers'
+        $staging = Join-Path -Path ([IO.Path]::GetTempPath()) -ChildPath 'signallog-change-tests'
+        Initialize-ChangeContext -Staging $staging -Token 'test-token' | Out-Null
+    }
+
+    It 'still sends the token to Azure DevOps' {
+        $staging = Join-Path -Path ([IO.Path]::GetTempPath()) -ChildPath 'signallog-change-tests'
+        Initialize-ChangeContext -Staging $staging -Token 'test-token' | Out-Null
+        Mock -ModuleName SignalLog.Change Invoke-BoardRequest {
+            [pscustomobject]@{ id = 7; auth = $Request.Headers.Authorization }
+        }
+        (Get-BoardItem -Id 7).auth | Should -Be 'Bearer test-token'
     }
 }
 
@@ -726,6 +749,61 @@ Describe 'Invoke-Change in branch mode' {
     }
 }
 
+Describe 'Invoke-Change session link' {
+    BeforeEach {
+        Mock -ModuleName SignalLog.Change Get-BoardItem {
+            [pscustomobject]@{ fields = [pscustomobject]@{ 'System.State' = 'Active' } }
+        }
+        Mock -ModuleName SignalLog.Change Get-ChangePullRequest { $null }
+        Mock -ModuleName SignalLog.Change Test-ChangeBranch { }
+        Mock -ModuleName SignalLog.Change Test-Baseline { }
+        Mock -ModuleName SignalLog.Change Test-WorkingTreeChange { }
+        Mock -ModuleName SignalLog.Change Test-BoardComment { $true }
+        Mock -ModuleName SignalLog.Change New-SignedCommit { $global:SignalLogCommitMessage = $Message }
+        Mock -ModuleName SignalLog.Change New-ChangePullRequest {
+            $global:SignalLogPullRequestBody = $Body
+            throw 'stop after the pull request'
+        }
+        $script:blobBefore = '1' * 40
+        $script:blobAfter = '2' * 40
+        $script:change = @{
+            Story           = 9
+            FromWorkingTree = $true
+            Branch          = 'feature/AB{id}-x'
+            Title           = 't AB#{id}'
+            Files           = [ordered]@{ 'a.md' = @($script:blobBefore, $script:blobAfter) }
+            CommitBody      = 'body'
+            PrBody          = 'Work item: AB#{id}'
+        }
+    }
+    AfterEach {
+        $captured = 'SignalLogCommitMessage', 'SignalLogPullRequestBody'
+        Remove-Variable -Name $captured -Scope Global -ErrorAction SilentlyContinue
+    }
+
+    It 'writes the Claude-Session trailer and the pull request line from Session' {
+        $script:change.Session = 'https://claude.ai/chat/new-session'
+        { Invoke-Change $script:change 6>$null } | Should -Throw '*stop after the pull request*'
+        $global:SignalLogCommitMessage | Should -BeLike "*`nClaude-Session: https://claude.ai/chat/new-session"
+        $global:SignalLogPullRequestBody | Should -BeLike "*`n`nhttps://claude.ai/chat/new-session"
+    }
+    It 'writes neither without Session' {
+        { Invoke-Change $script:change 6>$null } | Should -Throw '*stop after the pull request*'
+        $global:SignalLogCommitMessage | Should -BeLike '*Co-Authored-By: Claude*'
+        $global:SignalLogCommitMessage | Should -Not -BeLike '*Claude-Session*'
+        $global:SignalLogPullRequestBody | Should -Not -BeLike '*claude.ai*'
+    }
+    It 'refuses a Session that is not an https URL before it touches the work item' {
+        Mock -ModuleName SignalLog.Change Resolve-ChangeWorkItem { throw 'must not resolve the work item' }
+        $script:change.Session = 'session_01'
+        { Invoke-Change $script:change 6>$null } | Should -Throw '*https URL*'
+        Should -Invoke -ModuleName SignalLog.Change Resolve-ChangeWorkItem -Times 0
+    }
+    It 'names no fixed Claude session in the module' {
+        Get-Content -LiteralPath $modulePath -Raw | Should -Not -BeLike '*claude.ai/code/session_*'
+    }
+}
+
 Describe 'New-BoardItem' {
     It 'returns an existing work item without creating one' {
         Mock -ModuleName SignalLog.Change Invoke-BoardApi { [pscustomobject]@{ workItems = @([pscustomobject]@{ id = 42 }) } } -ParameterFilter { $Path -like 'wit/wiql*' }
@@ -866,8 +944,20 @@ Describe 'Azure DevOps token' {
     }
 
     It 'is taken from the Azure CLI at start' {
+        Mock -ModuleName SignalLog.Change Invoke-BoardRequest {
+            [pscustomobject]@{ id = 7; auth = $Request.Headers.Authorization }
+        }
         $ctx.TokenFromAz | Should -BeTrue
-        $ctx.Headers.Authorization | Should -Be 'Bearer token-1'
+        (Get-BoardItem -Id 7).auth | Should -Be 'Bearer token-1'
+    }
+    It 'stays out of the context shown on the console, also after it is renewed' {
+        Mock -ModuleName SignalLog.Change Invoke-BoardRequest { [pscustomobject]@{ id = 7 } }
+        $ctx.TokenTaken = (Get-Date).AddMinutes(-31)
+        Get-BoardItem -Id 7 6>$null | Out-Null
+        $global:SignalLogTokenCount | Should -Be 2
+        $shown = (Get-ChangeContext | Format-List -Property * | Out-String) + ($ctx | ConvertTo-Json -Depth 5)
+        $shown | Should -Not -BeLike '*token-1*'
+        $shown | Should -Not -BeLike '*token-2*'
     }
     It 'is renewed before a request when it is older than 30 minutes' {
         Mock -ModuleName SignalLog.Change Invoke-BoardRequest { [pscustomobject]@{ id = 7; auth = $Request.Headers.Authorization } }
