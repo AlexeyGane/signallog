@@ -8,4 +8,19 @@ public static class LogEvents
 
     /// <summary>A replay run published its ticks (Information).</summary>
     public const string ReplayRun = nameof(ReplayRun);
+
+    /// <summary>Id of <see cref="ReplayDemoRun"/>.</summary>
+    public const int ReplayDemoRunId = 2;
+
+    /// <summary>A step of the live demo ran the replay adapter and scheduled the next slot (Information).</summary>
+    public const string ReplayDemoRun = nameof(ReplayDemoRun);
+
+    /// <summary>Id of <see cref="ReplayDemoStopped"/>.</summary>
+    public const int ReplayDemoStoppedId = 3;
+
+    /// <summary>
+    /// A step of the live demo found its lease ended or the demo turned off, and the chain of slots stopped
+    /// (Information).
+    /// </summary>
+    public const string ReplayDemoStopped = nameof(ReplayDemoStopped);
 }

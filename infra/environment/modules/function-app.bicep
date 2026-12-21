@@ -43,7 +43,13 @@ param serviceBusSenderTopic string = ''
 @description('Subscription (topic/subscription) that the app receives from: Azure Service Bus Data Receiver on it.')
 param serviceBusReceiverSubscription string = ''
 
-@description('Service Bus namespace of the topic and the subscription.')
+@description('Queue that the app sends to: Azure Service Bus Data Sender on it (ADR 0024). Empty for none.')
+param serviceBusSenderQueue string = ''
+
+@description('Queue that the app receives from: Azure Service Bus Data Receiver on it (ADR 0024). Empty for none.')
+param serviceBusReceiverQueue string = ''
+
+@description('Service Bus namespace of the topic, the subscription and the queues.')
 param serviceBusNamespaceName string = ''
 
 @description('Cosmos DB account of the database that the app uses: a built-in data role on the database. Empty: none.')
@@ -59,8 +65,11 @@ param cosmosDataRole string = 'contributor'
 @description('Database of that account.')
 param cosmosDatabaseName string = ''
 
-@description('A container of that database to scope the role to (ADR 0025). Empty: the whole database.')
-param cosmosContainerName string = ''
+@description('Containers of that database to scope the role to, one assignment each (ADR 0025). Empty: the database.')
+param cosmosContainerNames string[] = []
+
+@description('A container of that database that the app also writes: Data Contributor on it (ADR 0024). Empty: none.')
+param cosmosWriterContainerName string = ''
 
 @description('Client ID of the app registration whose tokens App Service authentication accepts. Empty: none.')
 param authenticationClientId string = ''
@@ -245,6 +254,14 @@ resource namespace 'Microsoft.ServiceBus/namespaces@2024-01-01' existing = if (!
     name: serviceBusSenderTopic
   }
 
+  resource senderQueue 'queues' existing = if (!empty(serviceBusSenderQueue)) {
+    name: serviceBusSenderQueue
+  }
+
+  resource receiverQueue 'queues' existing = if (!empty(serviceBusReceiverQueue)) {
+    name: serviceBusReceiverQueue
+  }
+
   resource receiverTopic 'topics' existing = if (!empty(serviceBusReceiverSubscription)) {
     name: receiverParts[0]
 
@@ -276,23 +293,70 @@ resource receiver 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!em
   }
 }
 
+resource queueSender 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(serviceBusSenderQueue)) {
+  name: guid(namespace::senderQueue.id, site.id, serviceBusDataSenderRoleId)
+  scope: namespace::senderQueue
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', serviceBusDataSenderRoleId)
+    principalId: site.identity.principalId
+    principalType: 'ServicePrincipal'
+    description: '${name} schedules the slots of the live demo on the queue ${serviceBusSenderQueue} (ADR 0024).'
+  }
+}
+
+resource queueReceiver 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(serviceBusReceiverQueue)) {
+  name: guid(namespace::receiverQueue.id, site.id, serviceBusDataReceiverRoleId)
+  scope: namespace::receiverQueue
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', serviceBusDataReceiverRoleId)
+    principalId: site.identity.principalId
+    principalType: 'ServicePrincipal'
+    description: '${name} receives the slots of the live demo from the queue ${serviceBusReceiverQueue} (ADR 0024).'
+  }
+}
+
 resource cosmosAccount 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' existing = if (!empty(cosmosAccountName)) {
   name: cosmosAccountName
 }
 
-// A data-plane role of Cosmos DB, not an Azure role: it belongs to the account and is scoped to the database, or to
-// one container of it [ms-cosmos-rbac]
+// A data-plane role of Cosmos DB, not an Azure role: it belongs to the account and is scoped to the database
+// [ms-cosmos-rbac]
 resource cosmosData 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2025-04-15' = if (!empty(
   cosmosAccountName
-)) {
+) && empty(cosmosContainerNames)) {
   parent: cosmosAccount
   name: guid(cosmosAccount.id, site.id, cosmosDataRoleId)
   properties: {
     roleDefinitionId: '${cosmosAccount.id}/sqlRoleDefinitions/${cosmosDataRoleId}'
     principalId: site.identity.principalId
-    scope: empty(cosmosContainerName)
-      ? '${cosmosAccount.id}/dbs/${cosmosDatabaseName}'
-      : '${cosmosAccount.id}/dbs/${cosmosDatabaseName}/colls/${cosmosContainerName}'
+    scope: '${cosmosAccount.id}/dbs/${cosmosDatabaseName}'
+  }
+}
+
+// The same role scoped to each named container instead of the database (ADR 0025)
+resource cosmosContainerData 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2025-04-15' = [
+  for containerName in (empty(cosmosAccountName) ? [] : cosmosContainerNames): {
+    parent: cosmosAccount
+    name: guid(cosmosAccount.id, site.id, cosmosDataRoleId, containerName)
+    properties: {
+      roleDefinitionId: '${cosmosAccount.id}/sqlRoleDefinitions/${cosmosDataRoleId}'
+      principalId: site.identity.principalId
+      scope: '${cosmosAccount.id}/dbs/${cosmosDatabaseName}/colls/${containerName}'
+    }
+  }
+]
+
+// Data Contributor on one more container, for an app that otherwise only reads: the API writes the state of the live
+// demo and nothing else (ADR 0024)
+resource cosmosWriter 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2025-04-15' = if (!empty(
+  cosmosAccountName
+) && !empty(cosmosWriterContainerName)) {
+  parent: cosmosAccount
+  name: guid(cosmosAccount.id, site.id, cosmosDataContributorRoleId, cosmosWriterContainerName)
+  properties: {
+    roleDefinitionId: '${cosmosAccount.id}/sqlRoleDefinitions/${cosmosDataContributorRoleId}'
+    principalId: site.identity.principalId
+    scope: '${cosmosAccount.id}/dbs/${cosmosDatabaseName}/colls/${cosmosWriterContainerName}'
   }
 }
 

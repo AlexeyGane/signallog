@@ -8,7 +8,7 @@ SignalLog ingests futures prices for crude oil, natural gas and LNG from ICE Fut
 
 ## Status
 
-Runs in Azure on synthetic prices. The replay adapter sends ticks through API Management and Service Bus to the ingestion, which stores them in Cosmos DB, and the Query API serves them to the web UI. Between demos the replay adapter is off, so the web UI shows the last prices it sent and says that they are frozen. Push over SignalR, the live demo on demand and adapters for licensed sources come next ([ADR 0024](docs/adr/0024-public-demo-and-cost-guard.md)). Decisions are recorded in [docs/adr](docs/adr/README.md).
+Runs in Azure on synthetic prices. The replay adapter sends ticks through API Management and Service Bus to the ingestion, which stores them in Cosmos DB, and the Query API serves them to the web UI. "Start live demo" on the web UI runs the replay adapter on demand, within a daily quota; between demos it is off, so the web UI shows the last prices it sent and says that they are frozen. Push over SignalR, fault scenarios, invite codes and adapters for licensed sources come next ([ADR 0024](docs/adr/0024-public-demo-and-cost-guard.md)). Decisions are recorded in [docs/adr](docs/adr/README.md).
 
 Web UI: **https://proud-field-04459780f.3.azurestaticapps.net/** (Azure Static Web Apps, [ADR 0016](docs/adr/0016-environments-and-infrastructure-as-code.md)).
 
@@ -55,16 +55,16 @@ Build rules applied to every project (`Directory.Build.props`): nullable referen
 
 ### Web UI
 
-`src/SignalLog.Web` is a React project with TypeScript, built by Vite (ADR 0022). It needs Node.js 26 (`.nvmrc`). The page reads the latest prices from the Query API when it opens and when Refresh is pressed; a click on an instrument shows its bars in a chart (Lightweight Charts). The [TypeScript coding standard](docs/standards/typescript.md) says how the code is written and what checks each rule.
+`src/SignalLog.Web` is a React project with TypeScript, built by Vite (ADR 0022). It needs Node.js 26 (`.nvmrc`). The page reads the latest prices from the Query API when it opens and when Refresh is pressed, and every 10 seconds while the live demo runs; a click on an instrument shows its bars in a chart (Lightweight Charts). While the demo runs, the chart puts each new price into its newest bar, reads the bars again when a new bar starts and keeps the zoom and scroll that the reader chose. The [TypeScript coding standard](docs/standards/typescript.md) says how the code is written and what checks each rule.
 
-The base URL of the Query API comes from `VITE_QUERY_URL`. `npm run dev` takes it from `.env.development`, which names the Query API of prod; the gateway allows `http://localhost:5173`. Another API, such as a local one, goes into `.env.development.local`, which git ignores. A build fails without the variable; `web.yml` sets it from the output `queryUrl` of the stack.
+The base URLs of the Query API and the live demo API come from `VITE_QUERY_URL` and `VITE_DEMO_URL`. `npm run dev` takes them from `.env.development`, which names the local function app SignalLog.Api on `http://localhost:7074`; it allows `http://localhost:5173`, as the gateway of prod does. The APIs of prod go into `.env.development.local`, which git ignores ([eng/local/README.md](eng/local/README.md)). A build fails without either variable; `web.yml` sets them from the outputs `queryUrl` and `demoUrl` of the stack.
 
 The solution holds the project as `SignalLog.Web.esproj`, so Visual Studio starts it with `npm run dev` and opens the page in the browser of `src/SignalLog.Web/.vscode/launch.json`; without that file Visual Studio cannot start the project. Visual Studio takes Node.js from the `PATH` of Windows, not from a shell where a version manager such as fnm set it. The server stops when port 5173 is taken, because the gateway allows only that origin. `dotnet build` runs neither npm install nor the build script: run `npm ci` once before.
 
 ```powershell
 Set-Location -LiteralPath src/SignalLog.Web
 npm ci
-npm run dev              # the page on http://localhost:5173, with the Query API of .env.development
+npm run dev              # the page on http://localhost:5173, with the APIs of .env.development
 npm run typecheck        # tsc --build over tsconfig.app.json and tsconfig.node.json
 npm run lint             # ESLint with type information; a warning fails too
 npm run format:check     # Prettier; npm run format rewrites the files

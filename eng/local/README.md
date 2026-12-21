@@ -5,9 +5,9 @@ without an Azure subscription (ADR 0016, environment `local`).
 
 | Part | Runs as | Address |
 | --- | --- | --- |
-| Service Bus emulator, topic `price-ticks` with the subscriptions `persist` and `live-push` | Docker container `signallog-servicebus` | AMQP `localhost:5672`, health `http://localhost:5300/health` |
+| Service Bus emulator, topic `price-ticks` with the subscriptions `persist` and `live-push`, queue `replay-demo` of the live demo | Docker container `signallog-servicebus` | AMQP `localhost:5672`, health `http://localhost:5300/health` |
 | SQL Server for the Service Bus emulator | Docker container `signallog-servicebus-sql` | not published on the host |
-| Cosmos DB emulator, database `signallog` with the containers `price-ticks`, `latest-prices` and `business-calendars` | Windows application | `https://localhost:8081` |
+| Cosmos DB emulator, database `signallog` with the containers `price-ticks`, `latest-prices`, `business-calendars` and `demo` | Windows application | `https://localhost:8081` |
 | Azurite (Blob, Queue, Table storage) | Visual Studio component | ports 10000, 10001, 10002 |
 
 ## Prerequisites
@@ -141,6 +141,24 @@ latest prices, because the replay prices the front month, which changes at each 
 request units it used: `Read <n> latest prices of <n> instruments for <n> RU`, or `Read <n> bars of 1m of <instrument>
 from <n> documents in <n> partitions for <n> RU`.
 
+The live demo runs locally too: `POST http://localhost:7074/v1/demo/start` takes the lease in the container `demo` and
+schedules the first slot on the queue `replay-demo` of the emulator, and the function `ReplayDemo` of the adapter
+publishes once per slot until the lease ends 3 minutes after the last start or heartbeat. The timer of the replay
+adapter runs locally as well, so the demo adds a second tick per slot while it runs. `GET
+http://localhost:7074/v1/demo/status` shows the lease and the quota left today. Locally the page stops its heartbeats
+after 1 minute without activity (`Demo__IdleMinutes` in `local.settings.example.json`; 5 in Azure), so the end of an
+unattended demo shows within minutes.
+
+The quota counts UTC days and is charged in advance, so a few starts while debugging can spend it. To start again with
+full quotas and no lease, delete the state of the demo from the emulator:
+
+```powershell
+pwsh -File eng/local/Reset-LiveDemo.ps1
+```
+
+The script deletes the document `state` of the container `demo` and nothing else; it refuses any endpoint other than
+the emulator on this machine. A chain of replay messages that still runs stops at its next slot.
+
 ## Run everything from Visual Studio
 
 Visual Studio starts the four function apps and the web UI together.
@@ -149,7 +167,9 @@ Visual Studio starts the four function apps and the web UI together.
 2. Copy `local.settings.example.json` to `local.settings.json` in each function app, as above. When a change adds a
    setting to an example file, add it to your copy too, because the copy does not change by itself. Since AB#87 the
    adapter needs `Cosmos__ConnectionString` and `Cosmos__DatabaseName`; without them it stops at start with
-   `Set either the app setting Cosmos__ConnectionString or Cosmos__AccountEndpoint, not both.`
+   `Set either the app setting Cosmos__ConnectionString or Cosmos__AccountEndpoint, not both.` Since AB#97 the API
+   needs `ServiceBus__ConnectionString`, and the adapter `ServiceBus` and `ServiceBus__ConnectionString`, for the
+   queue `replay-demo` of the live demo.
 3. After you add or change a `local.settings.json`, rebuild the solution (**Build > Rebuild Solution**). Visual Studio
    copies the file to the build output only when it builds the project; a function app without it stops with
    `Worker runtime cannot be 'None'`.
@@ -167,12 +187,22 @@ Visual Studio starts the four function apps and the web UI together.
 `SignalLog.slnx` already marks SignalLog.Web for **Build** and **Deploy** (`<Build />` and `<Deploy />`), which Visual
 Studio needs to start the web UI with F5. `dotnet build` of the solution still runs no npm.
 
-The page reads the Query API of prod (`.env.development`). To read the local Query API, put
-`VITE_QUERY_URL=http://localhost:7074/v1` into `src/SignalLog.Web/.env.development.local`, which git ignores, and
-start the debugging again: Vite reads the file when it starts. Delete the file to read prod again.
+The page reads the local function app SignalLog.Api on port 7074 (`.env.development`), so start it first. To use the
+Query API and the live demo API of prod, put these two lines into `src/SignalLog.Web/.env.development.local`, which git
+ignores, and start the debugging again: Vite reads the file when it starts. Delete the file to use the local app again.
+Start live demo then starts the demo of prod and spends its quota.
 
-In development React runs each effect twice, so the page cancels its first request. The Query API then stops reading,
-and the debugger breaks on `CosmosOperationCanceledException` as user-unhandled. Continue, or clear
+```text
+VITE_QUERY_URL=https://apim-signallog-prod-kftewi.azure-api.net/query/v1
+VITE_DEMO_URL=https://apim-signallog-prod-kftewi.azure-api.net/demo/v1
+```
+
+The CORS policy of API Management allows the local Vite server, `http://localhost:5173` (`infra/environment/main.bicep`).
+
+In development React runs each effect twice, so the page cancels its first request, also when the browser reloads the
+page. The Query API then stops reading, and the debugger breaks on `CosmosOperationCanceledException` as
+user-unhandled; when the request is cancelled before the function starts, the host logs `Function invocation cancelled
+while waiting for start call` instead. Continue, or clear
 **Break when this exception type is user-unhandled** in the Exception Settings of that exception.
 
 ## Integration tests
