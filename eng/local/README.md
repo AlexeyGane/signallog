@@ -187,17 +187,17 @@ Visual Studio starts the four function apps and the web UI together.
 `SignalLog.slnx` already marks SignalLog.Web for **Build** and **Deploy** (`<Build />` and `<Deploy />`), which Visual
 Studio needs to start the web UI with F5. `dotnet build` of the solution still runs no npm.
 
-The page reads the Query API and the live demo API of prod (`.env.development`). To use the local function app, put
-these two lines into `src/SignalLog.Web/.env.development.local`, which git ignores, and start the debugging again:
-Vite reads the file when it starts. Delete the file to use prod again.
+The page reads the local function app SignalLog.Api on port 7074 (`.env.development`), so start it first. To use the
+Query API and the live demo API of prod, put these two lines into `src/SignalLog.Web/.env.development.local`, which git
+ignores, and start the debugging again: Vite reads the file when it starts. Delete the file to use the local app again.
+Start live demo then starts the demo of prod and spends its quota.
 
 ```text
-VITE_QUERY_URL=http://localhost:7074/v1
-VITE_DEMO_URL=http://localhost:7074/v1/demo
+VITE_QUERY_URL=https://apim-signallog-prod-kftewi.azure-api.net/query/v1
+VITE_DEMO_URL=https://apim-signallog-prod-kftewi.azure-api.net/demo/v1
 ```
 
-With only the first line the page reads the local prices but calls the live demo API of prod, and says that it could
-not be reached when prod has no such API yet or its gateway refuses the call.
+The CORS policy of API Management allows the local Vite server, `http://localhost:5173` (`infra/environment/main.bicep`).
 
 In development React runs each effect twice, so the page cancels its first request, also when the browser reloads the
 page. The Query API then stops reading, and the debugger breaks on `CosmosOperationCanceledException` as
