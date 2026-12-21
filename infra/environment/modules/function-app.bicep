@@ -293,8 +293,15 @@ resource receiver 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!em
   }
 }
 
+// A switched-off queue assignment needs a name of its own. With an empty queue, resourceId drops the empty segment,
+// so the ID of the queue is the ID of the namespace, as for an empty topic: the switched-off queue and topic
+// assignments of one role had the same name, and ARM rejected the template (iac.yml run 50803771172). A queue that is
+// set keeps the name that it had.
+var senderQueueId = empty(serviceBusSenderQueue) ? '${namespace.id}/queues' : namespace::senderQueue.id
+var receiverQueueId = empty(serviceBusReceiverQueue) ? '${namespace.id}/queues' : namespace::receiverQueue.id
+
 resource queueSender 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(serviceBusSenderQueue)) {
-  name: guid(namespace::senderQueue.id, site.id, serviceBusDataSenderRoleId)
+  name: guid(senderQueueId, site.id, serviceBusDataSenderRoleId)
   scope: namespace::senderQueue
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', serviceBusDataSenderRoleId)
@@ -305,7 +312,7 @@ resource queueSender 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (
 }
 
 resource queueReceiver 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(serviceBusReceiverQueue)) {
-  name: guid(namespace::receiverQueue.id, site.id, serviceBusDataReceiverRoleId)
+  name: guid(receiverQueueId, site.id, serviceBusDataReceiverRoleId)
   scope: namespace::receiverQueue
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', serviceBusDataReceiverRoleId)

@@ -1409,6 +1409,11 @@ Describe 'Live demo (AB#97)' {
         $functionApp | Should -Match '(?s)resource queueReceiver .+?scope: namespace::receiverQueue'
         $functionApp | Should -Match '(?s)resource queueSender .+?serviceBusDataSenderRoleId'
         $functionApp | Should -Match '(?s)resource queueReceiver .+?serviceBusDataReceiverRoleId'
+        # An empty queue and an empty topic resolve to the ID of the namespace: a switched-off queue assignment needs its own name
+        $functionApp | Should -Match "senderQueueId = empty\(serviceBusSenderQueue\) \? '\$\{namespace\.id\}/queues' : namespace::senderQueue\.id"
+        $functionApp | Should -Match "receiverQueueId = empty\(serviceBusReceiverQueue\) \? '\$\{namespace\.id\}/queues' : namespace::receiverQueue\.id"
+        $functionApp | Should -Match '(?s)resource queueSender .+?name: guid\(senderQueueId, site\.id'
+        $functionApp | Should -Match '(?s)resource queueReceiver .+?name: guid\(receiverQueueId, site\.id'
     }
 
     It 'imports the live demo API from its OpenAPI document under demo/v1, with no subscription key' {
