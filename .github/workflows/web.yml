@@ -79,6 +79,12 @@ jobs:
             --query '[outputs.webApp.value.name, outputs.webApp.value.hostName, outputs.queryUrl.value,
               outputs.demoUrl.value]' \
             --output tsv | paste -sd ' ')
+          # In a list, --output tsv prints None for an output that the stack does not have, which -z lets through
+          for value in name host query demo; do
+            if [[ "${!value}" == None ]]; then
+              printf -v "$value" '%s' ''
+            fi
+          done
           if [[ -z "$name" || -z "$host" ]]; then
             echo "::error::The stack $STACK names no Static Web App"
             exit 1
@@ -118,7 +124,7 @@ jobs:
         run: |
           token="$(az staticwebapp secrets list --name "$WEB_APP_NAME" --resource-group "$RESOURCE_GROUP" \
             --query properties.apiKey --output tsv)"
-          if [[ -z "$token" ]]; then
+          if [[ -z "$token" || "$token" == None ]]; then
             echo "::error::The deployment token of $WEB_APP_NAME is empty"
             exit 1
           fi
