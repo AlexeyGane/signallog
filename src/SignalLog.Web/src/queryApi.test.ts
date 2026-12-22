@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { barsSample, latestPricesSample } from './fixture';
+import { barSeriesSample, barsSample, latestPricesSample } from './fixture';
 import { createQueryApi, QueryApiError, readTimeoutMilliseconds } from './queryApi';
 
 const baseUrl = 'https://apim.example.net/query/v1';
@@ -34,6 +34,23 @@ describe('createQueryApi', () => {
 
     expect(bars).toEqual(barsSample);
     expect(fetchResponse.mock.calls[0]?.[0]).toBe(`${baseUrl}/instruments/NDEX.TFM.2027-02/bars?interval=5m`);
+  });
+
+  it('reads the bars of several instruments, and only the new ones with a time', async () => {
+    const fetchResponse = fakeFetch(barSeriesSample);
+    const api = createQueryApi(baseUrl, fetchResponse);
+    const instrumentIds = ['NDEX.TFM.2027-02', 'IFEU.BRN.2027-03'];
+    const { signal } = new AbortController();
+
+    const series = await api.getBarSeries(instrumentIds, '5m', null, signal);
+    await api.getBarSeries(instrumentIds, '1m', Date.parse('2026-12-17T09:15:00Z'), signal);
+
+    expect(series).toEqual(barSeriesSample);
+    const path = `${baseUrl}/bars?instrumentIds=NDEX.TFM.2027-02,IFEU.BRN.2027-03`;
+    expect(fetchResponse.mock.calls.map(([url]) => url)).toEqual([
+      `${path}&interval=5m`,
+      `${path}&interval=1m&since=2026-12-17T09%3A15%3A00.000Z`,
+    ]);
   });
 
   it('passes the signal that cancels the request', async () => {

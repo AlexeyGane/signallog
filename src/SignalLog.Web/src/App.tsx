@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { BarsPanel } from './BarsPanel';
 import { BuildInfo } from './BuildInfo';
 import type { DemoApi } from './demoApi';
+import { ComparisonPanel } from './ComparisonPanel';
 import { DemoPanel } from './DemoPanel';
 import { isFrozen, newestEventTime } from './freshness';
 import { FrozenNotice } from './FrozenNotice';
 import { documentationUrl, repositoryUrl } from './links';
+import { chartInstrumentIds } from './marketData';
 import { PriceTable } from './PriceTable';
 import type { QueryApi } from './queryApi';
 import { ReadFailure } from './ReadFailure';
@@ -21,7 +23,7 @@ export interface AppProps {
 }
 
 /**
- * The page: the live demo, the latest prices and the bars of the instrument selected in the table. The data updates by
+ * The page: the live demo, the latest prices and the chart of the instruments selected in the table. The data updates by
  * itself while the live demo runs and the tab is visible (useMarketData.ts, ADR 0024); otherwise only the ages count up
  * while the page is open.
  */
@@ -39,7 +41,7 @@ export function App({ api, demoApi }: AppProps) {
 
   const demo = useLiveDemo(demoApi, now);
   const market = useMarketData(api, demo);
-  const { prices, selection, bars } = market.data;
+  const { prices, selection, bars, comparison } = market.data;
   const newest = prices.value && newestEventTime(prices.value.map((row) => row.price));
 
   return (
@@ -52,7 +54,7 @@ export function App({ api, demoApi }: AppProps) {
       </p>
       <p>
         Latest prices from the Query API. They load when the page opens and update by themselves while the live demo
-        runs. Select an instrument to see its bars.
+        runs. Select an instrument to see its bars, or tick two or more to compare them in percent.
       </p>
       <DemoPanel demo={demo} />
       {newest && isFrozen(newest, now) && <FrozenNotice newest={newest} />}
@@ -65,8 +67,9 @@ export function App({ api, demoApi }: AppProps) {
           <PriceTable
             rows={prices.value}
             now={now}
-            selectedInstrumentId={selection?.instrumentId ?? null}
+            chartInstrumentIds={chartInstrumentIds(market.data)}
             onSelect={market.selectInstrument}
+            onToggle={market.toggleInstrument}
           />
         ) : (
           <p>No prices yet: no adapter has sent a tick.</p>
@@ -76,6 +79,13 @@ export function App({ api, demoApi }: AppProps) {
           instrumentId={selection.instrumentId}
           interval={selection.interval}
           bars={bars}
+          onIntervalChange={market.selectInterval}
+          onRetry={market.polling ? null : market.retryBars}
+        />
+      )}
+      {comparison && (
+        <ComparisonPanel
+          comparison={comparison}
           onIntervalChange={market.selectInterval}
           onRetry={market.polling ? null : market.retryBars}
         />

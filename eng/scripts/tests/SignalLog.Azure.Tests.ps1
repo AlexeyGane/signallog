@@ -915,6 +915,8 @@ Describe 'Query API (AB#80)' {
         $queryApi | Should -Match "format: 'openapi\+json'"
         $queryApi | Should -Match "value: loadTextContent\('\.\./\.\./\.\./contracts/openapi/query-v1\.json'\)"
         $queryApi | Should -Not -Match "apis/operations@"
+        # A request without a required query parameter gets HTTP 400 and not HTTP 404 (AB#104)
+        $queryApi | Should -Match "translateRequiredQueryParameters: 'query'"
         $document = Get-Content -Raw -LiteralPath (Join-Path $root 'contracts/openapi/query-v1.json') | ConvertFrom-Json
         $document.openapi | Should -Be '3.0.3'
         @($document.paths.PSObject.Properties.Name) | Should -Be @('/prices/latest', '/instruments/{instrumentId}/bars', '/bars')

@@ -13,6 +13,8 @@ export interface LiveMarketData {
   /** True while the page reads the prices by itself, so a failed read needs no retry by hand. */
   readonly polling: boolean;
   readonly selectInstrument: (instrumentId: string) => void;
+  /** Adds the instrument to the chart, or takes it off. */
+  readonly toggleInstrument: (instrumentId: string) => void;
   readonly selectInterval: (interval: BarInterval) => void;
   readonly retryPrices: () => void;
   readonly retryBars: () => void;
@@ -21,7 +23,7 @@ export interface LiveMarketData {
 /**
  * The prices and the bars of the page. They are read when the page opens and an instrument is selected. While the live
  * demo runs and the tab is visible, one timer reads the latest prices, at once and then every pricePollMilliseconds,
- * and the bars are read again only when a new bar starts. After the demo has stopped the prices are read once more,
+ * and the bars are read again only when a new bar starts, those of a comparison in one request for what is new. After the demo has stopped the prices are read once more,
  * and then the page leaves the Query API alone (ADR 0024).
  */
 export function useMarketData(
@@ -104,11 +106,34 @@ export function useMarketData(
     };
   }, [api, selection, barNumber, barsAttempt]);
 
+  // The reducer makes the request of a comparison: for another set of instruments or another bar length, when a new bar
+  // starts and after a failed read (comparison.ts)
+  const request = data.comparison?.request ?? null;
+  useEffect(() => {
+    if (!request) return;
+
+    const controller = new AbortController();
+    void api.getBarSeries(request.instrumentIds, request.interval, request.since, controller.signal).then(
+      (answer) => {
+        if (!controller.signal.aborted) dispatch({ type: 'seriesRead', request, series: answer.series });
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted) dispatch({ type: 'seriesFailed', request, message: describeFailure(error) });
+      },
+    );
+    return () => {
+      controller.abort();
+    };
+  }, [api, request]);
+
   return {
     data,
     polling: running && visible,
     selectInstrument: (instrumentId) => {
       dispatch({ type: 'instrumentSelected', instrumentId });
+    },
+    toggleInstrument: (instrumentId) => {
+      dispatch({ type: 'instrumentToggled', instrumentId });
     },
     selectInterval: (interval) => {
       dispatch({ type: 'intervalSelected', interval });

@@ -155,16 +155,16 @@ describe('toCandleUpdates', () => {
   it('updates the newest candle in place', () => {
     const next = toCandles([barAt(1, 38.2), barAt(2, 38.3)]);
 
-    expect(toCandleUpdates(candles, next)).toEqual([{ candle: next[1], historical: false }]);
+    expect(toCandleUpdates(candles, next)).toEqual([{ item: next[1], historical: false }]);
   });
 
   it('corrects an older candle and adds the new ones', () => {
     const next = toCandles([barAt(1, 38.3), barAt(2, 38.3), barAt(3, 38.3)]);
 
     expect(toCandleUpdates(candles, next)).toEqual([
-      { candle: next[0], historical: true },
-      { candle: next[1], historical: false },
-      { candle: next[2], historical: false },
+      { item: next[0], historical: true },
+      { item: next[1], historical: false },
+      { item: next[2], historical: false },
     ]);
   });
 
