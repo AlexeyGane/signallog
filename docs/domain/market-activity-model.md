@@ -34,6 +34,9 @@ Binance publishes the number of trades of every pair and minute through an API t
 
 *Derived from data of Binance Vision, available under CC BY-NC-SA 4.0.*[^binance-vision-terms]
 
+<a id="what-counts-as-a-trade"></a>
+**What counts as one trade.** The benchmark counts single trades: one match between a buyer and a seller. An incoming order that takes liquidity from several waiting orders therefore makes several trades. Some feeds report such an order, called a taker or aggressive order, as fewer records; Binance itself offers both views, and its aggregate trades join the fills of one taker order at the same price.[^binance-rest-market-data] **Observed**, 2026-12-22, in 12 sampled minutes of four pairs: the number of trades in a bar equalled the number of single trades every time, and was 2 to 4 times the number of aggregate trades. A rate from a feed that reports aggregate trades must not be divided by this benchmark without a correction. The load targets do not depend on it: they come from volume and an assumed number of lots per trade (section 3).
+
 It is one week of one exchange. The rates show how uneven a market is, not a constant of nature.
 
 ## 3. The coefficient k
@@ -114,6 +117,7 @@ The order of magnitude was checked internally against the sizes that the order p
 - [Market conventions](market-conventions.md): sessions and the zones that they are anchored to.
 
 [^binance-market-data-only]: [Binance, Market Data Only URLs](../references/index.md#binance-market-data-only): the operation `klines`; each bar carries its number of trades.
+[^binance-rest-market-data]: [Binance, Market Data endpoints](../references/index.md#binance-rest-market-data), Compressed/Aggregate trades list.
 [^binance-vision-terms]: [Binance Vision Dataset Terms](../references/index.md#binance-vision-terms), section 4.7.
 [^fia-2026-q1-webinar]: [FIA, Q1 2026 ETD Webinar](../references/index.md#fia-2026-q1-webinar), slide 10.
 [^fia-2026-q2-webinar]: [FIA, Q2 2026 ETD Webinar](../references/index.md#fia-2026-q2-webinar), slide 10.
