@@ -3210,6 +3210,17 @@ stability = "living"
 note      = "data-api.binance.vision serves public market data without an API key"
 
 [[source]]
+id        = "binance-rest-market-data"
+type      = "webpage"
+title     = "Market Data endpoints"
+publisher = "Binance"
+url       = "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints"
+accessed  = "2026-12-23"
+tier      = 1
+stability = "living"
+note      = "aggregate trades join fills at the same time, from the same taker order, with the same price"
+
+[[source]]
 id        = "binance-websocket-streams"
 type      = "webpage"
 title     = "WebSocket Streams"
