@@ -55,10 +55,10 @@ flowchart TB
 | Native feeds | licence + connectivity, far above budget | Membership or vendor licence | ✗ |
 | EEX DataSource | paid subscription | Licence | ✗ for the budget |
 | Databento live (ICE) | ≥ USD 875 + plan | Licence; terms for public display not checked | ✗ (budget is USD 20, NFR-COST-01) |
-| Databento history (ICE), one-off | within the USD 125 credit for a small sample | **Open:** whether derived statistics may be published | Possible, only to calibrate replay |
+| Databento history (ICE), one-off | within the USD 125 credit for a small sample | Internal use only: publishing derived information needs written approval[^databento-user-agreement] | Possible, only for internal calibration of replay |
 | Replay adapter | 0 | None | ✓ default (ADR 0011) |
 
-**Conclusion.** Live exchange data is not affordable and could not be shown publicly anyway. SignalLog keeps replay as the default source. Real data, if used at all, enters only as **calibration statistics** (price level, volatility, tick intervals), and only after the source's terms are recorded in `docs/legal/data-sources.md`. Raw licensed series are never stored in the repository.
+**Conclusion.** Live exchange data is not affordable and could not be shown publicly anyway. SignalLog keeps replay as the default source. Real data, if used at all, enters only as **calibration statistics** (price level, volatility, tick intervals), and only as far as the terms recorded in [data sources and their terms](../legal/data-sources.md) permit. How active the markets are is described in the [market activity model](market-activity-model.md), which rests on open sources. Raw licensed series are never stored in the repository.
 
 ## 3. One event model across venues
 
@@ -120,9 +120,10 @@ Energy data outside the exchange feeds above, such as hub codes, product units a
 
 ## 6. Open questions
 
+**Closed on 2026-12-22:** statistics derived from Databento data may not be published without the written approval of Databento and of the exchange, because the user agreement treats information derived from the data as redistribution.[^databento-user-agreement] Databento therefore serves internal calibration only ([data sources and their terms](../legal/data-sources.md#3-databento-internal-calibration-only)).
+
 | Question | Why it matters | Where to look |
 |---|---|---|
-| May statistics derived from Databento historical ICE data be published? | Calibration of replay from real TTF and Brent history | Databento terms of service and ICE data policies |
 | Do ICE licence fees apply to historical downloads? | Cost of one-off calibration | Databento support, ICE market data fee schedule |
 | Terms of the EIA Brent spot series, including whether EIA credits a third-party vendor as the source of its spot prices | Planned calibration source for Brent | EIA copyright and reuse page; series notes |
 | How much trades on ICE Futures Europe TTF (`TFN`) compared with ICE Endex (`TFM`)? | Whether `TFN` could ever be a useful second TTF source; it is listed (section 4) | ICE Report Center daily volumes and open interest |
@@ -141,6 +142,7 @@ Energy data outside the exchange feeds above, such as hub codes, product units a
 [^databento-dbn]: [Databento Binary Encoding](../references/index.md#databento-dbn).
 [^databento-common-fields]: [Databento, common fields](../references/index.md#databento-common-fields): prices and timestamps.
 [^databento-pricing-credits]: [Databento, usage pricing and data credits](../references/index.md#databento-pricing-credits).
+[^databento-user-agreement]: [Databento User Agreement](../references/index.md#databento-user-agreement), sections 1.5(e) and 1.6.
 [^ice-consolidated-feed]: [ICE Consolidated Feed fact sheet](../references/index.md#ice-consolidated-feed).
 [^ice-futures-europe-regulation]: [ICE Futures Europe regulation](../references/index.md#ice-futures-europe-regulation).
 [^ice-endex-regulation]: [ICE Endex regulation](../references/index.md#ice-endex-regulation).

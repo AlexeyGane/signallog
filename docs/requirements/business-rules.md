@@ -255,7 +255,7 @@ The catalogue of domain rules that SignalLog must obey regardless of technology:
 <a id="br-src-01"></a>
 #### BR-SRC-01 — Permitted sources
 
-- **Rule:** the replay generator is the default source. A live source is enabled only after its terms of use are reviewed and recorded in `docs/legal/data-sources.md`. No adapter scrapes exchange websites.
+- **Rule:** the replay generator is the default source. A live source is enabled only after its terms of use are reviewed and recorded in [data sources and their terms](../legal/data-sources.md). No adapter scrapes exchange websites.
 - **Decided in:** [ADR 0011](../adr/0011-market-data-sourcing-and-licensing.md); background in [market data sources](../domain/market-data-sources.md).
 - **Verified by:** pull request checklist for adapter changes ([NFR-LEGAL-01](nfr.md#nfr-legal-01)).
 - **Status:** Agreed.
@@ -263,7 +263,7 @@ The catalogue of domain rules that SignalLog must obey regardless of technology:
 <a id="br-src-02"></a>
 #### BR-SRC-02 — Derived statistics only
 
-- **Rule:** licensed price data enters the repository only as derived calibration statistics (price level, volatility, tick intervals). Raw licensed series and data of former employers are never stored in the repository.
+- **Rule:** licensed price data enters the repository only as derived calibration statistics (price level, volatility, tick intervals), and only as far as the terms recorded in [data sources and their terms](../legal/data-sources.md) permit publishing them. Raw licensed series and data of former employers are never stored in the repository.
 - **Decided in:** [ADR 0011](../adr/0011-market-data-sourcing-and-licensing.md); [glossary: calibration parameters](../domain/glossary.md#calibration-parameters); [market data sources](../domain/market-data-sources.md).
 - **Verified by:** review of `contracts/reference/` contents.
 - **Status:** Agreed.
