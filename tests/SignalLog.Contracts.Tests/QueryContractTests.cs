@@ -11,11 +11,13 @@ public sealed class QueryContractTests
 {
     private const string LatestPricesSchemaPath = "schemas/query/latest-prices/v1.json";
     private const string BarsSchemaPath = "schemas/query/bars/v1.json";
+    private const string BarSeriesSchemaPath = "schemas/query/bar-series/v1.json";
     private const string PriceTickSchemaPath = "schemas/price-tick/v1.json";
     private const string SchemaIdBase = "https://raw.githubusercontent.com/AlexeyGane/signallog/main/contracts/";
 
     private static readonly JsonSchema LatestPricesSchema = LoadSchema(LatestPricesSchemaPath);
     private static readonly JsonSchema BarsSchema = LoadSchema(BarsSchemaPath);
+    private static readonly JsonSchema BarSeriesSchema = LoadSchema(BarSeriesSchemaPath);
     private static readonly DateTimeOffset PricedAt = new(2026, 12, 17, 9, 15, 2, 123, TimeSpan.Zero);
 
     private static readonly LatestPricesResponse LatestPrices = new()
@@ -57,9 +59,21 @@ public sealed class QueryContractTests
         ],
     };
 
+    private static readonly BarSeriesResponse SeriesOfTwo = new()
+    {
+        PriceType = PriceType.Last,
+        Interval = BarParameters.FiveMinutes,
+        Series =
+        [
+            new BarSeries { InstrumentId = "NDEX.TFM.2027-02", IsComplete = false, Bars = Bars.Bars },
+            new BarSeries { InstrumentId = "IFEU.BRN.2027-03", IsComplete = true, Bars = [] },
+        ],
+    };
+
     [Theory]
     [InlineData(LatestPricesSchemaPath)]
     [InlineData(BarsSchemaPath)]
+    [InlineData(BarSeriesSchemaPath)]
     public void Schema_id_is_the_raw_url_of_the_file(string path)
     {
         Assert.Equal(SchemaIdBase + path, ReadJson(path)["$id"]!.GetValue<string>());
@@ -82,6 +96,14 @@ public sealed class QueryContractTests
     }
 
     [Fact]
+    public void Written_bar_series_validate_against_the_schema()
+    {
+        string json = JsonSerializer.Serialize(SeriesOfTwo, ContractJson.Options);
+
+        Assert.True(IsValid(BarSeriesSchema, json), json);
+    }
+
+    [Fact]
     public void Written_bars_keep_decimal_precision_upper_case_enums_and_utc_z()
     {
         JsonNode bars = JsonNode.Parse(JsonSerializer.Serialize(Bars, ContractJson.Options))!;
@@ -97,6 +119,7 @@ public sealed class QueryContractTests
     [Theory]
     [InlineData("samples/query/latest-prices/v1/valid-replay.json", LatestPricesSchemaPath)]
     [InlineData("samples/query/bars/v1/valid-replay.json", BarsSchemaPath)]
+    [InlineData("samples/query/bar-series/v1/valid-replay.json", BarSeriesSchemaPath)]
     public void Samples_validate_against_the_schema(string sample, string schema)
     {
         Assert.True(IsValid(LoadSchema(schema), ReadJson(sample).ToJsonString()), sample);
@@ -133,6 +156,21 @@ public sealed class QueryContractTests
     }
 
     [Theory]
+    [InlineData("interval", "\"2m\"")]
+    [InlineData("priceType", "\"SETTLE\"")]
+    [InlineData("series", "[]")]
+    [InlineData("series.0.instrumentId", "\"NDEX.TFM.M+1\"")]
+    [InlineData("series.0.isComplete", null)]
+    [InlineData("series.0.bars", null)]
+    [InlineData("series.1.bars.0.close", "\"64.5\"")]
+    public void Broken_bar_series_fail_schema_validation(string path, string? value)
+    {
+        string json = Mutate(ReadJson("samples/query/bar-series/v1/valid-replay.json"), path, value);
+
+        Assert.False(IsValid(BarSeriesSchema, json), json);
+    }
+
+    [Theory]
     [InlineData("prices.0.sourceKind", "\"SIMULATED\"")]
     [InlineData("prices.0.eventTimeUtc", null)]
     [InlineData("prices.0.price", "\"64.37\"")]
@@ -155,6 +193,7 @@ public sealed class QueryContractTests
     [InlineData(BarsSchemaPath, "properties.instrumentId.pattern")]
     [InlineData(BarsSchemaPath, "$defs.priceBar.properties.currency.pattern")]
     [InlineData(BarsSchemaPath, "$defs.priceBar.properties.unit.pattern")]
+    [InlineData(BarSeriesSchemaPath, "$defs.barSeries.properties.instrumentId.pattern")]
     public void Shared_formats_match_the_tick_schema(string schema, string path)
     {
         string name = path.Split('.')[^2];
@@ -166,9 +205,21 @@ public sealed class QueryContractTests
     }
 
     [Fact]
-    public void The_intervals_of_the_schema_are_the_intervals_of_the_api()
+    public void A_bar_of_a_series_is_the_bar_of_one_instrument()
     {
-        string[] schemaIntervals = [.. ReadJson(BarsSchemaPath)["properties"]!["interval"]!["enum"]!
+        JsonNode bars = ReadJson(BarsSchemaPath)["$defs"]!;
+        JsonNode series = ReadJson(BarSeriesSchemaPath)["$defs"]!;
+
+        Assert.True(JsonNode.DeepEquals(bars["priceBar"], series["priceBar"]));
+        Assert.True(JsonNode.DeepEquals(bars["utcTimestamp"], series["utcTimestamp"]));
+    }
+
+    [Theory]
+    [InlineData(BarsSchemaPath)]
+    [InlineData(BarSeriesSchemaPath)]
+    public void The_intervals_of_the_schema_are_the_intervals_of_the_api(string schema)
+    {
+        string[] schemaIntervals = [.. ReadJson(schema)["properties"]!["interval"]!["enum"]!
             .AsArray()
             .Select(static name => name!.GetValue<string>())];
 
@@ -204,6 +255,7 @@ public sealed class QueryContractTests
     {
         Assert.Equal("v1/prices/latest", QueryRoutes.LatestPricesV1);
         Assert.Equal("v1/instruments/{instrumentId}/bars", QueryRoutes.BarsV1);
+        Assert.Equal("v1/bars", QueryRoutes.BarSeriesV1);
     }
 
     private static bool IsValid(JsonSchema schema, string json)

@@ -1,0 +1,62 @@
+{
+  "priceType": "LAST",
+  "interval": "1m",
+  "series": [
+    {
+      "instrumentId": "NDEX.TFM.2027-02",
+      "isComplete": true,
+      "bars": [
+        {
+          "startUtc": "2026-12-17T09:14:00.000Z",
+          "open": 38.21,
+          "high": 38.44,
+          "low": 38.19,
+          "close": 38.4,
+          "tickCount": 6,
+          "currency": "EUR",
+          "unit": "MWh",
+          "sourceKinds": ["REPLAY"]
+        },
+        {
+          "startUtc": "2026-12-17T09:15:00.000Z",
+          "open": 38.4,
+          "high": 38.415,
+          "low": 38.37,
+          "close": 38.415,
+          "tickCount": 6,
+          "currency": "EUR",
+          "unit": "MWh",
+          "sourceKinds": ["REPLAY"]
+        }
+      ]
+    },
+    {
+      "instrumentId": "IFEU.BRN.2027-03",
+      "isComplete": true,
+      "bars": [
+        {
+          "startUtc": "2026-12-17T09:14:00.000Z",
+          "open": 64.4,
+          "high": 64.52,
+          "low": 64.35,
+          "close": 64.5,
+          "tickCount": 6,
+          "currency": "USD",
+          "unit": "bbl",
+          "sourceKinds": ["REPLAY"]
+        },
+        {
+          "startUtc": "2026-12-17T09:15:00.000Z",
+          "open": 64.5,
+          "high": 64.5,
+          "low": 64.31,
+          "close": 64.37,
+          "tickCount": 6,
+          "currency": "USD",
+          "unit": "bbl",
+          "sourceKinds": ["REPLAY"]
+        }
+      ]
+    }
+  ]
+}

@@ -18,3 +18,6 @@ export const minBarLimit = 1;
 
 /** The most bars one request may ask for. */
 export const maxBarLimit = 500;
+
+/** The most instruments one request for the bars of several instruments may name. */
+export const maxBarInstruments = 4;

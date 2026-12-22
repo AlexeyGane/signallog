@@ -120,14 +120,15 @@ The function app `func-signallog-api-<env>-<suffix>` reads the prices for the we
 pwsh -File eng/azure/Initialize-QueryApplication.ps1
 ```
 
-The script prints the client ID that `prod.bicepparam` names in `queryClientId`. The output `queryUrl` of the stack holds the base URL of the API, and `functionApps` names the app, so `functions.yml` publishes `src/SignalLog.Api` to it. The API has two operations:
+The script prints the client ID that `prod.bicepparam` names in `queryClientId`. The output `queryUrl` of the stack holds the base URL of the API, and `functionApps` names the app, so `functions.yml` publishes `src/SignalLog.Api` to it. The API has three operations:
 
 | Operation | Answer |
 |---|---|
 | `GET {queryUrl}/prices/latest` | The newest price of each type of each instrument (`contracts/schemas/query/latest-prices/v1.json`) |
 | `GET {queryUrl}/instruments/{instrumentId}/bars?interval=1m&limit=120` | OHLC bars of the last trades of one instrument (`contracts/schemas/query/bars/v1.json`): `interval` is `1m`, `5m` or `15m`, `limit` from 1 to 500. The newest intervals that have ticks, oldest first, so the chart keeps its last bars when the adapters stop. An unknown instrument has no bars. A parameter that breaks `contracts/openapi/query-v1.json` gets HTTP 400 from the gateway, which imports the API from that document, before the app is called |
+| `GET {queryUrl}/bars?instrumentIds={instrumentId},{instrumentId}&interval=1m&limit=120&since=2026-12-17T09:15:00.000Z` | The same bars for 1 to 4 instruments in one answer, one series each, in the order of the request (`contracts/schemas/query/bar-series/v1.json`); `limit` counts the bars of each instrument. With `since`, optional, a series has only the bar that contains this time, whole, and newer bars, so a client that polls reads only what is new. `isComplete` is false when older bars may be missing |
 
-A request for bars reads the month partition of the newest price first and older months only while bars are missing, and stops at `Query__MaxTicksPerRequest` ticks (default 10,000). Each call logs the request units it used (`Read … for … RU`), so the cost of a read shows in Application Insights.
+A request for bars reads the month partition of the newest price first and older months only while bars are missing, and stops at `Query__MaxTicksPerRequest` ticks (default 10,000). Several instruments of one request share this number equally. With `since`, the older ticks are neither read nor charged, and an instrument without a newer price costs one point read. Each call logs the request units it used (`Read … for … RU`), so the cost of a read shows in Application Insights.
 
 The merge that added the code also added the app to `functionApps`, an output of the stack: `functions.yml` of that merge still read the old output and published the other apps only. After `iac.yml` deploys the new output, publish the API once by hand:
 

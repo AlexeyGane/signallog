@@ -83,10 +83,12 @@ internal sealed class FakePriceStore : IPriceStore
     public async IAsyncEnumerable<StoreRead<IReadOnlyList<StoredTick>>> ReadTicksNewestFirstAsync(
         string partitionKey,
         PriceType priceType,
+        DateTimeOffset? oldestTime,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         PartitionsRead.Add(partitionKey);
         StoredTick[] newestFirst = [.. _ticks.GetValueOrDefault(partitionKey, [])
+            .Where(tick => oldestTime is null || tick.EventTimeUtc >= oldestTime)
             .OrderByDescending(static tick => tick.EventTimeUtc)];
         foreach (StoredTick[] page in newestFirst.Chunk(PageSize))
         {

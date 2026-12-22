@@ -42,4 +42,27 @@ public static class LogEvents
     /// The message of the next replay slot could not be scheduled; the next heartbeat tries again (Warning).
     /// </summary>
     public const string DemoScheduleFailed = nameof(DemoScheduleFailed);
+
+    /// <summary>Id of <see cref="BarSeriesRead"/>.</summary>
+    public const int BarSeriesReadId = 7;
+
+    /// <summary>The bars of several instruments were read, with the request units (Information).</summary>
+    public const string BarSeriesRead = nameof(BarSeriesRead);
+
+    /// <summary>Id of <see cref="BarSeriesTruncated"/>.</summary>
+    public const int BarSeriesTruncatedId = 8;
+
+    /// <summary>
+    /// An instrument of a request for the bars of several instruments stopped at its share of the most ticks that a
+    /// request may read and returns fewer bars (Warning).
+    /// </summary>
+    public const string BarSeriesTruncated = nameof(BarSeriesTruncated);
+
+    /// <summary>Id of <see cref="BarSeriesRefused"/>.</summary>
+    public const int BarSeriesRefusedId = 9;
+
+    /// <summary>
+    /// A request for the bars of several instruments had wrong parameters and got HTTP 400 (Information).
+    /// </summary>
+    public const string BarSeriesRefused = nameof(BarSeriesRefused);
 }

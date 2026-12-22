@@ -15,8 +15,6 @@ namespace SignalLog.Api;
 /// <remarks>Created by the Functions host for each invocation.</remarks>
 public sealed partial class GetBars(PriceQueries queries, ILogger<GetBars> logger)
 {
-    private const string InvalidRequestTitle = "The request for bars has wrong parameters.";
-
     private readonly PriceQueries _queries = queries;
     private readonly ILogger<GetBars> _logger = logger;
 
@@ -34,7 +32,7 @@ public sealed partial class GetBars(PriceQueries queries, ILogger<GetBars> logge
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        BarRequestResult checkedRequest = BarRequest.Create(
+        RequestResult<BarRequest> checkedRequest = BarRequest.Create(
             instrumentId,
             request.Query[BarParameters.Interval],
             request.Query[BarParameters.Limit]);
@@ -46,12 +44,7 @@ public sealed partial class GetBars(PriceQueries queries, ILogger<GetBars> logge
                 LogRefused(_logger, parameters);
             }
 
-            ValidationProblemDetails problems = new(checkedRequest.Errors.ToDictionary())
-            {
-                Title = InvalidRequestTitle,
-            };
-
-            return new BadRequestObjectResult(problems);
+            return QueryAnswers.CreateInvalidBarRequest(checkedRequest.Errors);
         }
 
         BarRequest barRequest = checkedRequest.Request;

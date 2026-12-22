@@ -1,10 +1,13 @@
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace SignalLog.Contracts.Tests;
 
 // The OpenAPI document of the Query API (contracts/openapi/query-v1.json), which API Management imports and checks the
 // parameters of every request against (AB#83): its routes and parameters must be those that the API serves, so the
-// gateway never refuses a request that the API would answer, nor lets through one that the API refuses.
+// gateway never refuses a request that the API would answer, nor lets through one that the API refuses. Two mistakes no
+// pattern can name are left to the API, which also answers HTTP 400: the same instrument twice and a day that doesn't
+// exist, such as 2026-02-30.
 public sealed class QueryOpenApiTests
 {
     private const string DocumentPath = "openapi/query-v1.json";
@@ -26,7 +29,9 @@ public sealed class QueryOpenApiTests
     {
         string[] paths = [.. Document["paths"]!.AsObject().Select(static path => path.Key)];
 
-        Assert.Equal([PathOf(QueryRoutes.LatestPricesV1), PathOf(QueryRoutes.BarsV1)], paths);
+        Assert.Equal(
+            [PathOf(QueryRoutes.LatestPricesV1), PathOf(QueryRoutes.BarsV1), PathOf(QueryRoutes.BarSeriesV1)],
+            paths);
         Assert.All(
             Document["paths"]!.AsObject(),
             static path => Assert.Equal(["get"], path.Value!.AsObject().Select(static method => method.Key)));
@@ -35,7 +40,7 @@ public sealed class QueryOpenApiTests
     [Fact]
     public void Instrument_id_is_the_route_parameter_with_the_pattern_of_the_contract()
     {
-        JsonNode parameter = BarsParameter(QueryRoutes.InstrumentIdParameter);
+        JsonNode parameter = Parameter(QueryRoutes.BarsV1, QueryRoutes.InstrumentIdParameter);
         string schemaPattern = ReadJson(BarsSchemaPath)["properties"]!["instrumentId"]!["pattern"]!.GetValue<string>();
 
         Assert.Equal("path", parameter["in"]!.GetValue<string>());
@@ -45,9 +50,50 @@ public sealed class QueryOpenApiTests
     }
 
     [Fact]
-    public void Interval_lists_the_intervals_of_the_api_with_its_default()
+    public void Instrument_ids_are_a_list_of_the_pattern_of_the_contract_as_long_as_the_api_accepts()
     {
-        JsonNode parameter = BarsParameter(BarParameters.Interval);
+        JsonNode parameter = Parameter(QueryRoutes.BarSeriesV1, BarParameters.InstrumentIds);
+        string schemaPattern = ReadJson(BarsSchemaPath)["properties"]!["instrumentId"]!["pattern"]!.GetValue<string>();
+        string one = schemaPattern.TrimStart('^').TrimEnd('$');
+        string more = $"({BarParameters.InstrumentIdSeparator}{one}){{0,{BarParameters.MaxInstruments - 1}}}";
+
+        Assert.Equal("query", parameter["in"]!.GetValue<string>());
+        Assert.True(parameter["required"]!.GetValue<bool>());
+        Assert.Equal($"^{one}{more}$", parameter["schema"]!["pattern"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("NDEX.TFM.2027-02", true)]
+    [InlineData("NDEX.TFM.2027-02,IFEU.BRN.2027-03", true)]
+    [InlineData("AAAA.A.2027,AAAA.B.2027,AAAA.C.2027,AAAA.D.2027", true)]
+    [InlineData("AAAA.A.2027,AAAA.B.2027,AAAA.C.2027,AAAA.D.2027,AAAA.E.2027", false)]
+    [InlineData("NDEX.TFM.2027-02,", false)]
+    [InlineData("NDEX.TFM.2027-02, IFEU.BRN.2027-03", false)]
+    [InlineData("", false)]
+    public void Instrument_ids_match_from_one_to_the_most_instruments(string value, bool isValid)
+    {
+        JsonNode parameter = Parameter(QueryRoutes.BarSeriesV1, BarParameters.InstrumentIds);
+
+        Assert.Equal(isValid, Regex.IsMatch(value, parameter["schema"]!["pattern"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public void Since_is_an_optional_timestamp_of_the_contract()
+    {
+        JsonNode parameter = Parameter(QueryRoutes.BarSeriesV1, BarParameters.Since);
+        string schemaPattern = ReadJson(BarsSchemaPath)["$defs"]!["utcTimestamp"]!["pattern"]!.GetValue<string>();
+
+        Assert.Equal("query", parameter["in"]!.GetValue<string>());
+        Assert.False(parameter["required"]!.GetValue<bool>());
+        Assert.Equal(schemaPattern, parameter["schema"]!["pattern"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(QueryRoutes.BarsV1)]
+    [InlineData(QueryRoutes.BarSeriesV1)]
+    public void Interval_lists_the_intervals_of_the_api_with_its_default(string route)
+    {
+        JsonNode parameter = Parameter(route, BarParameters.Interval);
         string[] intervals =
             [.. parameter["schema"]!["enum"]!.AsArray().Select(static name => name!.GetValue<string>())];
 
@@ -57,10 +103,12 @@ public sealed class QueryOpenApiTests
         Assert.Equal(BarParameters.DefaultInterval, parameter["schema"]!["default"]!.GetValue<string>());
     }
 
-    [Fact]
-    public void Limit_has_the_bounds_and_the_default_of_the_api()
+    [Theory]
+    [InlineData(QueryRoutes.BarsV1)]
+    [InlineData(QueryRoutes.BarSeriesV1)]
+    public void Limit_has_the_bounds_and_the_default_of_the_api(string route)
     {
-        JsonNode schema = BarsParameter(BarParameters.Limit)["schema"]!;
+        JsonNode schema = Parameter(route, BarParameters.Limit)["schema"]!;
 
         Assert.Equal("integer", schema["type"]!.GetValue<string>());
         Assert.Equal(1, schema["minimum"]!.GetValue<int>());
@@ -69,12 +117,14 @@ public sealed class QueryOpenApiTests
     }
 
     [Fact]
-    public void Bars_name_no_parameter_that_the_api_does_not_read()
+    public void Operations_name_no_parameter_that_the_api_does_not_read()
     {
-        string[] names =
-            [.. BarsOperation()["parameters"]!.AsArray().Select(static p => p!["name"]!.GetValue<string>())];
-
-        Assert.Equal([QueryRoutes.InstrumentIdParameter, BarParameters.Interval, BarParameters.Limit], names);
+        Assert.Equal(
+            [QueryRoutes.InstrumentIdParameter, BarParameters.Interval, BarParameters.Limit],
+            ParameterNames(QueryRoutes.BarsV1));
+        Assert.Equal(
+            [BarParameters.InstrumentIds, BarParameters.Interval, BarParameters.Limit, BarParameters.Since],
+            ParameterNames(QueryRoutes.BarSeriesV1));
         Assert.Null(Document["paths"]![PathOf(QueryRoutes.LatestPricesV1)]!["get"]!["parameters"]);
     }
 
@@ -85,15 +135,19 @@ public sealed class QueryOpenApiTests
         return "/" + route[VersionPrefix.Length..];
     }
 
-    private static JsonNode BarsOperation()
+    private static JsonArray Parameters(string route)
     {
-        return Document["paths"]![PathOf(QueryRoutes.BarsV1)]!["get"]!;
+        return Document["paths"]![PathOf(route)]!["get"]!["parameters"]!.AsArray();
     }
 
-    private static JsonNode BarsParameter(string name)
+    private static string[] ParameterNames(string route)
     {
-        return BarsOperation()["parameters"]!
-            .AsArray()
+        return [.. Parameters(route).Select(static parameter => parameter!["name"]!.GetValue<string>())];
+    }
+
+    private static JsonNode Parameter(string route, string name)
+    {
+        return Parameters(route)
             .Single(parameter => parameter!["name"]!.GetValue<string>() == name)!;
     }
 

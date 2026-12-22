@@ -907,7 +907,7 @@ Describe 'Query API (AB#80)' {
         $prodParameters | Should -Not -Match "param queryClientId = '00000000-0000-0000-0000-000000000000'"
     }
 
-    It 'publishes two anonymous GET operations under query/v1, without a subscription key' {
+    It 'publishes three anonymous GET operations under query/v1, without a subscription key' {
         $queryApi | Should -Match "path: 'query/v1'"
         $queryApi | Should -Match 'subscriptionRequired: false'
         $queryApi | Should -Match "serviceUrl: 'https://\$\{apiHostName\}/v1'"
@@ -917,7 +917,7 @@ Describe 'Query API (AB#80)' {
         $queryApi | Should -Not -Match "apis/operations@"
         $document = Get-Content -Raw -LiteralPath (Join-Path $root 'contracts/openapi/query-v1.json') | ConvertFrom-Json
         $document.openapi | Should -Be '3.0.3'
-        @($document.paths.PSObject.Properties.Name) | Should -Be @('/prices/latest', '/instruments/{instrumentId}/bars')
+        @($document.paths.PSObject.Properties.Name) | Should -Be @('/prices/latest', '/instruments/{instrumentId}/bars', '/bars')
         foreach ($path in $document.paths.PSObject.Properties) {
             @($path.Value.PSObject.Properties.Name) | Should -Be @('get') -Because "$($path.Name) only reads"
         }

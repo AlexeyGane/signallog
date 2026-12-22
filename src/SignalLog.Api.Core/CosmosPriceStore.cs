@@ -26,9 +26,14 @@ public sealed class CosmosPriceStore : IPriceStore
     // order is its time order; the index on eventTimeUtc serves the ORDER BY (ADR 0008)
     private const string TicksQuery =
         "SELECT c.id, c.price, c.currency, c.unit, c.eventTimeUtc, c.sourceKind FROM c"
-        + " WHERE c.priceType = @priceType ORDER BY c.eventTimeUtc DESC";
+        + $" WHERE c.priceType = {PriceTypeParameter}";
 
+    // Only the ticks from a time on: the older ones are neither read nor charged
+    private const string OldestTimeFilter = $" AND c.eventTimeUtc >= {OldestTimeParameter}";
+
+    private const string NewestFirst = " ORDER BY c.eventTimeUtc DESC";
     private const string PriceTypeParameter = "@priceType";
+    private const string OldestTimeParameter = "@oldestTime";
 
     private readonly Container _priceTicks;
     private readonly Container _latestPrices;
@@ -90,14 +95,18 @@ public sealed class CosmosPriceStore : IPriceStore
     public async IAsyncEnumerable<StoreRead<IReadOnlyList<StoredTick>>> ReadTicksNewestFirstAsync(
         string partitionKey,
         PriceType priceType,
+        DateTimeOffset? oldestTime,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(partitionKey);
 
-        // The price type as the contract writes it (LAST), so the parameter matches the stored text whatever
-        // serializer the SDK uses for parameters
-        string priceTypeText = JsonSerializer.SerializeToElement(priceType, ContractJson.Options).GetString()!;
-        QueryDefinition query = new QueryDefinition(TicksQuery).WithParameter(PriceTypeParameter, priceTypeText);
+        string text = TicksQuery + (oldestTime is null ? string.Empty : OldestTimeFilter) + NewestFirst;
+        QueryDefinition query = new QueryDefinition(text).WithParameter(PriceTypeParameter, ToStoredText(priceType));
+        if (oldestTime is { } time)
+        {
+            query = query.WithParameter(OldestTimeParameter, ToStoredText(time));
+        }
+
         QueryRequestOptions options = new()
         {
             PartitionKey = new PartitionKey(partitionKey),
@@ -113,5 +122,12 @@ public sealed class CosmosPriceStore : IPriceStore
 
             yield return new StoreRead<IReadOnlyList<StoredTick>>([.. page], page.RequestCharge);
         }
+    }
+
+    // A value as the contract writes it (LAST, 2026-12-17T09:15:00.000Z), so the parameter matches the stored text
+    // whatever serializer the SDK uses for parameters
+    private static string ToStoredText<T>(T value)
+    {
+        return JsonSerializer.SerializeToElement(value, ContractJson.Options).GetString()!;
     }
 }

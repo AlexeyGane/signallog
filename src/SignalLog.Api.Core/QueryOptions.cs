@@ -10,7 +10,8 @@ public sealed class QueryOptions
 
     /// <summary>
     /// The most ticks one request for bars reads. It bounds the request units of one call, which share the throughput
-    /// of the database with the ingestion (ADR 0008, ADR 0024); a request that reaches it returns fewer bars.
+    /// of the database with the ingestion (ADR 0008, ADR 0024); a request that reaches it returns fewer bars. A request
+    /// for several instruments gives each of them an equal share.
     /// </summary>
     public int MaxTicksPerRequest { get; set; } = DefaultMaxTicksPerRequest;
 }

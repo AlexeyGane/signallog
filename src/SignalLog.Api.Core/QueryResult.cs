@@ -17,7 +17,8 @@ public sealed record QueryResult<T>
     public int PartitionCount { get; init; }
 
     /// <summary>
-    /// True when a request for bars stopped at <see cref="QueryOptions.MaxTicksPerRequest"/> and returns fewer bars.
+    /// True when a request for bars stopped at <see cref="QueryOptions.MaxTicksPerRequest"/>, or one of its instruments
+    /// at its share, and returns fewer bars.
     /// </summary>
     public bool IsTruncated { get; init; }
 }
