@@ -3210,6 +3210,17 @@ stability = "living"
 note      = "data-api.binance.vision serves public market data without an API key"
 
 [[source]]
+id        = "binance-websocket-streams"
+type      = "webpage"
+title     = "WebSocket Streams"
+publisher = "Binance"
+url       = "https://developers.binance.com/docs/binance-spot-api-docs/web-socket-streams"
+accessed  = "2026-12-23"
+tier      = 1
+stability = "living"
+note      = "trade streams push single trades, aggregate trade streams the trades of one taker order"
+
+[[source]]
 id        = "binance-vision-terms"
 type      = "webpage"
 title     = "Binance Vision Dataset Terms"

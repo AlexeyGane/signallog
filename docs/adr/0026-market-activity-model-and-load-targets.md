@@ -90,13 +90,25 @@ At a mean of 80 ticks per second:
 
 | Level | How ticks are packed | Today | Packed |
 |---|---|---|---|
-| Generator | A buffer, sent once a second or at 100 ticks, whichever comes first | — | — |
-| API Management | The body is a list of ticks, checked against its own schema; the operation for one tick stays | 80 calls/s | 1–4 calls/s |
-| Ingress | The whole list becomes one message, the envelope | 80 executions/s | 1–4 executions/s |
+| Generator | One buffer for all instruments, sent every 250 ms or at 100 ticks, whichever comes first | — | — |
+| API Management | The body is a list of ticks, checked against its own schema; the operation for one tick stays | 80 calls/s | 4 calls/s |
+| Ingress | The whole list becomes one message, the envelope | 80 executions/s | 4 executions/s |
 | Service Bus | One send, one receive and one completion per envelope | ≈ 240 operations/s | ≈ 12 operations/s |
-| Ingestion | A batch trigger takes up to 32 envelopes | 80 executions/s | ≈ 1 execution/s |
+| Ingestion | A batch trigger takes up to 32 envelopes | 80 executions/s | 1–4 executions/s |
 | Cosmos DB, `price-ticks` | One document per tick, written in bulk: fewer round trips, the same RU | 80 writes/s | 80 writes/s |
 | Cosmos DB, `latest-prices` | Only the newest tick of each instrument in the batch | 80 writes/s | ≈ 4 writes/s |
+
+**One buffer, every 250 ms.** The buffer is shared by all instruments, so the number of requests depends on the interval and not on the number of instruments. The interval is an app setting. Over 30 demo hours a month it makes:
+
+| Interval | Calls of API Management per month | Against the free 1 million |
+|---|---|---|
+| 1 s | ≈ 108,000 | Free |
+| **250 ms (default)** | ≈ 432,000 | Free, with a quarter of the delay of 1 s |
+| 100 ms | ≈ 1,080,000 | Slightly above |
+
+The limit of 100 ticks takes effect only in a burst: at 80 ticks per second an interval collects 20. The bursts of the peak mode add about 5,000 calls a month.
+
+**The rhythm of sending is not part of the model.** What makes the load realistic is the event time of each tick, which the generator sets from the model and which packing leaves unchanged. Exchanges separate the two as well: Binance pushes single trades, or the trades of one taker order together, in real time,[^binance-websocket-streams] and a client that wants fewer writes collects them itself.
 
 An envelope and not a batch of single messages, because throttling on Service Bus Standard counts messages: a namespace has 1,000 credits per second, and every message sent or received takes one.[^ms-service-bus-throttling]
 
@@ -105,7 +117,7 @@ Five rules for the story that builds it:
 1. **A bad tick does not reject its neighbours.** The good ticks of an envelope are stored. A bad one goes to the dead-letter path on its own, with its reason.
 2. **A second delivery is harmless.** Every tick keeps its event ID as the key of its document. A repeated write answers HTTP 409, which counts as success ([NFR-DATA-01](../requirements/nfr.md#nfr-data-01)).
 3. **The order inside an envelope does not matter.** The latest price is chosen by the order key of [0008](0008-data-storage.md), not by arrival.
-4. **Packing adds at most one second,** the interval of the buffer. The page reads prices every 5 seconds.
+4. **Packing adds at most the interval of the buffer,** 250 ms by default. The page reads prices every 5 seconds.
 5. **Cosmos DB remains the limit.** The history costs the same RU packed or not, so the ingestion writes at a bounded rate and leaves room for the Query API.
 
 **Size.** A tick of the replay adapter is about 550 bytes. API Management accepts bodies of up to 65,536 bytes on this path today (`max-size` in `ticks-policy.xml`), which is about 118 ticks. The limit of 100 ticks per request therefore fits without a change, and a burst of 700 ticks per second becomes 7 requests. A Service Bus Standard message holds up to 256 KB.[^ms-service-bus-quotas]
@@ -155,14 +167,14 @@ The means include cold starts. Telemetry is the billed size of the requests and 
 How the table is computed:
 
 - **One tick per message:** 1 call, 2 executions and 3 Service Bus operations per tick.
-- **Packed:** 4 calls, 6 executions and 12 Service Bus operations per second.
-- **Execution time is the same in both columns, USD 5.80.** Flex Consumption bills the memory of an instance while it executes, for at least 1,000 ms at a time.[^ms-flex-consumption-plan] At one request per second an instance is busy all the time, packed or not. The estimate is one busy instance per app, 512 MB for adapters and ingress and 2,048 MB for the ingestion, as in [0024](0024-public-demo-and-cost-guard.md#cost). With 512 MB for the ingestion it would be USD 1.60, and the packed total about USD 2.
+- **Packed:** 4 calls, up to 9 executions (4 in the ingress, up to 4 in the ingestion, 1 in the adapter) and 12 Service Bus operations per second, with the default interval of 250 ms.
+- **Execution time is the same in both columns, USD 5.80.** Flex Consumption bills the memory of an instance while it executes, for at least 1,000 ms at a time.[^ms-flex-consumption-plan] At one request per second or more an instance is busy all the time, packed or not. The estimate is one busy instance per app, 512 MB for adapters and ingress and 2,048 MB for the ingestion, as in [0024](0024-public-demo-and-cost-guard.md#cost). With 512 MB for the ingestion it would be USD 1.60, and the packed total about USD 2.
 
 What follows:
 
 1. **Without packing, neither mode at its full rate fits the USD 9 that are left.** The free million calls of API Management last for 9 ticks per second over 30 hours. At 10 ticks per second the demo costs about USD 7, at 15 already about USD 9. The rate therefore stays at 10 or below until packing is in place.
 2. **Logs do not break the budget; they go dark.** The workspace has a daily cap of 0.1 GB, so logs cannot cost the amounts in the table. At 16 KB per tick the cap is reached after about 6,000 ticks: 4 minutes at 25 ticks per second. From then on nothing is recorded until the next day, exceptions and dead-letter warnings included, which breaks D5.
-3. **So telemetry on the hot path changes together with packing.** Rates and latencies become metrics, successful executions are sampled, and the hosts log warnings and errors only. Packing alone is not enough: at 5 executions per second and today's 6 to 10 KB each, the cap is still reached after about 36 minutes of demo.
+3. **So telemetry on the hot path changes together with packing.** Rates and latencies become metrics, successful executions are sampled, and the hosts log warnings and errors only. Packing alone is not enough: at 4 executions per second in the ingress and 1 to 4 in the ingestion, with today's 6 to 10 KB each, the cap is still reached after 26 to 36 minutes of demo.
 
 ### Consequences
 
@@ -179,6 +191,7 @@ Follow-up work, in this order: packing and the telemetry of the hot path; the ge
 
 ### Confirmation
 
+- A test of the generator shows that one buffer serves all instruments, that it is sent at the interval or at 100 ticks, and that the event times of the ticks do not depend on the interval.
 - A test of the generator shows that neither mode exceeds its caps, and that the mean over a simulated day lies within the targets.
 - Before the peak mode is available, a demo run at 25 ticks per second shows that calls, executions and Service Bus operations follow the number of envelopes and not of ticks, and that telemetry stays below the daily cap.
 - After a burst the backlog returns to zero, and the numbers of ticks sent and stored agree.
@@ -221,6 +234,7 @@ Follow-up work, in this order: packing and the telemetry of the hot path; the ge
 - No weighted table: on both parts one option meets the drivers that the others fail, so weights would not change the outcome.
 - Not measured: RU per stored tick; durations and the number of instances at tens of ticks per second; the bill itself, because Cost Management shows no data yet.
 
+[^binance-websocket-streams]: [Binance, WebSocket Streams](../references/index.md#binance-websocket-streams), Trade Streams and Aggregate Trade Streams.
 [^ms-service-bus-throttling]: [Microsoft Learn, Throttling operations on Azure Service Bus](../references/index.md#ms-service-bus-throttling), credits of the Standard tier.
 [^ms-service-bus-quotas]: [Microsoft Learn, Service Bus quotas](../references/index.md#ms-service-bus-quotas), messaging quotas: message size.
 [^ms-cosmos-free-tier]: [Microsoft Learn, Lifetime free tier of Azure Cosmos DB](../references/index.md#ms-cosmos-free-tier).
