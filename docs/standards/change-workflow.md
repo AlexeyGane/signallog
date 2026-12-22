@@ -166,7 +166,7 @@ Limits:
 - **A branch without the file has no hook.** The path is inside the working copy, so on a branch that started before the hook reached `main`, git finds no hook and prints nothing. Merge `origin/main` into such a branch.
 - **A new clone or worktree gets no packages from it.** There is no previous commit to compare with; the hook prints `fatal: bad object` and does no harm. Run `npm ci` and `dotnet restore` by hand there.
 - **It does not stop a switch**, and it does not touch `bin` and `obj`, which the build before F5 updates.
-- **Its output in an IDE.** In VS Code, look at **View** > **Output**, source **Git**. The documentation of Visual Studio does not say where the output of a hook appears (checked 2026-12-22); look at **View** > **Output**, source **Source Control - Git**. If nothing is there, `git switch` in a terminal shows it.
+- **Its output in an IDE is easy to miss.** In Visual Studio it is in **View** > **Output**, source **Source Control - Git** (tried on 2026-12-22; the documentation of Visual Studio does not say it). In VS Code, look at **View** > **Output**, source **Git**, which has not been tried. `git switch` in a terminal always shows it.
 
 ### Merging main into a branch
 

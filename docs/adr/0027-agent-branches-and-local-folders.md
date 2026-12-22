@@ -98,7 +98,7 @@ Sensitivity: **the chosen option A is not the one with the highest score.** C sc
 - Bad, because only one story at a time is checked out on the owner's machine, and every switch reloads the solution.
 - Bad, because the owner's safety now depends on a habit, a clean folder before a switch. Git doesn't enforce it, and the hook warns only after the switch.
 - Bad, because the agent repeats by hand what the publish script did. In AB#99 the text `Resolved AB#99` in the pull request did not move the work item, for a reason that is not known; the agent moved it through the REST API of Azure Boards. In AB#101 the agent moved it when it opened the pull request.
-- Risk: neither AB#99 nor AB#101 needed the branch on the owner's machine, so Part 2 has not been tried in practice (mitigation: the owner tries the hook and one switch as part of AB#102, the story of this ADR).
+- Risk: Part 2 has hardly been tried. Neither AB#99 nor AB#101 needed the branch on the owner's machine. In AB#102, the story of this ADR, the owner switched to its branch in a terminal and in Visual Studio, and the hook printed the branch in both. Its warning and the installation of packages have been tried only on Linux, with stand-ins for `npm` and `dotnet` (mitigation: the next story that changes packages is watched for it).
 - Risk: some steps cannot be done from the agent's environment: the approval of `iac`, the emulators, debugging in Visual Studio, and possibly a push that changes `.github/workflows/`, which has not been tried (mitigation: the owner does those steps in his folder on the branch of the story, with step-by-step instructions).
 
 ### Safety rules
