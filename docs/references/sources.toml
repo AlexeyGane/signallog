@@ -807,10 +807,10 @@ type      = "webpage"
 title     = "Deployments and environments"
 publisher = "GitHub Docs"
 url       = "https://docs.github.com/actions/reference/deployments-and-environments"
-accessed  = "2026-12-08"
+accessed  = "2026-12-23"
 tier      = 1
 stability = "living"
-note      = "required reviewers, with the option to prevent self-review; on GitHub Free only for public repositories; environment secrets wait for the approval"
+note      = "required reviewers, with the option to prevent self-review; on GitHub Free only for public repositories; environment secrets wait for the approval; the branch rule is matched against GITHUB_REF of the run"
 
 [[source]]
 id        = "gh-actions-oidc-reference"
@@ -840,10 +840,76 @@ type      = "webpage"
 title     = "Control the concurrency of workflows and jobs"
 publisher = "GitHub Docs"
 url       = "https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency"
-accessed  = "2026-12-10"
+accessed  = "2026-12-23"
 tier      = 1
 stability = "living"
-note      = "at most one running job in a group; by default a newly queued job replaces the pending one; cancel-in-progress also cancels the running one; the group may be an expression"
+note      = "at most one running job in a group; by default a newly queued job replaces the pending one, and queue: max keeps up to 100; the order of waiting runs is not guaranteed; cancel-in-progress also cancels the running one; the group may be an expression"
+
+[[source]]
+id        = "gh-actions-limits"
+type      = "webpage"
+title     = "Actions limits"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/actions/reference/limits"
+accessed  = "2026-12-23"
+tier      = 1
+stability = "living"
+note      = "a job on a GitHub-hosted runner runs for up to 6 hours, a workflow waits for up to 30 days for the approval of an environment, and a run lasts up to 35 days with its waiting time"
+
+[[source]]
+id        = "gh-actions-control-deployments"
+type      = "webpage"
+title     = "Deploying with GitHub Actions"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments"
+accessed  = "2026-12-23"
+tier      = 1
+stability = "living"
+note      = "a job that is not approved within 30 days fails"
+
+[[source]]
+id        = "gh-actions-reusing-workflows"
+type      = "webpage"
+title     = "Reusing workflow configurations"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations"
+accessed  = "2026-12-23"
+tier      = 1
+stability = "living"
+note      = "ten levels and 50 workflows; the github context is that of the caller; permissions can only be lowered; the keywords that a calling job may use"
+
+[[source]]
+id        = "gh-actions-reuse-workflows"
+type      = "webpage"
+title     = "Reuse workflows"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows"
+accessed  = "2026-12-23"
+tier      = 1
+stability = "living"
+note      = "an environment secret that the caller does not pass on is an empty string in the called workflow; the calling job cannot name an environment"
+
+[[source]]
+id        = "gh-actions-oidc-reusable"
+type      = "webpage"
+title     = "Using OpenID Connect with reusable workflows"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows"
+accessed  = "2026-12-23"
+tier      = 1
+stability = "living"
+note      = "the example token of a called workflow has the environment of the job in its subject"
+
+[[source]]
+id        = "gh-rest-deployments"
+type      = "webpage"
+title     = "REST API endpoints for deployments"
+publisher = "GitHub Docs"
+url       = "https://docs.github.com/en/rest/deployments/deployments"
+accessed  = "2026-12-23"
+tier      = 1
+stability = "living"
+note      = "task, payload, auto_merge and required_contexts of a deployment; a token needs deployments: write"
 
 [[source]]
 id        = "gh-2026-10-14-workflow-lockfiles"

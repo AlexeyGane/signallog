@@ -1,18 +1,21 @@
-## What
+## Before
+
+<!-- What was missing or wrong, as a user or a developer saw it. -->
+
+## After
+
+<!-- What is different now, in the same terms. -->
+
+## How
 
 <!-- One line per file or area: what changed and why. -->
 - **<file or area>**: 
 
-## Acceptance criteria
+Deployment: <!-- What the merge deploys, and in what order; "nothing" is an answer. -->
 
-<!-- Copied from the work item, each one checked. -->
-- [ ] 
+Checks: <!-- What was run, with the result; link the evidence comment in the work item. -->
 
-## Checks
-
-<!-- Commands run and their results; link the evidence comment in the work item. -->
-- 
-- Evidence: 
+Not checked: <!-- What was not, and when it will be. -->
 
 ## Related decisions
 

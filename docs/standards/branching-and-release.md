@@ -95,7 +95,7 @@ Work that cannot be completed within the branch lifetime is merged **disabled**,
 ## 7. Hotfixes and rollback
 
 - **Fix forward:** a production defect is fixed by a normal short-lived `fix/AB<id>-...` branch and PR, deployed by the regular pipeline.
-- **Rollback:** redeploy the previous release's artefacts (re-run the deployment for that tag). Do not revert history on `main` to roll back an environment.
+- **Rollback:** run `deploy.yml` by hand with the earlier commit or tag as `ref` ([change workflow](change-workflow.md#deployment-order)). Do not revert history on `main` to roll back an environment.
 - If a fix must bypass `dev`, the reason is recorded on the Bug work item.
 
 ## 8. Exceptions

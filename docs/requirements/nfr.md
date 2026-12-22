@@ -246,7 +246,7 @@ The catalogue of quality requirements referenced by the [ADRs](../adr/README.md)
 - **Labels in ADRs:** "automated, repeatable deployment" ([0004](../adr/0004-ci-cd-platform.md)); "repeatable environments" ([0016](../adr/0016-environments-and-infrastructure-as-code.md)). Both are this requirement.
 - **Scenario:** an environment is created, changed or rebuilt.
 - **Target:** an environment is created from scratch by the pipeline from Bicep with 0 manual portal steps; a second deployment of an unchanged commit reports no changes in `what-if`; application artefacts are built once and promoted from `dev` to `prod`.
-- **Verification:** `iac.yml` and `deploy.yml` workflows (planned); periodic tear-down and rebuild of `dev`.
+- **Verification:** `deploy.yml`, which calls `iac.yml`, `functions.yml` and `web.yml` ([ADR 0023](../adr/0023-deployment-pipelines.md)); periodic tear-down and rebuild of `dev`.
 - **Status:** Agreed.
 
 ## Traceability: ADR → NFR

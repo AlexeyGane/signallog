@@ -46,14 +46,16 @@ A red check sends the work back to the same branch; the evidence is updated with
 
 <a id="deployment-order"></a>
 
-### Changes that deploy in more than one workflow
+### Changes that deploy more than one part
 
-Each part of SignalLog reaches `prod` through its own workflow ([ADR 0023](../adr/0023-deployment-pipelines.md)): the resources and app settings through `iac.yml`, after a what-if and the owner's approval; the code of the function apps through `functions.yml` and the web UI through `web.yml`, without an approval; the documentation site through `docs.yml`. Step 7 waits for the workflow of the part that the change deploys.
+One workflow, `deploy.yml`, deploys the parts of SignalLog to `prod` in a fixed order ([ADR 0023](../adr/0023-deployment-pipelines.md#one-run-in-order-revision-2)): first the resources and app settings (`iac.yml`, after a what-if and the owner's approval), then the code of the function apps (`functions.yml`), then the web UI (`web.yml`). It deploys only the parts that changed since their last deployment, and the summary of the run says which and why. The documentation site has its own workflow, `docs.yml`. Step 7 waits for the run of `deploy.yml`, and for `docs.yml` when the change touches the documentation.
 
-- **Infrastructure first.** When new code needs a resource, a role or an app setting that `prod` does not have yet, the change is two pull requests. The first changes the template and is deployed and approved; the second brings the code, which then finds what it needs. Code that reaches `prod` first fails there until the infrastructure follows and `functions.yml` runs again.
-- **A schema change reaches the parts at different times.** `contracts/schemas/**` starts `iac.yml`, `functions.yml` and `web.yml`. The old and the new code read the same messages for a while, so a schema only gains fields within a version ([ADR 0012](../adr/0012-message-contract-and-versioning.md)).
-- **A change of `functions.yml` or `web.yml` alone deploys nothing.** Run it by hand (`gh workflow run functions.yml --ref main`, `gh workflow run web.yml --ref main`) after the `iac.yml` run of the same merge has finished, so the two never deploy at once.
-- **Rolling back code.** Run the last good run of `functions.yml` or `web.yml` again, or revert the commit; Flex Consumption keeps no earlier package. `version.json` of the site names the commit that it serves.
+- **Infrastructure and code go in one pull request.** The pipeline keeps the order: code that needs a new resource, a role, an app setting or an output of the stack is deployed only after the infrastructure has been approved and deployed. If the infrastructure fails or is rejected, the code waits as well.
+- **Approve or reject soon.** A run that waits for the approval holds up every later deployment, also one of code alone.
+- **A schema change reaches the parts one after another.** `contracts/schemas/**` belongs to all three parts. The old and the new code read the same messages for a while, so a schema only gains fields within a version ([ADR 0012](../adr/0012-message-contract-and-versioning.md)).
+- **A change of `deploy.yml`, `functions.yml` or `web.yml` alone deploys nothing.** Try it out with a manual run.
+- **By hand.** `gh workflow run deploy.yml --ref main -f part=all` deploys everything from the newest commit of `main`; `part` can also be `iac`, `functions` or `web`.
+- **Rolling back.** `gh workflow run deploy.yml --ref main -f part=functions -f ref=<commit>` deploys a part from an earlier commit of `main`. The next push that deploys brings the part back to `main`, so merge the revert or the fix before anything else. Don't use **Re-run failed jobs** of an old run for this: it keeps the old plan and can put old code over newer code.
 
 ## 2. Work items
 
@@ -72,24 +74,31 @@ Each part of SignalLog reaches `prod` through its own workflow ([ADR 0023](../ad
 
 ## 4. Pull request description
 
-The description answers three questions: what changed, which acceptance criteria it meets, and how that was checked. The [pull request template](https://github.com/AlexeyGane/signallog/blob/main/.github/pull_request_template.md) carries these sections:
+The description answers three questions: how it was before, how it is after, and how the change does it. The [pull request template](https://github.com/AlexeyGane/signallog/blob/main/.github/pull_request_template.md) carries these sections:
 
 ```markdown
-## What
+## Before
+
+<what was missing or wrong, as a user or a developer saw it>
+
+## After
+
+<what is different now, in the same terms>
+
+## How
 
 - **<file or area>**: <what changed and why, one line>.
 
-## Acceptance criteria
+Deployment: <what the merge deploys, and in what order>
 
-- [x] <criterion copied from the work item>
+Checks: <what was run, with the result; a link to the evidence comment in the work item>
 
-## Checks
-
-- `<command>`: <result>.
-- Evidence: <link to the evidence comment in the work item>.
+Not checked: <what was not, and when it will be>
 
 Resolved AB#<id>
 ```
+
+The acceptance criteria stay in the work item, and its evidence comment answers them one by one; the description doesn't copy them.
 
 A commit message body is wrapped at about 72 characters and its subject kept to about 50;[^pope-2008] the squash commit takes the pull request title as its subject.
 
@@ -178,7 +187,7 @@ Two open stories should not change the same file. When they must, the second one
 
 The agent runs the checks of `ci.yml` and `docs.yml` that concern the change and that its environment allows. The evidence comment names what was checked and what was not. `ci.yml` runs on every pull request, whatever the agent has checked.
 
-Steps that need the owner's machine, such as the emulators, debugging or the approval of `iac.yml`, stay with the owner. He gets complete instructions for them: every step, every command in full, and how to see that it worked.
+Steps that need the owner's machine, such as the emulators, debugging or the approval of the infrastructure in `deploy.yml`, stay with the owner. He gets complete instructions for them: every step, every command in full, and how to see that it worked.
 
 ### The change scripts
 

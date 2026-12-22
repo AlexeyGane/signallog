@@ -1,26 +1,20 @@
-# ADR 0023 — the code of the function apps reaches prod apart from its resources. A push to main that changes a
-# function app, or what builds it, builds each app, publishes its package and checks that the app lists the functions
-# of the package. The job signs in with OpenID Connect and no secret as id-signallog-github-prod-code, from the GitHub
-# Environment prod-code, which admits only main and asks no one: the identity may only read the apps and the stack,
-# publish code and list functions (ADR 0005). The resources and app settings come from iac.yml; a change that needs
-# both goes as two pull requests, infrastructure first (change-workflow.md). Job names are unique across workflows.
+# ADR 0023 — the code of the function apps reaches prod apart from its resources. deploy.yml calls this workflow when
+# a function app, or what builds it, changed: it builds each app, publishes its package and checks that the app lists
+# the functions of the package. The job signs in with OpenID Connect and no secret as id-signallog-github-prod-code,
+# from the GitHub Environment prod-code, which admits only main and asks no one: the identity may only read the apps
+# and the stack, publish code and list functions (ADR 0005). The resources and app settings come from iac.yml, which
+# deploy.yml runs first. Job names are unique across workflows.
 name: functions
 
 on:
-  push:
-    branches:
-      - main
-    # The projects of the function apps and what they reference; the web UI deploys with a workflow of its own
-    paths:
-      - 'src/**'
-      - '!src/SignalLog.Web/**'
-      - 'contracts/schemas/**'
-      - 'Directory.Build.props'
-      - 'Directory.Packages.props'
-      - 'global.json'
-  # A change to this workflow alone deploys nothing on its merge, so it never runs beside the iac.yml run of the same
-  # merge; run it by hand after that run
-  workflow_dispatch:
+  # deploy.yml calls it after iac.yml; the paths that lead to a deployment are those of the part functions in
+  # eng/github/SignalLog.DeploymentPlan.psm1
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit of main to deploy
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -42,8 +36,8 @@ jobs:
     timeout-minutes: 30
     # The federated credential of id-signallog-github-prod-code accepts only the jobs of this GitHub Environment
     environment: prod-code
-    # One publish at a time, never cancelled midway: a newer merge waits, and it replaces an older one that waits too,
-    # because it carries that code as well
+    # One publish at a time, never cancelled midway. The runs of deploy.yml already take turns; this group must have
+    # another name than theirs, or the job waits for its own run
     concurrency:
       group: functions-prod
       cancel-in-progress: false
@@ -52,6 +46,8 @@ jobs:
       id-token: write # the OIDC token that Microsoft Entra ID exchanges for a token of the identity
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-dotnet@v6.1.0
         with:
