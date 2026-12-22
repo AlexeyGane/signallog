@@ -1,6 +1,7 @@
-import { describeBars, minutesPerBar } from './bars';
+import { describeBars } from './bars';
 import type { PriceBar } from './contracts/bars-v1';
-import { barIntervals, type BarInterval } from './contracts/query-parameters-v1';
+import type { BarInterval } from './contracts/query-parameters-v1';
+import { IntervalSelect } from './IntervalSelect';
 import type { Reading } from './load';
 import { PriceChart } from './PriceChart';
 import { ReadFailure } from './ReadFailure';
@@ -21,22 +22,7 @@ export function BarsPanel({ instrumentId, interval, bars, onIntervalChange, onRe
   return (
     <section className="bars" aria-label={`Bars of ${instrumentId}`}>
       <h2>{instrumentId}</h2>
-      <label>
-        Bar length{' '}
-        <select
-          value={interval}
-          onChange={(event) => {
-            // The options are the intervals of the Query API, so the value is one of them
-            onIntervalChange(event.target.value as BarInterval);
-          }}
-        >
-          {barIntervals.map((option) => (
-            <option key={option} value={option}>
-              {minutesPerBar[option]} min
-            </option>
-          ))}
-        </select>
-      </label>
+      <IntervalSelect interval={interval} onChange={onIntervalChange} />
       {bars.value === null && bars.failure === null && <p role="status">Loading the bars…</p>}
       {bars.failure !== null && <ReadFailure message={bars.failure} onRetry={onRetry} />}
       {bars.value !== null && (

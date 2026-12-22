@@ -8,6 +8,7 @@ import {
 } from 'lightweight-charts';
 import { useEffect, useRef } from 'react';
 import { toCandles, toCandleUpdates, toPricePrecision } from './bars';
+import { replaceData } from './chartView';
 import type { PriceBar } from './contracts/bars-v1';
 
 /**
@@ -54,25 +55,22 @@ export function PriceChart({ bars }: { readonly bars: readonly PriceBar[] }) {
     shown.current = candles;
     const updates = before && toCandleUpdates(before, candles);
     if (updates) {
-      for (const { candle, historical } of updates) series.current.update(candle, historical);
+      for (const { item, historical } of updates) series.current.update(item, historical);
       return;
     }
 
     // The first bars, or bars that can't be drawn in place, for example after the tab was hidden for a long time
-    const scale = chart.current.timeScale();
-    const range = before ? scale.getVisibleRange() : null;
-    const position = scale.scrollPosition();
+    const candlesticks = series.current;
     const newestBefore = before?.at(-1)?.time;
-    series.current.setData(candles);
-    if (!before) {
-      scale.fitContent();
-    } else if (range && typeof range.to === 'number' && newestBefore !== undefined && range.to < newestBefore) {
-      // The reader scrolled back from the newest bar: the same times stay in view
-      scale.setVisibleRange(range);
-    } else {
-      // The newest bar was in view: it stays at the same distance from the right edge
-      scale.scrollToPosition(position, false);
+    if (newestBefore === undefined) {
+      candlesticks.setData(candles);
+      chart.current.timeScale().fitContent();
+      return;
     }
+
+    replaceData(chart.current, newestBefore, () => {
+      candlesticks.setData(candles);
+    });
   }, [bars]);
 
   return <div className="chart" ref={container} />;

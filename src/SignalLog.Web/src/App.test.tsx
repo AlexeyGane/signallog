@@ -1,9 +1,11 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import type { BarSeries } from './contracts/bar-series-v1';
 import type { PriceBar } from './contracts/bars-v1';
 import type { DemoApi } from './demoApi';
-import { barsSample, demoSpentSample, latestPricesSample } from './fixture';
+import { barSeriesSample, barsSample, demoSpentSample, latestPricesSample } from './fixture';
+import type { ComparedLine } from './lines';
 import { QueryApiError, type QueryApi } from './queryApi';
 
 // Lightweight Charts draws on a canvas, which jsdom does not have; the chart has its own tests of its data (bars.ts)
@@ -16,13 +18,37 @@ vi.mock('./PriceChart', () => ({
   ),
 }));
 
+vi.mock('./ComparisonChart', () => ({
+  ComparisonChart: ({ lines }: { readonly lines: readonly ComparedLine[] }) =>
+    lines.map(({ instrumentId, color, bars }) => (
+      <p
+        key={instrumentId}
+      >{`Line ${instrumentId} ${color}: ${bars.length} bars to ${bars.at(-1)?.close ?? 'none'}`}</p>
+    )),
+}));
+
 afterEach(cleanup);
+
+const ttf = 'NDEX.TFM.2027-02';
+const brent = 'IFEU.BRN.2027-03';
+
+/** The sample answer with the series of these instruments only. */
+function seriesOf(instrumentIds: readonly string[]) {
+  const series = barSeriesSample.series.filter(({ instrumentId }) => instrumentIds.includes(instrumentId));
+  return { ...barSeriesSample, series: series as [BarSeries, ...BarSeries[]] };
+}
+
+/** Ticks or unticks the instrument in the table. */
+async function toggle(instrumentId: string) {
+  fireEvent.click(await screen.findByRole('checkbox', { name: `Compare ${instrumentId}` }));
+}
 
 /** A Query API that answers with the samples of the contract. */
 function fakeApi() {
   return {
     getLatestPrices: vi.fn<QueryApi['getLatestPrices']>(() => Promise.resolve(latestPricesSample)),
     getBars: vi.fn<QueryApi['getBars']>(() => Promise.resolve(barsSample)),
+    getBarSeries: vi.fn<QueryApi['getBarSeries']>((instrumentIds) => Promise.resolve(seriesOf(instrumentIds))),
   };
 }
 
@@ -164,6 +190,74 @@ describe('App', () => {
   });
 });
 
+describe('App with a comparison', () => {
+  it('draws candles for one ticked instrument and lines for two, and reads only the bars that are missing', async () => {
+    const api = fakeApi();
+    render(<App api={api} demoApi={fakeDemoApi()} />);
+
+    await toggle(ttf);
+    expect(await screen.findByText('Chart of 2 bars')).toBeDefined();
+
+    await toggle(brent);
+    expect(await screen.findByText(`Line ${brent} #f47230: 2 bars to 64.37`)).toBeDefined();
+    expect(screen.getByText(`Line ${ttf} #257de0: 2 bars to 38.415`)).toBeDefined();
+    expect(screen.queryByText('Chart of 2 bars')).toBeNull();
+    expect(api.getBarSeries).toHaveBeenCalledExactlyOnceWith([brent], '1m', null, expect.any(AbortSignal));
+  });
+
+  it('goes back to candles when one instrument is left, and to no chart when none is', async () => {
+    const api = fakeApi();
+    render(<App api={api} demoApi={fakeDemoApi()} />);
+    await toggle(ttf);
+    await toggle(brent);
+    await screen.findByText(`Line ${brent} #f47230: 2 bars to 64.37`);
+
+    await toggle(ttf);
+    expect(await screen.findByRole('region', { name: `Bars of ${brent}` })).toBeDefined();
+    expect(screen.getByText('Chart of 2 bars')).toBeDefined();
+
+    await toggle(brent);
+    expect(screen.queryByRole('region', { name: `Bars of ${brent}` })).toBeNull();
+  });
+
+  it('opens the candles of an instrument that is clicked during a comparison', async () => {
+    render(<App api={fakeApi()} demoApi={fakeDemoApi()} />);
+    await toggle(ttf);
+    await toggle(brent);
+
+    fireEvent.click(screen.getByRole('button', { name: ttf }));
+
+    expect(await screen.findByRole('region', { name: `Bars of ${ttf}` })).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'Comparison of instruments' })).toBeNull();
+  });
+
+  it('reads all lines again with the bar length that is chosen', async () => {
+    const api = fakeApi();
+    render(<App api={api} demoApi={fakeDemoApi()} />);
+    await toggle(ttf);
+    await toggle(brent);
+
+    fireEvent.change(screen.getByLabelText('Bar length'), { target: { value: '5m' } });
+
+    expect(await screen.findByText(`Line ${ttf} #257de0: 2 bars to 38.415`)).toBeDefined();
+    expect(api.getBarSeries).toHaveBeenLastCalledWith([ttf, brent], '5m', null, expect.any(AbortSignal));
+  });
+
+  it('reads the bars again on Try again after a failed read', async () => {
+    const api = fakeApi();
+    api.getBarSeries.mockRejectedValueOnce(new QueryApiError('/bars', 404));
+    render(<App api={api} demoApi={fakeDemoApi()} />);
+    await toggle(ttf);
+    await toggle(brent);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText(`Line ${brent} #f47230: 2 bars to 64.37`)).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(api.getBarSeries).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('App with the live demo', () => {
   // jsdom renders no page, so its document is not visible; the demo sends heartbeats only from a visible tab
   beforeEach(() => {
@@ -264,6 +358,34 @@ describe('App with the live demo', () => {
     expect(await screen.findByText('Chart of 3 bars')).toBeDefined();
     expect(screen.getByText('Close of the chart 38.6')).toBeDefined();
     expect(api.getBars).toHaveBeenCalledTimes(2);
+  });
+
+  it('moves the lines with the prices, and reads what is new once for all of them when a new bar starts', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = fakeApi();
+    render(<App api={api} demoApi={runningDemoApi()} />);
+    await toggle(ttf);
+    await toggle(brent);
+    await screen.findByText(`Line ${brent} #f47230: 2 bars to 64.37`);
+    await startDemo();
+    const reads = api.getBarSeries.mock.calls.length;
+
+    api.getLatestPrices.mockResolvedValue(pricesAt(38.5, '2026-12-17T09:15:40.000Z'));
+    await vi.advanceTimersByTimeAsync(5 * 1000);
+    expect(await screen.findByText(`Line ${ttf} #257de0: 2 bars to 38.5`)).toBeDefined();
+    expect(api.getBarSeries).toHaveBeenCalledTimes(reads);
+
+    api.getLatestPrices.mockResolvedValue(pricesAt(38.6, '2026-12-17T09:16:10.000Z'));
+    await vi.advanceTimersByTimeAsync(5 * 1000);
+    expect(await screen.findByText(`Line ${ttf} #257de0: 3 bars to 38.6`)).toBeDefined();
+    expect(api.getBarSeries).toHaveBeenCalledTimes(reads + 1);
+    // One bar before the newest one read, 09:15
+    const since = Date.parse('2026-12-17T09:14:00.000Z');
+    expect(api.getBarSeries).toHaveBeenLastCalledWith([ttf, brent], '1m', since, expect.any(AbortSignal));
+
+    await vi.advanceTimersByTimeAsync(30 * 1000);
+    expect(api.getBarSeries).toHaveBeenCalledTimes(reads + 1);
+    expect(api.getBars).toHaveBeenCalledOnce();
   });
 
   it('keeps the table and the chart when a read fails, and reads again by itself', async () => {

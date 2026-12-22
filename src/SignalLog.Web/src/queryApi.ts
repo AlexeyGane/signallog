@@ -1,3 +1,4 @@
+import type { SignallogQueryBarSeriesV1 } from './contracts/bar-series-v1';
 import type { SignallogQueryBarsV1 } from './contracts/bars-v1';
 import type { SignallogQueryLatestPricesV1 } from './contracts/latest-prices-v1';
 import type { BarInterval } from './contracts/query-parameters-v1';
@@ -15,6 +16,17 @@ export interface QueryApi {
 
   /** The newest bars of an instrument that have ticks, oldest first; as many as the API gives by default. */
   getBars(instrumentId: string, interval: BarInterval, signal: AbortSignal): Promise<SignallogQueryBarsV1>;
+
+  /**
+   * The bars of several instruments in one answer, each as getBars gives them; with the time since, in milliseconds
+   * since 1970 in UTC, only the bar that contains it and newer bars.
+   */
+  getBarSeries(
+    instrumentIds: readonly string[],
+    interval: BarInterval,
+    since: number | null,
+    signal: AbortSignal,
+  ): Promise<SignallogQueryBarSeriesV1>;
 }
 
 /** The Query API answered, but not with HTTP 200. */
@@ -50,6 +62,13 @@ export function createQueryApi(baseUrl: string, fetchResponse: typeof fetch): Qu
     getBars: async (instrumentId, interval, signal) => {
       const path = `/instruments/${encodeURIComponent(instrumentId)}/bars?interval=${interval}`;
       return (await getJson(path, signal)) as SignallogQueryBarsV1;
+    },
+    getBarSeries: async (instrumentIds, interval, since, signal) => {
+      // The commas between the instruments are part of the parameter and may stay as they are in a query string
+      const instruments = instrumentIds.map(encodeURIComponent).join(',');
+      const newOnly = since === null ? '' : `&since=${encodeURIComponent(new Date(since).toISOString())}`;
+      const path = `/bars?instrumentIds=${instruments}&interval=${interval}${newOnly}`;
+      return (await getJson(path, signal)) as SignallogQueryBarSeriesV1;
     },
   };
 }

@@ -2,7 +2,7 @@ import type { CandlestickData, UTCTimestamp } from 'lightweight-charts';
 import type { PriceBar } from './contracts/bars-v1';
 import type { InstrumentPrice } from './contracts/latest-prices-v1';
 import type { BarInterval } from './contracts/query-parameters-v1';
-import { toUtcParts } from './utcTime';
+import { formatTimeSpan } from './utcTime';
 
 const millisecondsPerSecond = 1000;
 const millisecondsPerMinute = 60 * millisecondsPerSecond;
@@ -14,12 +14,17 @@ const sourceKindOrder: readonly PriceBar['sourceKinds'][number][] = ['LIVE', 'RE
 export const minutesPerBar: Readonly<Record<BarInterval, number>> = { '1m': 1, '5m': 5, '15m': 15 };
 
 /**
- * The bars as candlesticks for Lightweight Charts, oldest first, as the Query API orders them. The time of a candle
- * is the start of its bar in whole seconds since 1970 in UTC, the form that the chart takes for a time with minutes.
+ * The time of a bar on the chart: its start in whole seconds since 1970 in UTC, the form that Lightweight Charts takes
+ * for a time with minutes.
  */
+export function toTime(bar: PriceBar): UTCTimestamp {
+  return (Date.parse(bar.startUtc) / millisecondsPerSecond) as UTCTimestamp;
+}
+
+/** The bars as candlesticks for Lightweight Charts, oldest first, as the Query API orders them. */
 export function toCandles(bars: readonly PriceBar[]): CandlestickData<UTCTimestamp>[] {
   return bars.map((bar) => ({
-    time: (Date.parse(bar.startUtc) / millisecondsPerSecond) as UTCTimestamp,
+    time: toTime(bar),
     open: bar.open,
     high: bar.high,
     low: bar.low,
@@ -51,10 +56,7 @@ export function describeBars(bars: readonly PriceBar[], interval: BarInterval): 
   const minutes = minutesPerBar[interval];
   const end = new Date(Date.parse(last.startUtc) + minutes * millisecondsPerMinute);
   const count = bars.length === 1 ? '1 bar' : `${bars.length} bars`;
-  const [startDate, startTime] = toUtcParts(new Date(first.startUtc));
-  const [endDate, endTime] = toUtcParts(end);
-  const until = endDate === startDate ? endTime : `${endDate} ${endTime}`;
-  return `Last ${count} of ${minutes} min with ticks, ${startDate} ${startTime} to ${until} UTC`;
+  return `Last ${count} of ${minutes} min with ticks, ${formatTimeSpan(new Date(first.startUtc), end)}`;
 }
 
 /**
@@ -142,31 +144,63 @@ export function mergeBars(held: readonly PriceBar[], read: readonly PriceBar[]):
   ];
 }
 
-/** A candle to draw in place, and whether it is older than the newest candle on the chart. */
-export interface CandleUpdate {
-  readonly candle: CandlestickData<UTCTimestamp>;
+/**
+ * The bars that the chart holds together with the bars that a read since a time returned. The read holds every bar from
+ * that time on, so all bars held before it stay, also when no bar lies between them and the read: an instrument that had
+ * no ticks for a while has no bars there. Without a time, when the read may have left older bars out, this is mergeBars.
+ */
+export function mergeNewBars(
+  held: readonly PriceBar[],
+  read: readonly PriceBar[],
+  since: number | null,
+): readonly PriceBar[] {
+  if (since === null) return mergeBars(held, read);
+
+  const lastRead = read.at(-1);
+  return [
+    ...held.filter((bar) => Date.parse(bar.startUtc) < since),
+    ...read,
+    ...held.filter((bar) => Date.parse(bar.startUtc) > (lastRead ? Date.parse(lastRead.startUtc) : since)),
+  ];
+}
+
+/** An item to draw in place, a candle or a point, and whether it is older than the newest one on the chart. */
+export interface DataUpdate<T> {
+  readonly item: T;
   readonly historical: boolean;
 }
 
 /**
- * The updates that turn the candles shown into the next ones: candles that changed, then candles added at the end. The
- * chart keeps its zoom and scroll through them. Null when a candle was added or dropped before the newest one shown,
- * which only new data for the whole chart can draw.
+ * The updates that turn the items shown into the next ones: items that changed, then items added at the end. The chart
+ * keeps its zoom and scroll through them. Null when an item was added or dropped before the newest one shown, which
+ * only new data for the whole series can draw.
  */
+export function toDataUpdates<T extends { readonly time: UTCTimestamp }>(
+  shown: readonly T[],
+  next: readonly T[],
+  isSame: (before: T, after: T) => boolean,
+): readonly DataUpdate<T>[] | null {
+  if (shown.length === 0 || next.length < shown.length) return null;
+  if (shown.some((item, index) => next[index]?.time !== item.time)) return null;
+
+  return next.flatMap((item, index) => {
+    const before = shown[index];
+    return before && isSame(before, item) ? [] : [{ item, historical: index < shown.length - 1 }];
+  });
+}
+
+/** The updates that turn the candles shown into the next ones, or null when only new data can (toDataUpdates). */
 export function toCandleUpdates(
   shown: readonly CandlestickData<UTCTimestamp>[],
   next: readonly CandlestickData<UTCTimestamp>[],
-): readonly CandleUpdate[] | null {
-  if (shown.length === 0 || next.length < shown.length) return null;
-  if (shown.some((candle, index) => next[index]?.time !== candle.time)) return null;
-
-  return next.flatMap((candle, index) => {
-    const before = shown[index];
-    const same =
-      before?.open === candle.open &&
-      before.high === candle.high &&
-      before.low === candle.low &&
-      before.close === candle.close;
-    return same ? [] : [{ candle, historical: index < shown.length - 1 }];
-  });
+): readonly DataUpdate<CandlestickData<UTCTimestamp>>[] | null {
+  return toDataUpdates(
+    shown,
+    next,
+    (before, after) =>
+      before.open === after.open &&
+      before.high === after.high &&
+      before.low === after.low &&
+      before.close === after.close,
+  );
 }
