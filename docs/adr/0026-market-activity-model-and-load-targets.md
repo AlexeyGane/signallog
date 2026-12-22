@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Accepted 2026-12-23 |
 | Date | 2026-12-22 |
 | Deciders | Solution Architect, Key Developer *(both roles held by one person — see README)* |
 | Supersedes | — (adds the choice of a mode to [0024](0024-public-demo-and-cost-guard.md), revision 3) |
@@ -230,7 +230,7 @@ Follow-up work, in this order: packing and the telemetry of the hot path; the ge
 
 ## More Information
 
-- The decision for two modes was taken by the owner on 2026-12-22. The numbers and the packing rules are proposed here for his review.
+- The decision for two modes was taken by the owner on 2026-12-22. He accepted the numbers and the packing rules with this ADR on 2026-12-23.
 - No weighted table: on both parts one option meets the drivers that the others fail, so weights would not change the outcome.
 - Not measured: RU per stored tick; durations and the number of instances at tens of ticks per second; the bill itself, because Cost Management shows no data yet.
 

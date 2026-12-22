@@ -13,7 +13,7 @@
 
 **Revision 2** (2026-12-22, AB#100): the owner chose that the page has no Refresh button and updates by itself while the demo runs: it reads the latest prices every 5 seconds, and once more after the demo has stopped. The bullet *Polling* in *Platform limits* says how.
 
-**Revision 3** (2026-12-22, AB#103): the owner chose that a visitor who starts the live demo picks one of two modes, *realistic load* or *peak*. The bullet *Mode* in *Live demo lease* says how; the rates, their caps and their cost are proposed in [0026](0026-market-activity-model-and-load-targets.md#demo-modes). Until a story builds the choice, the demo runs as before.
+**Revision 3** (2026-12-22, AB#103): the owner chose that a visitor who starts the live demo picks one of two modes, *realistic load* or *peak*. The bullet *Mode* in *Live demo lease* says how; the rates, their caps and their cost are in [0026](0026-market-activity-model-and-load-targets.md#demo-modes). Until a story builds the choice, the demo runs as before.
 
 ## Context and Problem Statement
 
