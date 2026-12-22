@@ -362,6 +362,44 @@ describe('App with the live demo', () => {
     expect(api.getLatestPrices).toHaveBeenCalledTimes(reads + 1);
   });
 
+  // The built-in browser of a desktop app has shown a page without a visibilitychange event (AB#97)
+  it('reads and sends heartbeats when the tab became visible without an event', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const api = fakeApi();
+    const demoApi = runningDemoApi();
+    render(<App api={api} demoApi={demoApi} />);
+    await startDemo();
+    const reads = api.getLatestPrices.mock.calls.length;
+
+    visibility.mockReturnValue('visible');
+    await vi.advanceTimersByTimeAsync(2 * 1000);
+    await vi.waitFor(() => {
+      expect(api.getLatestPrices).toHaveBeenCalledTimes(reads + 1);
+    });
+
+    await vi.advanceTimersByTimeAsync(65 * 1000);
+    await vi.waitFor(() => {
+      expect(demoApi.heartbeat).toHaveBeenCalled();
+    });
+  });
+
+  it('stops reading and sending heartbeats when the tab was hidden without an event', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = fakeApi();
+    const demoApi = runningDemoApi();
+    render(<App api={api} demoApi={demoApi} />);
+    await startDemo();
+
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await vi.advanceTimersByTimeAsync(2 * 1000);
+    const reads = api.getLatestPrices.mock.calls.length;
+
+    await vi.advanceTimersByTimeAsync(65 * 1000);
+    expect(api.getLatestPrices).toHaveBeenCalledTimes(reads);
+    expect(demoApi.heartbeat).not.toHaveBeenCalled();
+  });
+
   it('offers to resume after the idle time that the status gives, and goes on when the visitor is back', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const demoApi = runningDemoApi(60);
