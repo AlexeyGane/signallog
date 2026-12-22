@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { DemoAnswer, DemoApi } from './demoApi';
 import { activityEvents, describeDemoFailure, heartbeatIntervalMilliseconds, isIdle, isRunning } from './liveDemo';
 import { loading, type Load } from './load';
@@ -6,6 +6,17 @@ import { loading, type Load } from './load';
 // The time of the last activity is kept to the second it matters: a pointer that moves keeps it within this much, so
 // the page does not render again on every move
 const activityResolutionMilliseconds = 5 * 1000;
+
+function subscribeToVisibility(onChange: () => void): () => void {
+  document.addEventListener('visibilitychange', onChange);
+  return () => {
+    document.removeEventListener('visibilitychange', onChange);
+  };
+}
+
+function isDocumentVisible(): boolean {
+  return document.visibilityState === 'visible';
+}
 
 /** What the page knows of the live demo, and how it starts it. */
 export interface LiveDemo {
@@ -37,7 +48,9 @@ export interface LiveDemo {
 export function useLiveDemo(api: DemoApi, now: Date): LiveDemo {
   const [answer, setAnswer] = useState<Load<DemoAnswer>>(loading);
   const [starting, setStarting] = useState(false);
-  const [visible, setVisible] = useState(() => document.visibilityState === 'visible');
+  // The event alone is not enough: a page can become visible without one. React also compares the snapshot on every
+  // render, and the clock of the page (now) renders it every second, so a missed event is made good within a second
+  const visible = useSyncExternalStore(subscribeToVisibility, isDocumentVisible);
   const [lastActivity, setLastActivity] = useState(() => new Date());
   const lastHeartbeat = useRef(0);
 
@@ -57,19 +70,14 @@ export function useLiveDemo(api: DemoApi, now: Date): LiveDemo {
   }, [api]);
 
   useEffect(() => {
-    const onVisibility = () => {
-      setVisible(document.visibilityState === 'visible');
-    };
     const onActivity = () => {
       setLastActivity((last) => {
         const time = Date.now();
         return time - last.getTime() < activityResolutionMilliseconds ? last : new Date(time);
       });
     };
-    document.addEventListener('visibilitychange', onVisibility);
     for (const name of activityEvents) window.addEventListener(name, onActivity, { passive: true });
     return () => {
-      document.removeEventListener('visibilitychange', onVisibility);
       for (const name of activityEvents) window.removeEventListener(name, onActivity);
     };
   }, []);
