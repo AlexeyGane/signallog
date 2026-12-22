@@ -16,6 +16,7 @@ This standard describes **how** documentation is organised, written, reviewed an
 | `docs/adr/` | Architecture decisions: what was chosen, alternatives, consequences | [ADR README](../adr/README.md): MADR 4, lifecycle, weighted evaluation method |
 | `docs/requirements/` | Quality requirements (`NFR-*`) and domain rules (`BR-*`) | [Requirements README](../requirements/README.md): identifiers, scenarios, verification |
 | `docs/domain/` | Domain knowledge: glossary, model, market facts, worked examples | [Domain README](../domain/README.md): sources with dates, **Inferred** and open questions marked |
+| `docs/legal/` | Terms of the data sources: what is permitted and what is published | A register with the date of each review ([NFR-LEGAL-01](../requirements/nfr.md#nfr-legal-01)) |
 | `docs/standards/` | Operating procedures that change without an ADR | A header table (status, owner, what it implements) like this page |
 | `docs/references/` | The bibliography: `sources.toml` (edited by hand) and the generated page `index.md` | [References standard](references.md): one entry per external source, cited by key |
 | `README.md` (repository root) | Entry point on GitHub: what the project is, how to build | Short; links into `docs/` |
