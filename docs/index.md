@@ -26,7 +26,7 @@ The design carries a W3C trace context across every arrow and authenticates ever
 
 | If you want to know… | Read |
 |---|---|
-| Why the system looks the way it does | [Architecture decisions](adr/README.md): 26 ADRs with context, drivers, considered options and consequences |
+| Why the system looks the way it does | [Architecture decisions](adr/README.md): 27 ADRs with context, drivers, considered options and consequences |
 | How anyone with the link can run the live demo and trigger failures, and what it costs | [Public demo, fault injection and cost guard](adr/0024-public-demo-and-cost-guard.md) |
 | What quality the system must reach, and how it is checked | [Non-functional requirements](requirements/nfr.md) |
 | Which domain rules any implementation must respect | [Business rules](requirements/business-rules.md) |

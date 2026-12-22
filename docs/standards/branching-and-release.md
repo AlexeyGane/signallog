@@ -47,7 +47,7 @@ gitGraph
 | Types | `feature`, `fix`, `refactor`, `docs`, `chore`, `ci`, `test` |
 | Base | Always `main` |
 | Lifetime | Target ≤ 1 working day, hard limit 2 working days |
-| Sync | Update from `main` before merge (GitHub "Update branch") |
+| Sync | Merge `origin/main` into the branch before the merge; no rebase or force push of a published branch ([change workflow, section 6](change-workflow.md#6-where-a-change-is-made)) |
 
 Examples: `feature/AB12-replay-adapter`, `fix/AB15-dst-session-boundary`, `docs/AB20-nfr-catalogue`.
 
@@ -63,7 +63,7 @@ A branch that cannot be merged within two days signals that the story is too lar
   ```
 
   Examples: `feat(adapters): add replay adapter AB#12`, `fix(domain): handle DST fall-back in session check AB#15`.
-- **PR description** repeats `AB#<id>`: only the description or a commit message links the pull request to the work item, and no transition keyword (`fixes`, `Closed`) precedes it ([change workflow, section 3](change-workflow.md#3-linking-pull-requests-to-work-items)).
+- **PR description** ends with `Resolved AB#<id>`: only the description or a commit message links the pull request to the work item, and no keyword that closes the work item (`Closed`, `Done`) precedes it ([change workflow, section 3](change-workflow.md#3-linking-pull-requests-to-work-items)).
 - **Scopes** follow the solution layout: `adapters`, `ingress`, `ingestion`, `api`, `web`, `domain`, `contracts`, `infra`, `docs`, `ci`.
 - **Breaking changes** to the message contract or public API use `!` (`feat(contracts)!: ...`) and require a contract-version decision ([ADR 0012](../adr/0012-message-contract-and-versioning.md)).
 - **Commits inside a branch** may be informal (`wip`, `fix typo`); they are squashed away.
@@ -117,7 +117,7 @@ The ruleset and the repository settings are kept as code in [`eng/github/reposit
 | PR title format and `AB#` | Required check `pr-title` (`ci.yml`) |
 | Build, analyzers, tests, format, fitness functions | Required check `build` (`ci.yml`) |
 | Every changed file read before the merge | A review thread per file from the workflow `review-threads`, its required check, and the ruleset's conversation resolution ([change workflow](change-workflow.md#5-review-gate-a-resolved-thread-per-file)) |
-| Work item, evidence, merge and closure by the owner | [Change workflow](change-workflow.md) and its change scripts |
+| Work item, evidence, merge and closure by the owner | [Change workflow](change-workflow.md) |
 | Branch name format | Not enforced automatically; checked in self-review |
 | Branch age ≤ 2 days | Visible on the Scrumban board (story cycle time) |
 

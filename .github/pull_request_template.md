@@ -3,10 +3,6 @@
 <!-- One line per file or area: what changed and why. -->
 - **<file or area>**: 
 
-<!-- AB# here links the pull request to the work item; the title alone does not.
-     No "fixes", "Closed" or other state word before AB#: work items are closed by hand. -->
-Work item: AB#<id>
-
 ## Acceptance criteria
 
 <!-- Copied from the work item, each one checked. -->
@@ -32,3 +28,7 @@ Work item: AB#<id>
 - [ ] No secrets in code or configuration
 - [ ] Banned APIs not suppressed without justification (`RS0030`)
 - [ ] Every changed file read and its review thread resolved
+
+<!-- AB# here links the pull request to the work item; the title alone does not.
+     "Resolved" is the only word allowed before AB#: no "Closed", "Done" or "fixes". Work items are closed by hand. -->
+Resolved AB#<id>
