@@ -2,6 +2,12 @@ import type { SignallogQueryBarsV1 } from './contracts/bars-v1';
 import type { SignallogQueryLatestPricesV1 } from './contracts/latest-prices-v1';
 import type { BarInterval } from './contracts/query-parameters-v1';
 
+/**
+ * How long a read may take: 30 seconds, longer than a cold start of the function app should take. A read that hangs
+ * then fails, so that the page can make it again; the page starts no other read of the prices while one is under way.
+ */
+export const readTimeoutMilliseconds = 30 * 1000;
+
 /** The reads of the public Query API that the page makes, through API Management (ADR 0024). */
 export interface QueryApi {
   /** The latest price of every instrument and price type. */
@@ -30,7 +36,9 @@ export class QueryApiError extends Error {
  */
 export function createQueryApi(baseUrl: string, fetchResponse: typeof fetch): QueryApi {
   async function getJson(path: string, signal: AbortSignal): Promise<unknown> {
-    const response = await fetchResponse(`${baseUrl}${path}`, { signal });
+    // The first of the two signals cancels the request: the caller's, or the one of the timeout
+    const eitherSignal = AbortSignal.any([signal, AbortSignal.timeout(readTimeoutMilliseconds)]);
+    const response = await fetchResponse(`${baseUrl}${path}`, { signal: eitherSignal });
     if (!response.ok) throw new QueryApiError(path, response.status);
 
     return response.json();

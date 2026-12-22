@@ -105,3 +105,9 @@ main {
   background: #dafbe1;
   border-color: #4ac26b;
 }
+
+.failure {
+  align-items: center;
+  display: flex;
+  gap: 0.75rem;
+}

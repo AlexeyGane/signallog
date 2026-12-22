@@ -1,0 +1,124 @@
+import { useCallback, useEffect, useReducer, useRef } from 'react';
+import type { BarInterval } from './contracts/query-parameters-v1';
+import { lastReadDelayMilliseconds, pricePollMilliseconds } from './liveDemo';
+import { describeFailure } from './load';
+import { currentBarNumber, initialMarketData, reduceMarketData, type MarketData } from './marketData';
+import type { QueryApi } from './queryApi';
+import type { LiveDemo } from './useLiveDemo';
+
+/** The data of the page and what the visitor can do with it. */
+export interface LiveMarketData {
+  readonly data: MarketData;
+
+  /** True while the page reads the prices by itself, so a failed read needs no retry by hand. */
+  readonly polling: boolean;
+  readonly selectInstrument: (instrumentId: string) => void;
+  readonly selectInterval: (interval: BarInterval) => void;
+  readonly retryPrices: () => void;
+  readonly retryBars: () => void;
+}
+
+/**
+ * The prices and the bars of the page. They are read when the page opens and an instrument is selected. While the live
+ * demo runs and the tab is visible, one timer reads the latest prices, at once and then every pricePollMilliseconds,
+ * and the bars are read again only when a new bar starts. After the demo has stopped the prices are read once more,
+ * and then the page leaves the Query API alone (ADR 0024).
+ */
+export function useMarketData(
+  api: QueryApi,
+  { running, visible }: Pick<LiveDemo, 'running' | 'visible'>,
+): LiveMarketData {
+  const [data, dispatch] = useReducer(reduceMarketData, initialMarketData);
+  const priceRead = useRef<AbortController | null>(null);
+  const lastReadDue = useRef(false);
+
+  // A read that is under way is not replaced: when the API takes longer than the timer, for example at a cold start,
+  // a new read on every tick would cancel the one before it and no answer would ever arrive
+  const readPrices = useCallback(() => {
+    if (priceRead.current) return;
+
+    const controller = new AbortController();
+    priceRead.current = controller;
+    void api.getLatestPrices(controller.signal).then(
+      (answer) => {
+        if (controller.signal.aborted) return;
+        priceRead.current = null;
+        dispatch({ type: 'pricesRead', prices: answer.prices });
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        priceRead.current = null;
+        dispatch({ type: 'pricesFailed', message: describeFailure(error) });
+      },
+    );
+  }, [api]);
+
+  useEffect(() => {
+    readPrices();
+    return () => {
+      priceRead.current?.abort();
+      priceRead.current = null;
+    };
+  }, [readPrices]);
+
+  useEffect(() => {
+    if (!visible) return;
+
+    if (running) {
+      lastReadDue.current = true;
+      readPrices();
+      const timer = setInterval(readPrices, pricePollMilliseconds);
+      return () => {
+        clearInterval(timer);
+      };
+    }
+
+    if (!lastReadDue.current) return;
+
+    const timer = setTimeout(() => {
+      lastReadDue.current = false;
+      readPrices();
+    }, lastReadDelayMilliseconds);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [readPrices, running, visible]);
+
+  // Read for another chart, when a new bar starts and when a failed read is made again
+  const { selection, barsAttempt } = data;
+  const barNumber = currentBarNumber(data);
+  useEffect(() => {
+    if (!selection) return;
+
+    const controller = new AbortController();
+    void api.getBars(selection.instrumentId, selection.interval, controller.signal).then(
+      (answer) => {
+        if (!controller.signal.aborted) dispatch({ type: 'barsRead', bars: answer.bars });
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted) dispatch({ type: 'barsFailed', message: describeFailure(error) });
+      },
+    );
+    return () => {
+      controller.abort();
+    };
+  }, [api, selection, barNumber, barsAttempt]);
+
+  return {
+    data,
+    polling: running && visible,
+    selectInstrument: (instrumentId) => {
+      dispatch({ type: 'instrumentSelected', instrumentId });
+    },
+    selectInterval: (interval) => {
+      dispatch({ type: 'intervalSelected', interval });
+    },
+    retryPrices: () => {
+      dispatch({ type: 'pricesRetried' });
+      readPrices();
+    },
+    retryBars: () => {
+      dispatch({ type: 'barsRetried' });
+    },
+  };
+}

@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { barsSample, latestPricesSample } from './fixture';
-import { createQueryApi, QueryApiError } from './queryApi';
+import { createQueryApi, QueryApiError, readTimeoutMilliseconds } from './queryApi';
 
 const baseUrl = 'https://apim.example.net/query/v1';
 
@@ -10,6 +10,10 @@ function fakeFetch(body: unknown, status = 200) {
 }
 
 describe('createQueryApi', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('reads the latest prices from the base URL', async () => {
     const fetchResponse = fakeFetch(latestPricesSample);
 
@@ -38,7 +42,32 @@ describe('createQueryApi', () => {
 
     await createQueryApi(baseUrl, fetchResponse).getLatestPrices(controller.signal);
 
-    expect(fetchResponse.mock.calls[0]?.[1]?.signal).toBe(controller.signal);
+    const passed = fetchResponse.mock.calls[0]?.[1]?.signal;
+    expect(passed?.aborted).toBe(false);
+    controller.abort();
+    expect(passed?.aborted).toBe(true);
+  });
+
+  it('cancels a request that takes longer than the timeout, without cancelling the signal of the caller', async () => {
+    const timeout = new AbortController();
+    const createTimeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timeout.signal);
+    const caller = new AbortController();
+    // A fetch that never answers and fails when its signal is cancelled, as the one of the browser does
+    const hanging = vi.fn<typeof fetch>(
+      (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('The operation timed out.', 'TimeoutError'));
+          });
+        }),
+    );
+
+    const read = createQueryApi(baseUrl, hanging).getLatestPrices(caller.signal);
+    timeout.abort();
+
+    await expect(read).rejects.toThrow('The operation timed out.');
+    expect(createTimeout).toHaveBeenCalledExactlyOnceWith(readTimeoutMilliseconds);
+    expect(caller.signal.aborted).toBe(false);
   });
 
   it('fails with the HTTP status code of an answer other than HTTP 200', async () => {

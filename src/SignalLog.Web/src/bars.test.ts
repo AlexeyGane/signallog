@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { PriceBar } from './contracts/bars-v1';
 import type { InstrumentPrice } from './contracts/latest-prices-v1';
-import { changesOnlyLastCandle, describeBars, toBarNumber, toCandles, toPricePrecision, withLatestPrice } from './bars';
+import {
+  describeBars,
+  mergeBars,
+  toBarNumber,
+  toCandles,
+  toCandleUpdates,
+  toPricePrecision,
+  withLatestPrice,
+} from './bars';
 import { barsSample } from './fixture';
 
 const [first] = barsSample.bars;
 if (!first) throw new Error('The sample of the bars must hold a bar.');
+const sampleBar: PriceBar = first;
 
 describe('toCandles', () => {
   it('gives each bar its start in seconds since 1970 and its prices', () => {
@@ -85,36 +94,88 @@ describe('withLatestPrice', () => {
     expect(merged.at(-1)?.sourceKinds).toEqual(['LIVE', 'REPLAY']);
   });
 
-  it('keeps the bars for a price of another bar, of another type or for no price', () => {
-    const older = { ...price, eventTimeUtc: '2026-12-17T09:14:59.000Z' };
-    const newer = { ...price, eventTimeUtc: '2026-12-17T09:16:00.000Z' };
+  it('starts a new bar with a price of a newer bar, also after minutes without a price', () => {
+    const next = withLatestPrice(barsSample.bars, { ...price, eventTimeUtc: '2026-12-17T09:18:10.000Z' }, '1m');
 
+    expect(next.slice(0, -1)).toEqual(barsSample.bars);
+    expect(next.at(-1)).toEqual({
+      startUtc: '2026-12-17T09:18:00.000Z',
+      open: 38.5,
+      high: 38.5,
+      low: 38.5,
+      close: 38.5,
+      tickCount: 1,
+      currency: 'EUR',
+      unit: 'MWh',
+      sourceKinds: ['REPLAY'],
+    });
+  });
+
+  it('keeps the bars for a price that is already in them, of an older bar, of another type or for no price', () => {
+    const older = { ...price, eventTimeUtc: '2026-12-17T09:14:59.000Z' };
+
+    expect(withLatestPrice(barsSample.bars, { ...price, price: 38.415 }, '1m')).toBe(barsSample.bars);
     expect(withLatestPrice(barsSample.bars, older, '1m')).toBe(barsSample.bars);
-    expect(withLatestPrice(barsSample.bars, newer, '1m')).toBe(barsSample.bars);
     expect(withLatestPrice(barsSample.bars, { ...price, priceType: 'SETTLE' }, '1m')).toBe(barsSample.bars);
     expect(withLatestPrice(barsSample.bars, undefined, '1m')).toBe(barsSample.bars);
     expect(withLatestPrice([], price, '1m')).toEqual([]);
   });
 });
 
-describe('changesOnlyLastCandle', () => {
-  const candles = toCandles(barsSample.bars);
+/** A bar of the minute after 09:00, with its close. */
+function barAt(minute: number, close: number): PriceBar {
+  return { ...sampleBar, startUtc: new Date(Date.UTC(2026, 11, 17, 9, minute)).toISOString(), close };
+}
 
-  it('is true when only the newest candle changed', () => {
-    const next = candles.map((candle, index) => (index === candles.length - 1 ? { ...candle, close: 39 } : candle));
+describe('mergeBars', () => {
+  it('keeps older bars, replaces the bars read again and keeps a newer bar', () => {
+    const held = [barAt(1, 38.2), barAt(2, 38.2), barAt(3, 38.2), barAt(4, 38.2)];
+    const read = [barAt(2, 38.3), barAt(3, 38.3)];
 
-    expect(changesOnlyLastCandle(candles, next)).toBe(true);
+    expect(mergeBars(held, read)).toEqual([barAt(1, 38.2), barAt(2, 38.3), barAt(3, 38.3), barAt(4, 38.2)]);
   });
 
-  it('is false when a candle was added, dropped or changed before the newest one', () => {
-    const [oldest, newest] = candles;
-    if (!oldest || !newest) throw new Error('The sample of the bars must hold two bars.');
+  it('keeps only the bars read when bars may be missing between them and the bars held', () => {
+    const read = [barAt(8, 38.3), barAt(9, 38.3)];
 
-    expect(
-      changesOnlyLastCandle(candles, [...candles, { ...newest, time: (newest.time + 60) as typeof newest.time }]),
-    ).toBe(false);
-    expect(changesOnlyLastCandle(candles, [newest])).toBe(false);
-    expect(changesOnlyLastCandle(candles, [{ ...oldest, open: 1 }, newest])).toBe(false);
-    expect(changesOnlyLastCandle([], [])).toBe(false);
+    expect(mergeBars([barAt(1, 38.2), barAt(2, 38.2)], read)).toBe(read);
+  });
+
+  it('takes the only side that has bars', () => {
+    const bars = [barAt(1, 38.2)];
+
+    expect(mergeBars([], bars)).toBe(bars);
+    expect(mergeBars(bars, [])).toBe(bars);
+  });
+});
+
+describe('toCandleUpdates', () => {
+  const candles = toCandles([barAt(1, 38.2), barAt(2, 38.2)]);
+
+  it('updates the newest candle in place', () => {
+    const next = toCandles([barAt(1, 38.2), barAt(2, 38.3)]);
+
+    expect(toCandleUpdates(candles, next)).toEqual([{ candle: next[1], historical: false }]);
+  });
+
+  it('corrects an older candle and adds the new ones', () => {
+    const next = toCandles([barAt(1, 38.3), barAt(2, 38.3), barAt(3, 38.3)]);
+
+    expect(toCandleUpdates(candles, next)).toEqual([
+      { candle: next[0], historical: true },
+      { candle: next[1], historical: false },
+      { candle: next[2], historical: false },
+    ]);
+  });
+
+  it('has nothing to do when nothing changed', () => {
+    expect(toCandleUpdates(candles, [...candles])).toEqual([]);
+  });
+
+  it('is null when a candle was added or dropped before the newest one, and for the first candles', () => {
+    expect(toCandleUpdates(candles, toCandles([barAt(0, 38.2), barAt(1, 38.2), barAt(2, 38.2)]))).toBeNull();
+    expect(toCandleUpdates(candles, toCandles([barAt(2, 38.2), barAt(3, 38.2)]))).toBeNull();
+    expect(toCandleUpdates(candles, toCandles([barAt(1, 38.2)]))).toBeNull();
+    expect(toCandleUpdates([], candles)).toBeNull();
   });
 });
