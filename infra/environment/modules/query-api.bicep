@@ -53,6 +53,9 @@ resource api 'Microsoft.ApiManagement/service/apis@2024-05-01' = {
     subscriptionRequired: false
     format: 'openapi+json'
     value: loadTextContent('../../../contracts/openapi/query-v1.json')
+    // By default the import puts a required query parameter into the URL template of its operation, so a request
+    // without it matches no operation and gets HTTP 404. As a query parameter, validate-parameters names it in HTTP 400
+    translateRequiredQueryParameters: 'query'
   }
 }
 
