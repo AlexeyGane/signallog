@@ -66,11 +66,11 @@ export function toBarNumber(eventTimeUtc: string, interval: BarInterval): number
 }
 
 /**
- * The bars with the latest last-trade price of their instrument in the newest bar, so the chart shows the price of
- * the table while the live demo runs, without reading the bars again: the price becomes the close and widens the high
- * and the low. A price of an older bar changes nothing. A price of a newer bar changes nothing either: the page reads
- * the bars again when a new bar starts (App.tsx), as only the Query API knows the bars that the limit drops. The tick
- * count stays as the Query API counted it, since the price may be one of the ticks counted.
+ * The bars with the latest last-trade price of their instrument, so the chart shows the price of the table without
+ * reading the bars again. A price of the newest bar becomes its close and widens its high and low. A price of a newer
+ * bar starts that bar, with the price as its open until the bars are read again (useMarketData.ts). A price of an older
+ * bar changes nothing. The tick count of a bar that was read stays as the Query API counted it, since the price may be
+ * one of the ticks counted. Returns the same array when nothing changes.
  */
 export function withLatestPrice(
   bars: readonly PriceBar[],
@@ -79,14 +79,21 @@ export function withLatestPrice(
 ): readonly PriceBar[] {
   const last = bars.at(-1);
   if (!last || price?.priceType !== 'LAST') return bars;
-  if (toBarNumber(price.eventTimeUtc, interval) !== toBarNumber(last.startUtc, interval)) return bars;
+
+  const barNumber = toBarNumber(price.eventTimeUtc, interval);
+  const lastNumber = toBarNumber(last.startUtc, interval);
+  if (barNumber < lastNumber) return bars;
+  if (barNumber > lastNumber) return [...bars, startBar(price, barNumber, interval)];
+
+  const knownKind = last.sourceKinds.includes(price.sourceKind);
+  if (knownKind && last.close === price.price && last.low <= price.price && price.price <= last.high) return bars;
 
   const merged: PriceBar = {
     ...last,
     high: Math.max(last.high, price.price),
     low: Math.min(last.low, price.price),
     close: price.price,
-    sourceKinds: last.sourceKinds.includes(price.sourceKind)
+    sourceKinds: knownKind
       ? last.sourceKinds
       : // never empty: the kind of the price is one of the kinds kept
         (sourceKindOrder.filter(
@@ -96,25 +103,70 @@ export function withLatestPrice(
   return [...bars.slice(0, -1), merged];
 }
 
+/** The bar that one price starts. */
+function startBar(price: InstrumentPrice, barNumber: number, interval: BarInterval): PriceBar {
+  return {
+    startUtc: new Date(barNumber * minutesPerBar[interval] * millisecondsPerMinute).toISOString(),
+    open: price.price,
+    high: price.price,
+    low: price.price,
+    close: price.price,
+    tickCount: 1,
+    currency: price.currency,
+    unit: price.unit,
+    sourceKinds: [price.sourceKind],
+  };
+}
+
 /**
- * True when the candles differ from the ones shown only in the newest candle, which the chart can then update in
- * place and keep its zoom and scroll; false when a candle was added, dropped or changed before the newest one.
+ * The bars that the chart holds together with the bars that were just read. The Query API is right about the time that
+ * its bars cover, so they replace the bars held there. Older bars stay, so the chart doesn't lose its oldest bar each
+ * time a new one starts, and so does a newer bar that a price started after the read. When the bars held end before the
+ * ones read begin, bars may be missing between them, and only the bars read are kept.
  */
-export function changesOnlyLastCandle(
+export function mergeBars(held: readonly PriceBar[], read: readonly PriceBar[]): readonly PriceBar[] {
+  const firstRead = read.at(0);
+  const lastRead = read.at(-1);
+  const lastHeld = held.at(-1);
+  if (!lastHeld) return read;
+  if (!firstRead || !lastRead) return held;
+
+  const readFrom = Date.parse(firstRead.startUtc);
+  const readTo = Date.parse(lastRead.startUtc);
+  if (Date.parse(lastHeld.startUtc) < readFrom) return read;
+
+  return [
+    ...held.filter((bar) => Date.parse(bar.startUtc) < readFrom),
+    ...read,
+    ...held.filter((bar) => Date.parse(bar.startUtc) > readTo),
+  ];
+}
+
+/** A candle to draw in place, and whether it is older than the newest candle on the chart. */
+export interface CandleUpdate {
+  readonly candle: CandlestickData<UTCTimestamp>;
+  readonly historical: boolean;
+}
+
+/**
+ * The updates that turn the candles shown into the next ones: candles that changed, then candles added at the end. The
+ * chart keeps its zoom and scroll through them. Null when a candle was added or dropped before the newest one shown,
+ * which only new data for the whole chart can draw.
+ */
+export function toCandleUpdates(
   shown: readonly CandlestickData<UTCTimestamp>[],
   next: readonly CandlestickData<UTCTimestamp>[],
-): boolean {
-  if (shown.length !== next.length || next.length === 0) return false;
+): readonly CandleUpdate[] | null {
+  if (shown.length === 0 || next.length < shown.length) return null;
+  if (shown.some((candle, index) => next[index]?.time !== candle.time)) return null;
 
-  return next.every((candle, index) => {
+  return next.flatMap((candle, index) => {
     const before = shown[index];
-    if (before?.time !== candle.time) return false;
-    return (
-      index === next.length - 1 ||
-      (before.open === candle.open &&
-        before.high === candle.high &&
-        before.low === candle.low &&
-        before.close === candle.close)
-    );
+    const same =
+      before?.open === candle.open &&
+      before.high === candle.high &&
+      before.low === candle.low &&
+      before.close === candle.close;
+    return same ? [] : [{ candle, historical: index < shown.length - 1 }];
   });
 }

@@ -7,14 +7,15 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { useEffect, useRef } from 'react';
-import { changesOnlyLastCandle, toCandles, toPricePrecision } from './bars';
+import { toCandles, toCandleUpdates, toPricePrecision } from './bars';
 import type { PriceBar } from './contracts/bars-v1';
 
 /**
- * The bars of one instrument as candlesticks, drawn by Lightweight Charts (ADR 0022). The chart is made once and
- * gets new data when the bars change; times on its scale are in UTC, as the chart shows a UTC timestamp. It fits all
- * bars into view only when it first shows them: the page makes a new chart for another instrument, another bar length
- * and Refresh, so the bars that the live demo changes keep the zoom and the scroll that the reader chose.
+ * The bars of one instrument as candlesticks, drawn by Lightweight Charts (ADR 0022). The chart is made once, and its
+ * candles are updated in place when the bars change, so it keeps the zoom and the scroll that the reader chose; the
+ * chart itself moves on by one bar when a new bar starts and the newest one is in view. Times on its scale are in UTC,
+ * as the chart shows a UTC timestamp. It fits all bars into view only when it first shows them: the page makes a new
+ * chart for another instrument and another bar length.
  */
 export function PriceChart({ bars }: { readonly bars: readonly PriceBar[] }) {
   const container = useRef<HTMLDivElement>(null);
@@ -51,14 +52,16 @@ export function PriceChart({ bars }: { readonly bars: readonly PriceBar[] }) {
     const candles = toCandles(bars);
     const before = shown.current;
     shown.current = candles;
-    const newest = candles.at(-1);
-    if (before && newest && changesOnlyLastCandle(before, candles)) {
-      series.current.update(newest);
+    const updates = before && toCandleUpdates(before, candles);
+    if (updates) {
+      for (const { candle, historical } of updates) series.current.update(candle, historical);
       return;
     }
 
+    // The first bars, or bars that can't be drawn in place, for example after the tab was hidden for a long time
     const scale = chart.current.timeScale();
     const range = before ? scale.getVisibleRange() : null;
+    const position = scale.scrollPosition();
     const newestBefore = before?.at(-1)?.time;
     series.current.setData(candles);
     if (!before) {
@@ -67,8 +70,8 @@ export function PriceChart({ bars }: { readonly bars: readonly PriceBar[] }) {
       // The reader scrolled back from the newest bar: the same times stay in view
       scale.setVisibleRange(range);
     } else {
-      // The newest bar was in view: it stays in view at the same zoom, also when a new bar starts
-      scale.scrollToRealTime();
+      // The newest bar was in view: it stays at the same distance from the right edge
+      scale.scrollToPosition(position, false);
     }
   }, [bars]);
 

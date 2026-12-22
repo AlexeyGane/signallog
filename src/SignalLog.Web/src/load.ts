@@ -6,6 +6,16 @@ export type Load<T> =
   | { readonly status: 'loaded'; readonly value: T }
   | { readonly status: 'failed'; readonly message: string };
 
+/**
+ * Data that the page reads again and again: the last value read, or null before the first one, and the message of the
+ * newest read when it failed, or null. A failed read keeps the value of an earlier one. Both null: the first read is
+ * under way.
+ */
+export interface Reading<T> {
+  readonly value: T | null;
+  readonly failure: string | null;
+}
+
 /** A read that has not finished yet. */
 export const loading: Load<never> = { status: 'loading' };
 

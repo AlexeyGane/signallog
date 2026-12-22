@@ -2,14 +2,16 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-12-16 (revision 1) |
-| Date | 2026-12-16 (revision 1: 2026-12-19 and 2026-12-20) |
+| Status | Accepted 2026-12-16 (revision 2) |
+| Date | 2026-12-16 (revision 1: 2026-12-19 and 2026-12-20; revision 2: 2026-12-22) |
 | Deciders | Solution Architect, Key Developer *(both roles held by one person — see README)* |
 | Supersedes | [0005](0005-identity-and-access.md) in part: the human users and the role `SignalLog.Viewer`; [0015](0015-ui-and-real-time-push.md) in part: driver D3 (sign-in with Viewer and Admin) |
 | Related | [0000](0000-cost-optimization-strategy.md), [0006](0006-compute-hosting.md), [0009](0009-event-driven-ingestion.md), [0010](0010-api-management-ingestion-gateway.md), [0013](0013-adapter-control-plane.md), [0016](0016-environments-and-infrastructure-as-code.md), [0018](0018-latency-and-freshness-targets.md) |
 | Traces to | NFR-COST-01 (monthly run cost), NFR-SEC-02 (least privilege), C4 L2: Web UI, Query API; Azure Boards Feature "Public demo" |
 
 **Revision 1** (2026-12-19 and 2026-12-20, AB#97): the owner chose, for the story "Start live demo", that a chain of scheduled Service Bus messages runs the replay adapter instead of a timer that turns its app setting on and off; that everyone with the same source of access shares one lease; that the quota of the bare link is 30 minutes per day until the invite codes come; that the page polls the latest prices and not the bars; that the idle time is 5 minutes, a setting of the API that the status tells the web UI, so that an unattended tab costs at most 8 minutes; and that the numbers of the demo and its kill switch are app settings until the Admin sign-in. The sections *Live demo lease*, *Quotas*, *Platform limits* and *State* say how.
+
+**Revision 2** (2026-12-22, AB#100): the owner chose that the page has no Refresh button and updates by itself while the demo runs: it reads the latest prices every 5 seconds, and once more after the demo has stopped. The bullet *Polling* in *Platform limits* says how.
 
 ## Context and Problem Statement
 
@@ -110,7 +112,7 @@ The catalog starts with:
 
 - **API Management Consumption** has `rate-limit`, `quota` and `limit-concurrency`, but not `rate-limit-by-key` or `quota-by-key`[^ms-apim-policy-reference]. Limits per source of access therefore live in the functions, with the state below; API Management keeps CORS for the origin of the site and `limit-concurrency` on the demo endpoints.
 - **Azure SignalR Service Free** allows 20 concurrent connections and 20,000 messages per unit per day, with no messages beyond that[^ms-azure-service-limits-signalr]. Only outbound messages count, one per receiving client of a broadcast[^ms-signalr-messages-connections]: a tick pushed at once to every open tab would spend the day's messages within an hour. The UI therefore gets one batched snapshot of the changed prices every one to two seconds, at most 3,600 messages per tab and hour, and falls back to polling the Query API when push isn't available.
-- **Polling.** When the demo is off, prices don't change, so the UI loads them once and doesn't poll. While the demo runs, it polls only from a visible tab. Every request is an execution of a function app, so an open tab must not cost anything while nobody looks at it. The poll reads the latest prices only: the page puts the price of the selected instrument into its newest bar and reads the bars again when a new bar starts, on Refresh and for another instrument or bar length, since a read of bars reads ticks from Cosmos DB (revision 1).
+- **Polling.** When the demo is off, prices don't change, so the UI loads them once and doesn't poll. While the demo runs, it polls only from a visible tab, every 5 seconds, and it reads the prices once more 10 seconds after the demo has stopped, so the page ends with the last ones (revision 2). Every request is an execution of a function app, so an open tab must not cost anything while nobody looks at it. The poll reads the latest prices only: the page puts the price of the selected instrument into its newest bar and reads the bars again when a new bar starts and for another instrument or bar length, since a read of bars reads ticks from Cosmos DB (revision 1). After a failed read the page keeps the data that it has: the next poll makes the read again, and while the demo doesn't run, the visitor does so with "Try again" (revision 2).
 
 ### State
 

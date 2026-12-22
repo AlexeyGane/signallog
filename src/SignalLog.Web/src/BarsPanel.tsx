@@ -1,19 +1,23 @@
 import { describeBars, minutesPerBar } from './bars';
 import type { PriceBar } from './contracts/bars-v1';
 import { barIntervals, type BarInterval } from './contracts/query-parameters-v1';
-import type { Load } from './load';
+import type { Reading } from './load';
 import { PriceChart } from './PriceChart';
+import { ReadFailure } from './ReadFailure';
 
 /** The props of the panel of bars. */
 export interface BarsPanelProps {
   readonly instrumentId: string;
   readonly interval: BarInterval;
-  readonly bars: Load<readonly PriceBar[]>;
+  readonly bars: Reading<readonly PriceBar[]>;
   readonly onIntervalChange: (interval: BarInterval) => void;
+
+  /** Reads the bars again after a failed read, or null while the page does so by itself. */
+  readonly onRetry: (() => void) | null;
 }
 
 /** The chart of the selected instrument, with the choice of the bar length and a caption of what it shows. */
-export function BarsPanel({ instrumentId, interval, bars, onIntervalChange }: BarsPanelProps) {
+export function BarsPanel({ instrumentId, interval, bars, onIntervalChange, onRetry }: BarsPanelProps) {
   return (
     <section className="bars" aria-label={`Bars of ${instrumentId}`}>
       <h2>{instrumentId}</h2>
@@ -33,12 +37,12 @@ export function BarsPanel({ instrumentId, interval, bars, onIntervalChange }: Ba
           ))}
         </select>
       </label>
-      {bars.status === 'loading' && <p role="status">Loading the bars…</p>}
-      {bars.status === 'failed' && <p role="alert">{bars.message}</p>}
-      {bars.status === 'loaded' && (
+      {bars.value === null && bars.failure === null && <p role="status">Loading the bars…</p>}
+      {bars.failure !== null && <ReadFailure message={bars.failure} onRetry={onRetry} />}
+      {bars.value !== null && (
         <>
           <p className="caption">{describeBars(bars.value, interval)}</p>
-          {bars.value.length > 0 && <PriceChart bars={bars.value} />}
+          {bars.value.length > 0 && <PriceChart key={`${instrumentId} ${interval}`} bars={bars.value} />}
         </>
       )}
     </section>
