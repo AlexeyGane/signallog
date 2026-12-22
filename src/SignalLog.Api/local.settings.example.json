@@ -14,6 +14,8 @@
     "AzureFunctionsJobHost__logging__logLevel__Function.GetLatestPrices": "Warning",
     "AzureFunctionsJobHost__logging__logLevel__Function.GetBars.User": "Information",
     "AzureFunctionsJobHost__logging__logLevel__Function.GetBars": "Warning",
+    "AzureFunctionsJobHost__logging__logLevel__Function.GetBarSeries.User": "Information",
+    "AzureFunctionsJobHost__logging__logLevel__Function.GetBarSeries": "Warning",
     "AzureFunctionsJobHost__logging__logLevel__Function.GetDemoStatus.User": "Information",
     "AzureFunctionsJobHost__logging__logLevel__Function.GetDemoStatus": "Warning",
     "AzureFunctionsJobHost__logging__logLevel__Function.StartDemo.User": "Information",

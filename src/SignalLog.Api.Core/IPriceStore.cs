@@ -18,10 +18,12 @@ public interface IPriceStore
 
     /// <summary>
     /// The ticks of type <paramref name="priceType"/> in the logical partition <paramref name="partitionKey"/> of
-    /// <see cref="CosmosResources.PriceTicks"/>, newest venue time first, page by page.
+    /// <see cref="CosmosResources.PriceTicks"/>, newest venue time first, page by page; only those with a venue
+    /// time of <paramref name="oldestTime"/> or later when it is given.
     /// </summary>
     IAsyncEnumerable<StoreRead<IReadOnlyList<StoredTick>>> ReadTicksNewestFirstAsync(
         string partitionKey,
         PriceType priceType,
+        DateTimeOffset? oldestTime,
         CancellationToken cancellationToken);
 }

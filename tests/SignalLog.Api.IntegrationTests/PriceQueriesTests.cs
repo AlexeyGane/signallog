@@ -85,6 +85,33 @@ public sealed class PriceQueriesTests(CosmosFixture fixture) : IClassFixture<Cos
     }
 
     [Fact]
+    public async Task Series_since_a_time_hold_the_whole_bar_that_contains_it_and_newer_bars()
+    {
+        string first = NewInstrument();
+        string second = NewInstrument();
+        await StoreAsync(first, PriceType.Last, Start, 37m);
+        await StoreAsync(first, PriceType.Last, Start.AddMinutes(1), 38m);
+        await StoreAsync(first, PriceType.Last, Start.AddSeconds(90), 39m);
+        await StoreAsync(first, PriceType.Last, Start.AddMinutes(2), 40m);
+        await StoreAsync(second, PriceType.Last, Start, 64m);
+        BarSeriesRequest request =
+            BarSeriesRequest.Create([$"{first},{second}"], None, None, ["2026-12-17T09:01:45.000Z"]).Request!;
+
+        QueryResult<BarSeriesResponse> result =
+            await CreateQueries().GetBarSeriesAsync(request, TestContext.Current.CancellationToken);
+
+        BarSeries series = result.Response.Series[0];
+        Assert.Equal(first, series.InstrumentId);
+        Assert.Equal([(38m, 39m, 2), (40m, 40m, 1)], series.Bars.Select(static b => (b.Open, b.Close, b.TickCount)));
+        Assert.True(series.IsComplete);
+        Assert.Empty(result.Response.Series[1].Bars);
+
+        // The documents of the two latest prices and three ticks: the filter runs in Cosmos DB
+        Assert.Equal(2 + 3, result.DocumentCount);
+        Assert.Equal(1, result.PartitionCount);
+    }
+
+    [Fact]
     public async Task Latest_prices_hold_each_price_type_of_a_stored_instrument()
     {
         string instrumentId = NewInstrument();

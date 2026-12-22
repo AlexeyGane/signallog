@@ -19,6 +19,12 @@ public static class QueryRoutes
     /// </summary>
     public const string BarsV1 = "v1/instruments/{" + InstrumentIdParameter + "}/bars";
 
+    /// <summary>
+    /// The OHLC bars of several instruments, version 1; answers <c>contracts/schemas/query/bar-series/v1.json</c>. The
+    /// query parameters are in <see cref="BarParameters"/>.
+    /// </summary>
+    public const string BarSeriesV1 = "v1/bars";
+
     /// <summary>The route parameter of <see cref="BarsV1"/> that names the instrument (ADR 0014).</summary>
     public const string InstrumentIdParameter = "instrumentId";
 }

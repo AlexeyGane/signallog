@@ -5,6 +5,9 @@ namespace SignalLog.Api.Tests;
 
 public sealed class PriceQueriesTests
 {
+    private const string Brent = "IFEU.BRN.2027-03";
+    private const string Unknown = "NYMX.NG.2027-02";
+
     private static readonly string[] None = [];
 
     [Fact]
@@ -158,6 +161,154 @@ public sealed class PriceQueriesTests
         Assert.Equal((38m, 39m, 2), (bar.Open, bar.Close, bar.TickCount));
     }
 
+    [Fact]
+    public async Task Series_follow_the_order_of_the_request_and_an_unknown_instrument_has_no_bars()
+    {
+        FakePriceStore store = new();
+        store.AddTick(Ticks.Create(Ticks.Start, 38m));
+        store.AddTick(Ticks.Create(Ticks.Start, 64m), Brent);
+
+        QueryResult<BarSeriesResponse> result = await GetSeriesAsync(store, $"{Brent},{Unknown},{Ticks.InstrumentId}");
+
+        Assert.Equal(PriceType.Last, result.Response.PriceType);
+        Assert.Equal("1m", result.Response.Interval);
+        Assert.Equal(
+            [Brent, Unknown, Ticks.InstrumentId],
+            result.Response.Series.Select(static series => series.InstrumentId));
+        Assert.Equal(64m, Assert.Single(result.Response.Series[0].Bars).Close);
+        Assert.Empty(result.Response.Series[1].Bars);
+        Assert.Equal(38m, Assert.Single(result.Response.Series[2].Bars).Close);
+        Assert.All(result.Response.Series, static series => Assert.True(series.IsComplete));
+    }
+
+    [Fact]
+    public async Task A_series_has_the_bars_of_the_request_for_one_instrument()
+    {
+        FakePriceStore store = new();
+        for (int second = 0; second < 600; second += 10)
+        {
+            store.AddTick(Ticks.Create(Ticks.Start.AddSeconds(second), 38m + (second / 600m)));
+        }
+
+        QueryResult<BarsResponse> one = await GetBarsAsync(store, limit: "4");
+        QueryResult<BarSeriesResponse> several = await GetSeriesAsync(store, Ticks.InstrumentId, limit: "4");
+
+        BarSeries series = Assert.Single(several.Response.Series);
+        Assert.Equivalent(one.Response.Bars, series.Bars, strict: true);
+        Assert.Equal(one.RequestCharge, several.RequestCharge);
+
+        // Six older bars were left out because of the limit
+        Assert.False(series.IsComplete);
+    }
+
+    [Fact]
+    public async Task Since_returns_the_whole_bar_that_contains_it_and_newer_bars_and_reads_no_older_tick()
+    {
+        FakePriceStore store = new();
+        for (int second = 0; second < 600; second += 10)
+        {
+            store.AddTick(Ticks.Create(Ticks.Start.AddSeconds(second), 38m));
+        }
+
+        QueryResult<BarSeriesResponse> result =
+            await GetSeriesAsync(store, Ticks.InstrumentId, since: "2026-12-17T09:08:30Z");
+
+        BarSeries series = Assert.Single(result.Response.Series);
+        Assert.Equal(
+            [Ticks.Start.AddMinutes(8), Ticks.Start.AddMinutes(9)],
+            series.Bars.Select(static bar => bar.StartUtc));
+        Assert.All(series.Bars, static bar => Assert.Equal(6, bar.TickCount));
+        Assert.True(series.IsComplete);
+
+        // The document of the latest price and the twelve ticks of the two bars
+        Assert.Equal(1 + 12, result.DocumentCount);
+    }
+
+    [Fact]
+    public async Task Since_after_the_newest_price_costs_one_read_per_instrument()
+    {
+        FakePriceStore store = new();
+        store.AddTick(Ticks.Create(Ticks.Start, 38m));
+        store.AddTick(Ticks.Create(Ticks.Start, 64m), Brent);
+
+        QueryResult<BarSeriesResponse> result =
+            await GetSeriesAsync(store, $"{Ticks.InstrumentId},{Brent}", since: "2026-12-17T09:01:00.000Z");
+
+        Assert.All(result.Response.Series, static series => Assert.Empty(series.Bars));
+        Assert.All(result.Response.Series, static series => Assert.True(series.IsComplete));
+        Assert.Empty(store.PartitionsRead);
+        Assert.Equal(2, result.RequestCharge);
+    }
+
+    [Fact]
+    public async Task Since_reads_the_months_back_to_its_own_and_no_older_one()
+    {
+        FakePriceStore store = new();
+        store.AddTick(Ticks.Create(new DateTimeOffset(2026, 10, 31, 12, 0, 0, TimeSpan.Zero), 30m));
+        store.AddTick(Ticks.Create(new DateTimeOffset(2026, 11, 30, 23, 59, 0, TimeSpan.Zero), 31m));
+        store.AddTick(Ticks.Create(Ticks.Start, 38m));
+
+        QueryResult<BarSeriesResponse> result =
+            await GetSeriesAsync(store, Ticks.InstrumentId, since: "2026-11-30T23:59:00.000Z");
+
+        BarSeries series = Assert.Single(result.Response.Series);
+        Assert.Equal([31m, 38m], series.Bars.Select(static bar => bar.Close));
+        Assert.True(series.IsComplete);
+        Assert.Equal(["NDEX.TFM.2027-02|2026-12", "NDEX.TFM.2027-02|2026-11"], store.PartitionsRead);
+    }
+
+    [Fact]
+    public async Task Since_before_the_time_to_live_reads_only_the_months_kept()
+    {
+        FakePriceStore store = new();
+        store.AddTick(Ticks.Create(Ticks.Start, 38m));
+
+        QueryResult<BarSeriesResponse> result =
+            await GetSeriesAsync(store, Ticks.InstrumentId, since: "0001-01-01T00:00:00Z");
+
+        Assert.Equal(PriceQueries.MonthsKept, store.PartitionsRead.Count);
+        Assert.True(Assert.Single(result.Response.Series).IsComplete);
+    }
+
+    [Fact]
+    public async Task Since_returns_the_newest_bars_when_the_limit_is_smaller()
+    {
+        FakePriceStore store = new();
+        for (int minute = 0; minute < 5; minute++)
+        {
+            store.AddTick(Ticks.Create(Ticks.Start.AddMinutes(minute), 38m + minute));
+        }
+
+        QueryResult<BarSeriesResponse> result =
+            await GetSeriesAsync(store, Ticks.InstrumentId, limit: "2", since: "2026-12-17T09:01:00.000Z");
+
+        BarSeries series = Assert.Single(result.Response.Series);
+        Assert.Equal([41m, 42m], series.Bars.Select(static bar => bar.Close));
+        Assert.False(series.IsComplete);
+    }
+
+    [Fact]
+    public async Task Instruments_share_the_most_ticks_of_a_request_equally()
+    {
+        FakePriceStore store = new();
+        for (int second = 0; second < 180; second += 10)
+        {
+            store.AddTick(Ticks.Create(Ticks.Start.AddSeconds(second), 38m));
+        }
+
+        store.AddTick(Ticks.Create(Ticks.Start, 64m), Brent);
+
+        QueryResult<BarSeriesResponse> result =
+            await GetSeriesAsync(store, $"{Ticks.InstrumentId},{Brent}", maxTicks: 16);
+
+        // Eight ticks each: six of minute 2 and two of minute 1, which is incomplete and left out; Brent has its share
+        Assert.True(result.IsTruncated);
+        Assert.Equal(Ticks.Start.AddMinutes(2), Assert.Single(result.Response.Series[0].Bars).StartUtc);
+        Assert.False(result.Response.Series[0].IsComplete);
+        Assert.Equal(64m, Assert.Single(result.Response.Series[1].Bars).Close);
+        Assert.True(result.Response.Series[1].IsComplete);
+    }
+
     private static PriceQueries CreateQueries(
         FakePriceStore store,
         int maxTicks = QueryOptions.DefaultMaxTicksPerRequest)
@@ -177,5 +328,21 @@ public sealed class PriceQueriesTests
             limit is null ? None : [limit]).Request!;
 
         return CreateQueries(store, maxTicks).GetBarsAsync(request, TestContext.Current.CancellationToken);
+    }
+
+    private static Task<QueryResult<BarSeriesResponse>> GetSeriesAsync(
+        FakePriceStore store,
+        string instrumentIds,
+        string? limit = null,
+        string? since = null,
+        int maxTicks = QueryOptions.DefaultMaxTicksPerRequest)
+    {
+        BarSeriesRequest request = BarSeriesRequest.Create(
+            [instrumentIds],
+            None,
+            limit is null ? None : [limit],
+            since is null ? None : [since]).Request!;
+
+        return CreateQueries(store, maxTicks).GetBarSeriesAsync(request, TestContext.Current.CancellationToken);
     }
 }

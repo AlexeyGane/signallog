@@ -12,6 +12,7 @@ The answers of the Query API ([ADR 0024](../docs/adr/0024-public-demo-and-cost-g
 |---|---|---|---|
 | `GET /v1/prices/latest` | [`schemas/query/latest-prices/v1.json`](schemas/query/latest-prices/v1.json) | [`samples/query/latest-prices/v1/`](samples/query/latest-prices/v1/) | `SignalLog.Contracts`: `LatestPricesResponse`, `InstrumentPrice`, `QueryRoutes` |
 | `GET /v1/instruments/{instrumentId}/bars` | [`schemas/query/bars/v1.json`](schemas/query/bars/v1.json) | [`samples/query/bars/v1/`](samples/query/bars/v1/) | `SignalLog.Contracts`: `BarsResponse`, `PriceBar`, `BarParameters` |
+| `GET /v1/bars?instrumentIds=…` | [`schemas/query/bar-series/v1.json`](schemas/query/bar-series/v1.json) | [`samples/query/bar-series/v1/`](samples/query/bar-series/v1/) | `SignalLog.Contracts`: `BarSeriesResponse`, `BarSeries`, `PriceBar`, `BarParameters` |
 
 The live demo API ([ADR 0024](../docs/adr/0024-public-demo-and-cost-guard.md)) answers every operation with the same body, with HTTP 200, HTTP 403 or HTTP 409:
 
@@ -21,7 +22,7 @@ The live demo API ([ADR 0024](../docs/adr/0024-public-demo-and-cost-guard.md)) a
 
 Its operations are described in [`openapi/demo-v1.json`](openapi/demo-v1.json); none takes a parameter or a body. The test `DemoContractTests` fails when the document and `DemoRoutes` disagree. The messages of the queue `replay-demo` that run the replay adapter during the demo carry no body: `ReplayDemoSlots` names their slot and message ID, which the API and the adapters share.
 
-The routes and parameters of the Query API are described in [`openapi/query-v1.json`](openapi/query-v1.json), OpenAPI 3.0.3, the latest version that API Management supports in full. API Management imports it and refuses a request whose path or query parameters break it with HTTP 400 before the function is called (`validate-parameters`). The document names the operations and their parameters only; the bodies of the answers are described by the schemas above. The test `QueryOpenApiTests` fails when the document and `QueryRoutes` or `BarParameters` disagree.
+The routes and parameters of the Query API are described in [`openapi/query-v1.json`](openapi/query-v1.json), OpenAPI 3.0.3, the latest version that API Management supports in full. API Management imports it and refuses a request whose path or query parameters break it with HTTP 400 before the function is called (`validate-parameters`). The document names the operations and their parameters only; the bodies of the answers are described by the schemas above. The test `QueryOpenApiTests` fails when the document and `QueryRoutes` or `BarParameters` disagree. The instruments of `GET /v1/bars` are one string with commas between the instrument IDs, checked by a pattern that repeats the pattern of an instrument ID up to four times. An OpenAPI array would say the same, but the documentation of `validate-parameters` doesn't say how it checks an array, while patterns have worked in the gateway since AB#83.
 
 ## Reference data
 
@@ -33,7 +34,7 @@ Facts about venues and products that the apps read but never write live under [`
 
 A calendar lists every non-business date between `coversFrom` and `coversThrough` with its name, kind, source and the date the source was read. Add the next year from the source before the coverage test fails, and a one-off holiday as soon as it is announced.
 
-The web UI gets TypeScript types of every schema, and the intervals, defaults and limits of the bars from the OpenAPI document, from `npm run contracts` in `src/SignalLog.Web` (ADR 0022); CI fails when they are not current.
+The web UI gets TypeScript types of every schema, and the intervals, defaults and limits of the bars, with the most instruments of one request, from the OpenAPI document, from `npm run contracts` in `src/SignalLog.Web` (ADR 0022); CI fails when they are not current.
 
 - Each event schema (JSON Schema 2020-12) describes the whole CloudEvents 1.0 envelope in JSON structured mode together with its `data`. Its `$id` is the raw GitHub URL of the file on `main`; producers send it as `dataschema`.
 - Unknown attributes and data fields are allowed: additive changes keep the version, and consumers ignore what they do not know. A breaking change gets a new version: a new `type`, a new schema file and new samples next to the old ones.

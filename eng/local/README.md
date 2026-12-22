@@ -126,8 +126,9 @@ everything again, remove the `Warning` values from `local.settings.json`.
 
 ## Run the Query API
 
-The Query API reads what the ingestion stored: `GET /v1/prices/latest` and
-`GET /v1/instruments/{instrumentId}/bars?interval=1m&limit=120` (ADR 0024). Locally there is no API Management, so
+The Query API reads what the ingestion stored: `GET /v1/prices/latest`,
+`GET /v1/instruments/{instrumentId}/bars?interval=1m&limit=120` and, for several instruments at once,
+`GET /v1/bars?instrumentIds={instrumentId},{instrumentId}` (ADR 0024). Locally there is no API Management, so
 the web UI calls the function app directly.
 
 1. Start the platform, the adapter, the ingress and the ingestion as above, so there are ticks to read.

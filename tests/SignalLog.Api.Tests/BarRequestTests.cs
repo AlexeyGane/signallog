@@ -38,7 +38,7 @@ public sealed class BarRequestTests
     [InlineData(" 1m")]
     public void Another_interval_is_refused(string interval)
     {
-        BarRequestResult result = BarRequest.Create(Ticks.InstrumentId, [interval], None);
+        RequestResult<BarRequest> result = BarRequest.Create(Ticks.InstrumentId, [interval], None);
 
         Assert.False(result.IsValid);
         Assert.Null(result.Request);
@@ -57,7 +57,7 @@ public sealed class BarRequestTests
     [InlineData("99999999999")]
     public void A_limit_outside_1_to_500_or_not_a_whole_number_is_refused(string limit)
     {
-        BarRequestResult result = BarRequest.Create(Ticks.InstrumentId, None, [limit]);
+        RequestResult<BarRequest> result = BarRequest.Create(Ticks.InstrumentId, None, [limit]);
 
         Assert.False(result.IsValid);
         Assert.Null(result.Request);
@@ -75,7 +75,7 @@ public sealed class BarRequestTests
     [Fact]
     public void A_repeated_parameter_is_refused()
     {
-        BarRequestResult result = BarRequest.Create(Ticks.InstrumentId, ["1m", "5m"], ["10", "20"]);
+        RequestResult<BarRequest> result = BarRequest.Create(Ticks.InstrumentId, ["1m", "5m"], ["10", "20"]);
 
         Assert.False(result.IsValid);
         Assert.Null(result.Request);
@@ -89,7 +89,7 @@ public sealed class BarRequestTests
     [InlineData(null)]
     public void A_malformed_instrument_is_refused(string? instrumentId)
     {
-        BarRequestResult result = BarRequest.Create(instrumentId, None, None);
+        RequestResult<BarRequest> result = BarRequest.Create(instrumentId, None, None);
 
         Assert.False(result.IsValid);
         Assert.Null(result.Request);
@@ -99,14 +99,14 @@ public sealed class BarRequestTests
     [Fact]
     public void Every_wrong_parameter_is_named_at_once()
     {
-        BarRequestResult result = BarRequest.Create("TTF", ["2m"], ["0"]);
+        RequestResult<BarRequest> result = BarRequest.Create("TTF", ["2m"], ["0"]);
 
         Assert.False(result.IsValid);
         Assert.Null(result.Request);
         Assert.Equal(3, result.Errors.Count);
     }
 
-    private static BarRequest Valid(BarRequestResult result)
+    private static BarRequest Valid(RequestResult<BarRequest> result)
     {
         Assert.True(result.IsValid);
         Assert.Empty(result.Errors);

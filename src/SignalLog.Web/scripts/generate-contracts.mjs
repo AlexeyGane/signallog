@@ -21,6 +21,10 @@ const contracts = [
     output: path.join(root, 'src', 'SignalLog.Web', 'src', 'contracts', 'bars-v1.ts'),
   },
   {
+    schema: path.join(root, 'contracts', 'schemas', 'query', 'bar-series', 'v1.json'),
+    output: path.join(root, 'src', 'SignalLog.Web', 'src', 'contracts', 'bar-series-v1.ts'),
+  },
+  {
     schema: path.join(root, 'contracts', 'schemas', 'demo', 'status', 'v1.json'),
     output: path.join(root, 'src', 'SignalLog.Web', 'src', 'contracts', 'demo-status-v1.ts'),
   },
@@ -37,7 +41,8 @@ const openApi = path.join(root, 'contracts', 'openapi', 'query-v1.json');
 const queryParameters = path.join(root, 'src', 'SignalLog.Web', 'src', 'contracts', 'query-parameters-v1.ts');
 
 /**
- * @typedef {{ enum?: string[], default?: string | number, minimum?: number, maximum?: number }} ParameterSchema
+ * @typedef {{ enum?: string[], default?: string | number, minimum?: number, maximum?: number, pattern?: string }}
+ *   ParameterSchema
  * @typedef {{ name: string, schema: ParameterSchema }} Parameter
  * @typedef {{ paths: Record<string, { get: { parameters?: Parameter[] } }> }} OpenApiDocument
  */
@@ -67,11 +72,26 @@ function required(value, type, what) {
   return /** @type {T extends 'string' ? string : number} */ (value);
 }
 
+/**
+ * The most instruments that the pattern of instrumentIds accepts: one, and at most n more in the group {0,n} that ends
+ * the pattern. QueryOpenApiTests keeps this form.
+ * @param {string} pattern
+ * @returns {number}
+ */
+function maxInstrumentsOf(pattern) {
+  const more = /\{0,([0-9]+)\}\$$/.exec(pattern)?.[1];
+  if (more === undefined) throw new Error(`${path.relative(root, openApi)}: instrumentIds does not end in {0,n}$`);
+  return 1 + Number(more);
+}
+
 async function generateQueryParameters() {
   /** @type {unknown} */
   const parsed = JSON.parse(await readFile(openApi, 'utf8'));
   const document = /** @type {OpenApiDocument} */ (parsed);
   const parameters = document.paths['/instruments/{instrumentId}/bars']?.get.parameters ?? [];
+  const seriesParameters = document.paths['/bars']?.get.parameters ?? [];
+  const instrumentIds = schemaOf(seriesParameters, 'instrumentIds');
+  const maxInstruments = maxInstrumentsOf(required(instrumentIds.pattern, 'string', 'the pattern of instrumentIds'));
   const interval = schemaOf(parameters, 'interval');
   const limit = schemaOf(parameters, 'limit');
   const names = (interval.enum ?? []).map((name) => `'${name}'`).join(', ');
@@ -100,6 +120,9 @@ async function generateQueryParameters() {
     '',
     '/** The most bars one request may ask for. */',
     `export const maxBarLimit = ${String(maxLimit)};`,
+    '',
+    '/** The most instruments one request for the bars of several instruments may name. */',
+    `export const maxBarInstruments = ${String(maxInstruments)};`,
     '',
   ].join('\n');
 }
