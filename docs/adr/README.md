@@ -45,14 +45,14 @@ Tables written before 2026-11-04 (ADR 0001, 0003, 0008) carry a note that they p
 | [0013](0013-adapter-control-plane.md) | Adapter control plane | Accepted | new |
 | [0014](0014-instrument-domain-model.md) | Instrument domain model and delivery periods | Accepted (revision 2) | new |
 | [0015](0015-ui-and-real-time-push.md) | User interface and real-time push | Accepted; superseded in part by 0022 (framework) and 0024 (sign-in) | new |
-| [0016](0016-environments-and-infrastructure-as-code.md) | Environments and infrastructure as code | Proposed | new |
+| [0016](0016-environments-and-infrastructure-as-code.md) | Environments and infrastructure as code | Accepted (revision 8) | new |
 | [0017](0017-time-and-timezones.md) | Time, timezones and delivery periods | Accepted (revision 3) | new |
 | [0018](0018-latency-and-freshness-targets.md) | Latency and freshness targets: provisional values and calibration | Accepted | new |
 | [0019](0019-market-status-events.md) | Market status events | Accepted | new |
 | [0020](0020-documentation-site.md) | Documentation site: Zensical on GitHub Pages | Accepted | new (supersedes 0001) |
 | [0021](0021-citation-and-reference-model.md) | Citation and reference model: one bibliography, shortened footnotes | Accepted | new |
 | [0022](0022-web-ui-framework.md) | Web UI framework: React with TypeScript | Accepted | new (supersedes 0015 in part) |
-| [0023](0023-deployment-pipelines.md) | Deployment pipelines: the infrastructure and the code of each part apart | Accepted | new |
+| [0023](0023-deployment-pipelines.md) | Deployment pipelines: the infrastructure and the code of each part apart | Accepted (revision 2) | new |
 | [0024](0024-public-demo-and-cost-guard.md) | Public demo, fault injection and cost guard | Accepted (revision 4) | new (supersedes 0005 and 0015 in part) |
 | [0025](0025-reference-data-and-market-calendars.md) | Reference data store and market calendars | Accepted (revision 1) | new |
 | [0026](0026-market-activity-model-and-load-targets.md) | Market activity model and load targets | Accepted | new |

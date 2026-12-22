@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed; revision 8, 2026-12-23 |
+| Status | Accepted 2026-12-23 (revision 8) |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
 | Related | [0000](0000-cost-optimization-strategy.md), [0004](0004-ci-cd-platform.md), [0005](0005-identity-and-access.md), [0008](0008-data-storage.md), [0015](0015-ui-and-real-time-push.md), [0022](0022-web-ui-framework.md), [0023](0023-deployment-pipelines.md), [0024](0024-public-demo-and-cost-guard.md) |
@@ -22,7 +22,7 @@
 
 **Revision 7** (2026-12-16): the decision is unchanged. The environment template also holds the function app of the Query API and its public route through API Management, and it sets the instance memory of each function app, as [0024](0024-public-demo-and-cost-guard.md) decides ([Query API](#query-api-revision-7)).
 
-**Revision 8** (2026-12-23, AB#105): the decision is unchanged. On `main`, `iac.yml` no longer starts by itself: `deploy.yml` calls it before the code of the function apps and the web UI ([0023](0023-deployment-pipelines.md#one-run-in-order-revision-2)). The pull request still gets its what-if from `iac.yml`. Where this page says that a push to `main` or a manual run starts `iac.yml`, it is now `deploy.yml` that calls it, and a newer run waits for the whole earlier run, not only for its what-if and deployment.
+**Revision 8** (2026-12-23, AB#105): the owner accepted this ADR; the decision itself is unchanged. On `main`, `iac.yml` no longer starts by itself: `deploy.yml` deploys the infrastructure, then the code of the function apps, then the web UI, as [0023](0023-deployment-pipelines.md#one-run-in-order-revision-2) decides. The section [One run in order](#one-run-in-order-revision-8) says what this changes in the earlier revisions, whose text stays as it was written.
 
 ## Context and Problem Statement
 
@@ -143,6 +143,21 @@ Until revision 4 the job `what-if (prod)` ran only on a pull request, so the run
 - **Only through the gateway.** App Service authentication on the app accepts only tokens for the app registration *SignalLog Query* from the identity of API Management, as at the ingress ([0005](0005-identity-and-access.md)); `Initialize-QueryApplication.ps1` creates the registration, and `prod.bicepparam` names its client ID. The gateway gets the token with its managed identity[^ms-apim-authentication-managed-identity].
 - **Public route.** The API `query-v1` of API Management, under the path `query/v1` because `v1` belongs to the ticks, has two `GET` operations, `prices/latest` and `instruments/{instrumentId}/bars`, with no subscription key and no token. Its policy allows CORS only for the origin of the Static Web App and the local Vite server[^ms-apim-cors-policy] and wraps the call of the backend in `limit-concurrency`, which answers HTTP 429 when the calls in flight exceed the limit and is available on the Consumption tier[^ms-apim-limit-concurrency]; limits per caller live in the functions ([0024](0024-public-demo-and-cost-guard.md)). The stack outputs the base URL as `queryUrl`.
 - **No code yet.** The output `functionApps` gets the project of the API in the pull request that adds its code, so `functions.yml` doesn't publish an empty project.
+
+<a id="one-run-in-order-revision-8"></a>
+
+### One run in order (revision 8)
+
+`deploy.yml` is the only workflow that deploys to `prod`. It starts on a push to `main` or by hand, plans which parts to deploy, and calls `iac.yml`, `functions.yml` and `web.yml` in this order; [0023](0023-deployment-pipelines.md#one-run-in-order-revision-2) has the reasons and the details. The template, the identities, the GitHub Environments, the what-if of a pull request and the approval stay as the earlier revisions describe them. These statements of the earlier revisions no longer hold:
+
+| Where | What it says | Since revision 8 |
+|---|---|---|
+| [Revision 2](#github-actions-identity-revision-2), *Check* | A manual run of `iac.yml` checks the sign-in | `iac.yml` can't be started by hand. A manual run of `deploy.yml` with `part=iac` checks the sign-in, and deploys the template after the approval |
+| [Revision 3](#environment-template-revision-3), *Deployment* | `iac.yml` deploys the template on `main` | It still does, but only when `deploy.yml` calls it, and it deploys the commit that `deploy.yml` names. In a rollback this is an earlier commit of `main` |
+| [Revision 4](#what-if-before-approval-revision-4), *Every run* and *Order* | The what-if runs on a pull request, on a push to `main` and on a manual run; a failed what-if stops the run before the request to approve | On `main` the what-if runs only when the plan of `deploy.yml` includes the infrastructure. A failed what-if or a rejected approval also stops the function apps and the web UI of the same run |
+| [Revision 4](#what-if-before-approval-revision-4), *Concurrency* | A deployment that waits for its approval holds the group `iac-prod`, so only the what-if of a newer run waits; the publish script names the run that holds the group | The whole run holds the group `deploy-prod`, so a newer run doesn't start at all, not even for code alone. `iac-prod` stays inside `iac.yml`. The publish script is no longer used ([0027](0027-agent-branches-and-local-folders.md)); the page of `deploy.yml` on GitHub shows the run that waits |
+| [Revision 5](#code-of-the-function-apps-revision-5), *Resources only* | `iac.yml` runs for the template, `infra/bicepconfig.json`, `contracts/schemas/**` and itself; a change of code alone needs no approval | `contracts/openapi/**` and `contracts/reference/**` belong to the infrastructure too. A change of code alone needs no approval unless the last deployment of the infrastructure failed or was rejected: the plan then includes the infrastructure again |
+| [Revision 7](#query-api-revision-7), introduction | The resources come first, in their own pull request | Resources and the code that needs them go in one pull request, and `deploy.yml` keeps the order |
 
 ### Pipeline integration
 
