@@ -26,12 +26,14 @@ The design carries a W3C trace context across every arrow and authenticates ever
 
 | If you want to know… | Read |
 |---|---|
-| Why the system looks the way it does | [Architecture decisions](adr/README.md): 27 ADRs with context, drivers, considered options and consequences |
+| Why the system looks the way it does | [Architecture decisions](adr/README.md): 28 ADRs with context, drivers, considered options and consequences |
 | How anyone with the link can run the live demo and trigger failures, and what it costs | [Public demo, fault injection and cost guard](adr/0024-public-demo-and-cost-guard.md) |
 | What quality the system must reach, and how it is checked | [Non-functional requirements](requirements/nfr.md) |
 | Which domain rules any implementation must respect | [Business rules](requirements/business-rules.md) |
 | What the domain terms mean | [Glossary](domain/glossary.md) and the [domain model](domain/model.md) |
 | How exchanges define delivery periods, sessions and prices | [Time and delivery](domain/time-and-delivery.md), [Tenors and delivery periods](domain/tenors-and-delivery-periods.md), [Market conventions](domain/market-conventions.md) |
+| How much load the platform must carry, and where the numbers come from | [Market activity model](domain/market-activity-model.md), [ADR 0026](adr/0026-market-activity-model-and-load-targets.md) |
+| Which market data is used, and what its terms permit | [Data sources and their terms](legal/data-sources.md) |
 | How work moves from an idea to production | [Branching and release standard](standards/branching-and-release.md), [Documentation standard](standards/documentation.md) |
 | How the code is written, and what checks each rule | [C# coding standard](standards/coding.md), [TypeScript coding standard](standards/typescript.md) |
 | Where a concept or definition comes from | [Concepts and their sources](standards/concepts-and-sources.md) |

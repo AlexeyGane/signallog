@@ -1,0 +1,243 @@
+# 0026 — Market activity model and load targets
+
+| Field | Value |
+|---|---|
+| Status | Proposed |
+| Date | 2026-12-22 |
+| Deciders | Solution Architect, Key Developer *(both roles held by one person — see README)* |
+| Supersedes | — (adds the choice of a mode to [0024](0024-public-demo-and-cost-guard.md), revision 3) |
+| Related | [0000](0000-cost-optimization-strategy.md), [0007](0007-observability.md), [0008](0008-data-storage.md), [0009](0009-event-driven-ingestion.md), [0010](0010-api-management-ingestion-gateway.md), [0011](0011-market-data-sourcing-and-licensing.md), [0012](0012-message-contract-and-versioning.md), [0018](0018-latency-and-freshness-targets.md), [0024](0024-public-demo-and-cost-guard.md) |
+| Traces to | NFR-COST-01 (monthly run cost), NFR-PERF-02 (tick-to-store latency), NFR-REL-01 (no tick loss), NFR-LEGAL-01 (licensed data only); C4 L2: Adapters, Ingress, Ingestion; Azure Boards Feature "Domain knowledge base" |
+
+## Context and Problem Statement
+
+The replay adapter sends 2 ticks every 10 seconds. That shows that the pipeline works, but not that it can carry a market, and carrying one is part of what the project wants to demonstrate. "A high tick rate" has no number yet, so neither the generator nor a load test has a target. A higher rate also costs money: today every tick is one call of API Management, two function executions, about three Service Bus operations, two writes to Cosmos DB and a set of log records.
+
+On 2026-12-22 the owner decided that a visitor of the live demo chooses between two modes, **realistic load** and **peak**.
+
+The questions are: **which rates are realistic for the instruments of SignalLog, which rates must the platform carry in each mode, and what has to change in the pipeline so that they fit the budget?**
+
+## Decision Drivers
+
+- D1 — Realism: the rates and their shape over the day follow real markets, and a reader can check where they come from.
+- D2 — Publishable: every published number rests on an open source or is marked as an assumption ([data sources and their terms](../legal/data-sources.md)).
+- D3 — Cost: the demo fits the USD 20 budget ([0000](0000-cost-optimization-strategy.md)). The base set costs about USD 10–11 a month, which leaves about USD 9 for at most 30 demo hours ([0024](0024-public-demo-and-cost-guard.md)).
+- D4 — No loss and no runaway: a burst may delay ticks, but must neither lose them nor raise the bill.
+- D5 — Observable: exceptions and dead-lettered messages stay visible at any rate ([0007](0007-observability.md)).
+
+## Considered Options
+
+**Part 1 — where the rates come from**
+
+1. A constant rate chosen by hand.
+2. **A model scaled from a public benchmark:** a coefficient per instrument, a profile of the day and bursts.
+3. Replay of real licensed trades.
+
+**Part 2 — how the pipeline carries them**
+
+- A. One tick per request and per message, as today.
+- B. One request with many ticks, sent to Service Bus as a batch of single messages.
+- C. **An envelope:** many ticks travel as one request and one message, and become single documents only in the store.
+- D. One tick per message, with more throughput bought for Cosmos DB and Service Bus.
+
+## Decision Outcome
+
+**Chosen options:** Part 1, option 2, because it is realistic and rests on sources that anyone can check (D1, D2). Part 2, option C, because it is the only one that removes the cost per tick at every hop before the store (D3) and lets Service Bus absorb a burst (D4).
+
+Packing is decided here and built in the story "Ingestion handles a high tick rate". This ADR changes no code and nothing on `prod`.
+
+<a id="model"></a>
+### The model
+
+- **It counts trades, not quotes.** A tick of the generator is a last price. Quotes would need a multiplier of their own and are out of scope.
+- **A coefficient `k` per instrument** relates its mean rate to a benchmark, the 300 most active spot pairs of Binance, measured at 254 trades per second. Brent, WTI, Henry Hub and TTF together have `k` ≈ 0.07, about 17 trades per second.
+- **A profile of the day** with quiet, active and busy hours, anchored to the clock of each venue and not to UTC.
+- **Bursts are a hypothesis.** Their strength in oil and gas futures was not measured.
+
+The [market activity model](../domain/market-activity-model.md) has the calculation, the sources and the assumptions.
+
+<a id="load-targets"></a>
+### Load targets
+
+For four instruments together, in ticks per second:
+
+| Level | Target | Origin |
+|---|---|---|
+| Mean of a session | 15–25 | 17 from the volume of the second quarter of 2026, 26 from the first |
+| Busy hour | 40–70 | 3.1 times the mean, as the 99th percentile minute of the benchmark |
+| Burst, a few seconds | 400–700, until calibrated | 10 times a busy hour, an assumption |
+
+<a id="demo-modes"></a>
+### Two modes of the demo
+
+| | Realistic load | Peak |
+|---|---|---|
+| What the visitor sees | An ordinary trading day | A busy hour with bursts |
+| Steady rate | up to 25 ticks per second | 40–70 ticks per second |
+| Bursts | none | 400–700 ticks per second for about 5 seconds, every 5 minutes |
+| Mean rate used for the cost | 25 ticks per second | 80 ticks per second |
+| Before packing is in place | At most 10 ticks per second | **Not available** |
+
+- **The caps are settings.** Each mode has a maximum steady rate, a maximum burst rate and a burst length, as app settings with the values of the table as first values. The generator never exceeds them, whatever the model computes.
+- **The quotas of [0024](0024-public-demo-and-cost-guard.md) stay.** Both modes spend the same demo minutes, at most 60 a day.
+- **One mode at a time.** A lease is shared, so the visitor who starts the demo chooses the mode, and whoever joins sees the running one and its name.
+- **The peak mode also waits for the budget alerts.** On 2026-12-22 Cost Management showed no cost for December, although Service Bus Standard has been charged since 2026-12-09. While that data is missing, the budget cannot raise an alert, so the peak mode is not switched on in `prod`.
+
+<a id="packing"></a>
+### Packing by level
+
+At a mean of 80 ticks per second:
+
+| Level | How ticks are packed | Today | Packed |
+|---|---|---|---|
+| Generator | One buffer for all instruments, sent every 250 ms or at 100 ticks, whichever comes first | — | — |
+| API Management | The body is a list of ticks, checked against its own schema; the operation for one tick stays | 80 calls/s | 4 calls/s |
+| Ingress | The whole list becomes one message, the envelope | 80 executions/s | 4 executions/s |
+| Service Bus | One send, one receive and one completion per envelope | ≈ 240 operations/s | ≈ 12 operations/s |
+| Ingestion | A batch trigger takes up to 32 envelopes | 80 executions/s | 1–4 executions/s |
+| Cosmos DB, `price-ticks` | One document per tick, written in bulk: fewer round trips, the same RU | 80 writes/s | 80 writes/s |
+| Cosmos DB, `latest-prices` | Only the newest tick of each instrument in the batch | 80 writes/s | ≈ 4 writes/s |
+
+**One buffer, every 250 ms.** The buffer is shared by all instruments, so the number of requests depends on the interval and not on the number of instruments. The interval is an app setting. Over 30 demo hours a month it makes:
+
+| Interval | Calls of API Management per month | Against the free 1 million |
+|---|---|---|
+| 1 s | ≈ 108,000 | Free |
+| **250 ms (default)** | ≈ 432,000 | Free, with a quarter of the delay of 1 s |
+| 100 ms | ≈ 1,080,000 | Slightly above |
+
+The limit of 100 ticks takes effect only in a burst: at 80 ticks per second an interval collects 20. The bursts of the peak mode add about 5,000 calls a month.
+
+**The rhythm of sending is not part of the model.** What makes the load realistic is the event time of each tick, which the generator sets from the model and which packing leaves unchanged. Exchanges separate the two as well: Binance pushes single trades, or the trades of one taker order together, in real time,[^binance-websocket-streams] and a client that wants fewer writes collects them itself.
+
+An envelope and not a batch of single messages, because throttling on Service Bus Standard counts messages: a namespace has 1,000 credits per second, and every message sent or received takes one.[^ms-service-bus-throttling]
+
+Five rules for the story that builds it:
+
+1. **A bad tick does not reject its neighbours.** The good ticks of an envelope are stored. A bad one goes to the dead-letter path on its own, with its reason.
+2. **A second delivery is harmless.** Every tick keeps its event ID as the key of its document. A repeated write answers HTTP 409, which counts as success ([NFR-DATA-01](../requirements/nfr.md#nfr-data-01)).
+3. **The order inside an envelope does not matter.** The latest price is chosen by the order key of [0008](0008-data-storage.md), not by arrival.
+4. **Packing adds at most the interval of the buffer,** 250 ms by default. The page reads prices every 5 seconds.
+5. **Cosmos DB remains the limit.** The history costs the same RU packed or not, so the ingestion writes at a bounded rate and leaves room for the Query API.
+
+**Size.** A tick of the replay adapter is about 550 bytes. API Management accepts bodies of up to 65,536 bytes on this path today (`max-size` in `ticks-policy.xml`), which is about 118 ticks. The limit of 100 ticks per request therefore fits without a change, and a burst of 700 ticks per second becomes 7 requests. A Service Bus Standard message holds up to 256 KB.[^ms-service-bus-quotas]
+
+### Bursts wait in Service Bus
+
+A burst is absorbed by the subscription `persist` of the topic `price-ticks`, which queues the envelopes, and not by more RU/s. The ingestion keeps its own pace, and ticks arrive later instead of costing more.
+
+At an estimated 6 RU per stored tick, 700 ticks per second would need about 4,200 RU/s, and the database has 1,000. With 800 RU/s for the ingestion it stores about 130 ticks per second. A burst of 5 seconds at 700 then leaves about 2,800 ticks waiting, which are stored within about 45 seconds while 70 new ticks per second keep coming. The RU per tick is an estimate, to be measured by the packing story.
+
+The latency target of [NFR-PERF-02](../requirements/nfr.md#nfr-perf-02) (p95 ≤ 2 s) therefore cannot hold during a burst. The peak mode shows this as a growing and shrinking backlog.
+
+### Demo ticks expire earlier
+
+`price-ticks` keeps a tick for 90 days ([0008](0008-data-storage.md)). In the worst case, 30 peak hours a month, that is about 26 million documents, or 26 GB at an assumed 1 KB each, above the 25 GB of the free tier.[^ms-cosmos-free-tier] Ticks of the live demo get a time to live of their own, a setting with a first value of 7 days: about 2 GB. Cosmos DB lets an item override the default of its container.[^ms-cosmos-ttl] [NFR-DATA-02](../requirements/nfr.md#nfr-data-02) then needs an exception for demo ticks, which comes with that story.
+
+<a id="cost"></a>
+### Cost
+
+**Measured** in Application Insights of `prod`, 2026-12-10 to 2026-12-22, all ticks sent so far, at 12 ticks per minute or fewer:
+
+| Function | Executions | Median | Mean | Mean of executions under 1 s | Telemetry per execution |
+|---|---|---|---|---|---|
+| Ingress, `IngestTick` | 406 | 24 ms | 124 ms | 49 ms | 9.8 KB |
+| Ingestion, `PersistTick` | 401 | 82 ms | 231 ms | 79 ms | 6.4 KB |
+
+The means include cold starts. Telemetry is the billed size of the requests and log records that belong to an execution. One tick writes about **16 KB**, most of it log records (7.5 per execution in the ingress, 4 in the ingestion). The adapter and the records of the hosts that belong to no tick come on top.
+
+**Prices**, Sweden Central, pay as you go:[^azure-retail-prices]
+
+| Meter | Free per month | Then |
+|---|---|---|
+| API Management Consumption, calls | 1 million | USD 3.50 per million |
+| Functions Flex Consumption, executions | 250,000 | USD 0.40 per million |
+| Functions Flex Consumption, execution time | 100,000 GB-s | USD 0.000026 per GB-s |
+| Service Bus Standard, operations | 13 million, in the base charge | USD 0.80 per million, up to 100 million |
+| Log Analytics, ingestion | 5 GB | USD 2.99 per GB |
+
+**Per month, above the base set**, for 30 demo hours, the global cap:
+
+| Demo hours | Ticks | One tick per message | of which logs, if nothing capped them | Packed |
+|---|---|---|---|---|
+| All realistic | 2.7 million | USD 14 + logs | USD 116 (44 GB) | ≈ USD 6 |
+| Half and half | 5.7 million | USD 30 + logs | USD 260 (92 GB) | ≈ USD 6 |
+| All peak | 8.6 million | USD 50 + logs | USD 404 (140 GB) | ≈ USD 6 |
+
+How the table is computed:
+
+- **One tick per message:** 1 call, 2 executions and 3 Service Bus operations per tick.
+- **Packed:** 4 calls, up to 9 executions (4 in the ingress, up to 4 in the ingestion, 1 in the adapter) and 12 Service Bus operations per second, with the default interval of 250 ms.
+- **Execution time is the same in both columns, USD 5.80.** Flex Consumption bills the memory of an instance while it executes, for at least 1,000 ms at a time.[^ms-flex-consumption-plan] At one request per second or more an instance is busy all the time, packed or not. The estimate is one busy instance per app, 512 MB for adapters and ingress and 2,048 MB for the ingestion, as in [0024](0024-public-demo-and-cost-guard.md#cost). With 512 MB for the ingestion it would be USD 1.60, and the packed total about USD 2.
+
+What follows:
+
+1. **Without packing, neither mode at its full rate fits the USD 9 that are left.** The free million calls of API Management last for 9 ticks per second over 30 hours. At 10 ticks per second the demo costs about USD 7, at 15 already about USD 9. The rate therefore stays at 10 or below until packing is in place.
+2. **Logs do not break the budget; they go dark.** The workspace has a daily cap of 0.1 GB, so logs cannot cost the amounts in the table. At 16 KB per tick the cap is reached after about 6,000 ticks: 4 minutes at 25 ticks per second. From then on nothing is recorded until the next day, exceptions and dead-letter warnings included, which breaks D5.
+3. **So telemetry on the hot path changes together with packing.** Rates and latencies become metrics, successful executions are sampled, and the hosts log warnings and errors only. Packing alone is not enough: at 4 executions per second in the ingress and 1 to 4 in the ingestion, with today's 6 to 10 KB each, the cap is still reached after 26 to 36 minutes of demo.
+
+### Consequences
+
+- Good, because the load has a number with an origin: a load test can say "a busy hour of four futures contracts" instead of "many ticks".
+- Good, because after packing the bill depends on the minutes of the demo, not on the number of ticks.
+- Good, because every published number can be checked without a licence.
+- Bad, because the size of a trade and the strength of a burst are assumptions; the targets can move by a factor of two when they are calibrated.
+- Bad, because an envelope needs a contract of its own next to `price-tick-v1`, and its bad ticks need a dead-letter path of their own.
+- Bad, because one trace per tick through all hops ([0007](0007-observability.md)) no longer matches one message per tick. The packing story decides how an envelope links to the traces of its ticks.
+- Risk: the subscription grows faster than the ingestion drains it (mitigation: the caps on rate and burst length; the demo stops with its lease).
+- Risk: the logs reach their cap unnoticed (mitigation: the packing story measures KB per demo minute before the peak mode is switched on).
+
+Follow-up work, in this order: packing and the telemetry of the hot path; the generator with this model behind a flag, with the caps; the choice of the mode in the web UI and in the lease; several instruments on the chart; a load test, each run approved by the owner.
+
+### Confirmation
+
+- A test of the generator shows that one buffer serves all instruments, that it is sent at the interval or at 100 ticks, and that the event times of the ticks do not depend on the interval.
+- A test of the generator shows that neither mode exceeds its caps, and that the mean over a simulated day lies within the targets.
+- Before the peak mode is available, a demo run at 25 ticks per second shows that calls, executions and Service Bus operations follow the number of envelopes and not of ticks, and that telemetry stays below the daily cap.
+- After a burst the backlog returns to zero, and the numbers of ticks sent and stored agree.
+- Review triggers: written approval to publish parameters calibrated on licensed trades; demo cost above its share of the budget; a source of quotes.
+
+## Pros and Cons of the Options
+
+### Part 1, option 1 — a constant rate
+- Good, because it is the simplest to build and to test.
+- Bad, because the number has no origin, and a flat line hides the hard part, the burst.
+
+### Part 1, option 2 — a model scaled from a benchmark
+- Good, because the benchmark can be measured by anyone, and the volumes are published.
+- Good, because one coefficient adds an instrument.
+- Bad, because the size of a trade has to be assumed.
+
+### Part 1, option 3 — replay of licensed trades
+- Good, because it is the real market, bursts included.
+- Bad, because the terms do not permit publishing it, and a month of trades of the ICE contracts costs more than the monthly budget of the project.
+
+### Part 2, option A — one tick per message
+- Good, because nothing changes, and one tick is one trace.
+- Bad, because calls, executions, operations and logs grow with every tick.
+
+### Part 2, option B — one request, single messages
+- Good, because API Management and the ingress already save, and a bad tick is dead-lettered as today.
+- Bad, because Service Bus still counts every message. At three operations per tick, the 1,000 credits per second are used up at about 330 ticks per second, below the burst target.
+
+### Part 2, option C — an envelope
+- Good, because every hop before the store works per envelope.
+- Bad, because partial failure inside an envelope is code of our own.
+
+### Part 2, option D — more throughput
+- Good, because the code stays as it is.
+- Bad, because 4,200 RU/s for bursts of a few seconds leaves the free tier and breaks the guard of [0008](0008-data-storage.md), and the calls and logs still grow with every tick.
+
+## More Information
+
+- The decision for two modes was taken by the owner on 2026-12-22. The numbers and the packing rules are proposed here for his review.
+- No weighted table: on both parts one option meets the drivers that the others fail, so weights would not change the outcome.
+- Not measured: RU per stored tick; durations and the number of instances at tens of ticks per second; the bill itself, because Cost Management shows no data yet.
+
+[^binance-websocket-streams]: [Binance, WebSocket Streams](../references/index.md#binance-websocket-streams), Trade Streams and Aggregate Trade Streams.
+[^ms-service-bus-throttling]: [Microsoft Learn, Throttling operations on Azure Service Bus](../references/index.md#ms-service-bus-throttling), credits of the Standard tier.
+[^ms-service-bus-quotas]: [Microsoft Learn, Service Bus quotas](../references/index.md#ms-service-bus-quotas), messaging quotas: message size.
+[^ms-cosmos-free-tier]: [Microsoft Learn, Lifetime free tier of Azure Cosmos DB](../references/index.md#ms-cosmos-free-tier).
+[^ms-cosmos-ttl]: [Microsoft Learn, Time to live in Azure Cosmos DB](../references/index.md#ms-cosmos-ttl).
+[^ms-flex-consumption-plan]: [Microsoft Learn, Azure Functions Flex Consumption plan hosting](../references/index.md#ms-flex-consumption-plan), section Billing.
+[^azure-retail-prices]: [Microsoft Azure, Retail Prices API](../references/index.md#azure-retail-prices), region `swedencentral`, price type Consumption, in USD.

@@ -8,7 +8,7 @@ The catalogue of quality requirements referenced by the [ADRs](../adr/README.md)
 
 | ID | Title | Quality characteristic (ISO/IEC 25010) or pillar (WAF) | Target (short) | Status | Addressed by |
 |---|---|---|---|---|---|
-| [NFR-COST-01](#nfr-cost-01) | Monthly run cost | Cost optimization (WAF) | ≤ USD 20/month; ≤ USD 30 in demo window | Agreed | [0000](../adr/0000-cost-optimization-strategy.md), [0006](../adr/0006-compute-hosting.md), [0007](../adr/0007-observability.md), [0008](../adr/0008-data-storage.md), [0024](../adr/0024-public-demo-and-cost-guard.md) |
+| [NFR-COST-01](#nfr-cost-01) | Monthly run cost | Cost optimization (WAF) | ≤ USD 20/month; ≤ USD 30 in demo window | Agreed | [0000](../adr/0000-cost-optimization-strategy.md), [0006](../adr/0006-compute-hosting.md), [0007](../adr/0007-observability.md), [0008](../adr/0008-data-storage.md), [0024](../adr/0024-public-demo-and-cost-guard.md), [0026](../adr/0026-market-activity-model-and-load-targets.md) |
 | [NFR-PERF-01](#nfr-perf-01) | Tick-to-screen latency | Performance efficiency — time behaviour | p95 ≤ 3 s | Proposed | [0015](../adr/0015-ui-and-real-time-push.md), [0018](../adr/0018-latency-and-freshness-targets.md) |
 | [NFR-PERF-02](#nfr-perf-02) | Tick-to-store latency | Performance efficiency — time behaviour | p95 ≤ 2 s warm; p99 ≤ 10 s with cold starts | Proposed | [0006](../adr/0006-compute-hosting.md), [0007](../adr/0007-observability.md), [0018](../adr/0018-latency-and-freshness-targets.md) |
 | [NFR-SEC-01](#nfr-sec-01) | No static secrets | Security — confidentiality | 0 secrets in code, config or pipelines for Azure access | Agreed | [0005](../adr/0005-identity-and-access.md), [0010](../adr/0010-api-management-ingestion-gateway.md) |
@@ -210,7 +210,7 @@ The catalogue of quality requirements referenced by the [ADRs](../adr/README.md)
 #### NFR-LEGAL-01 — Licensed data only
 
 - **Scenario:** a data source is enabled or price data enters the repository.
-- **Target:** 0 sources enabled without an entry in `docs/legal/data-sources.md` (source, terms URL, permitted use, review date); 0 raw licensed price series stored in the repository; every price shown carries its [source kind](../domain/glossary.md#source-kind) (`LIVE` or `REPLAY`) ([ADR 0011](../adr/0011-market-data-sourcing-and-licensing.md)).
+- **Target:** 0 sources enabled without an entry in [data sources and their terms](../legal/data-sources.md) (source, terms URL, permitted use, review date); 0 raw licensed price series stored in the repository; every price shown carries its [source kind](../domain/glossary.md#source-kind) (`LIVE` or `REPLAY`) ([ADR 0011](../adr/0011-market-data-sourcing-and-licensing.md)).
 - **Verification:** pull request checklist for adapter changes; review of `contracts/reference/` contents.
 - **Status:** Agreed.
 
@@ -274,6 +274,7 @@ The catalogue of quality requirements referenced by the [ADRs](../adr/README.md)
 | [0017](../adr/0017-time-and-timezones.md) | DATA-04, DATA-05, OPS-02 |
 | [0018](../adr/0018-latency-and-freshness-targets.md) | PERF-01, PERF-02, OPS-01, OPS-02 |
 | [0019](../adr/0019-market-status-events.md) | OPS-02, MNT-02, DATA-01 |
+| [0026](../adr/0026-market-activity-model-and-load-targets.md) (proposed) | COST-01, PERF-02, REL-01, LEGAL-01 |
 
 ## Open items
 

@@ -3195,3 +3195,167 @@ accessed  = "2026-12-22"
 tier      = 1
 stability = "living"
 note      = "worktrees appear with the branches and open in the current or a new window"
+
+# --- Market activity model and data licences (ADR 0026) ---
+
+[[source]]
+id        = "binance-market-data-only"
+type      = "webpage"
+title     = "Market Data Only URLs"
+publisher = "Binance"
+url       = "https://developers.binance.com/docs/binance-spot-api-docs/faqs/market_data_only"
+accessed  = "2026-12-22"
+tier      = 1
+stability = "living"
+note      = "data-api.binance.vision serves public market data without an API key"
+
+[[source]]
+id        = "binance-websocket-streams"
+type      = "webpage"
+title     = "WebSocket Streams"
+publisher = "Binance"
+url       = "https://developers.binance.com/docs/binance-spot-api-docs/web-socket-streams"
+accessed  = "2026-12-23"
+tier      = 1
+stability = "living"
+note      = "trade streams push single trades, aggregate trade streams the trades of one taker order"
+
+[[source]]
+id        = "binance-vision-terms"
+type      = "webpage"
+title     = "Binance Vision Dataset Terms"
+publisher = "Binance"
+version   = "1.0"
+issued    = "2026-08-26"
+url       = "https://data.binance.vision/Binance_Vision-Terms_of_Use.pdf"
+accessed  = "2026-12-22"
+tier      = 1
+stability = "living"
+note      = "CC BY-NC-SA 4.0 by default; covers data derived from the datasets"
+
+[[source]]
+id        = "fia-2026-q1-webinar"
+type      = "report"
+title     = "Q1 2026 ETD Webinar"
+publisher = "FIA"
+issued    = "2026-05"
+url       = "https://www.fia.org/sites/default/files/2026-05/Q1%202026%20ETD%20Webinar.pdf"
+tier      = 1
+stability = "pinned"
+note      = "slide 10, Energy Futures: Top Contracts by Volume, first quarter of 2026"
+
+[[source]]
+id        = "fia-2026-q2-webinar"
+type      = "report"
+title     = "Q2 2026 ETD Webinar"
+publisher = "FIA"
+issued    = "2026-07"
+url       = "https://www.fia.org/sites/default/files/2026-07/Q2%202026%20ETD%20Webinar.pdf"
+tier      = 1
+stability = "pinned"
+note      = "slide 10, Energy Futures: Top Contracts by Volume, January to June 2026"
+
+[[source]]
+id        = "databento-user-agreement"
+type      = "webpage"
+title     = "Databento User Agreement"
+publisher = "Databento"
+issued    = "2024-01-31"
+url       = "https://databento.com/legal/user-agreement"
+accessed  = "2026-12-22"
+tier      = 1
+stability = "living"
+note      = "sections 1.5(e) and 1.6: internal use, and redistribution, which includes information derived from the data"
+
+[[source]]
+id        = "cme-cl-specs"
+type      = "webpage"
+title     = "Crude Oil Futures"
+publisher = "CME Group"
+url       = "https://www.cmegroup.com/markets/energy/crude-oil/light-sweet-crude"
+accessed  = "2026-12-22"
+tier      = 1
+stability = "living"
+note      = "CME Globex: Sunday to Friday, 17:00 to 16:00 Central Time, with a 60-minute break each day"
+
+[[source]]
+id        = "cme-ng-specs"
+type      = "webpage"
+title     = "Henry Hub Natural Gas Futures Contract Specs"
+publisher = "CME Group"
+url       = "https://www.cmegroup.com/markets/energy/natural-gas/natural-gas/specs"
+accessed  = "2026-12-22"
+tier      = 1
+stability = "living"
+
+[[source]]
+id        = "cme-nymex-energy-settlement"
+type      = "webpage"
+title     = "NYMEX WTI Crude Oil, Natural Gas, Heating Oil, and RBOB Gasoline Futures Daily Settlement Procedure"
+publisher = "CME Group"
+url       = "https://www.cmegroup.com/trading/energy/files/NYMEX_Energy_Futures_Daily_Settlement_Procedure.pdf"
+accessed  = "2026-12-22"
+tier      = 1
+stability = "living"
+
+[[source]]
+id        = "ice-settlement-periods"
+type      = "webpage"
+title     = "Designated Settlement Periods and Volume Thresholds"
+publisher = "Intercontinental Exchange (ICE)"
+url       = "https://www.ice.com/publicdocs/futures/Designated_Settlement_Periods_Volume_Thresholds.pdf"
+accessed  = "2026-12-22"
+tier      = 1
+stability = "living"
+
+[[source]]
+id        = "eia-wpsr-schedule"
+type      = "webpage"
+title     = "Weekly Petroleum Status Report Schedule"
+publisher = "U.S. Energy Information Administration (EIA)"
+url       = "https://www.eia.gov/petroleum/supply/weekly/schedule.php"
+accessed  = "2026-12-22"
+tier      = 1
+stability = "living"
+
+[[source]]
+id        = "eia-wngsr-schedule"
+type      = "webpage"
+title     = "Weekly Natural Gas Storage Report Schedule"
+publisher = "U.S. Energy Information Administration (EIA)"
+url       = "https://ir.eia.gov/ngs/schedule.html"
+accessed  = "2026-12-22"
+tier      = 1
+stability = "living"
+
+[[source]]
+id        = "eia-copyrights"
+type      = "webpage"
+title     = "Copyrights and Reuse"
+publisher = "U.S. Energy Information Administration (EIA)"
+url       = "https://www.eia.gov/about/copyrights_reuse.php"
+accessed  = "2026-12-22"
+tier      = 1
+stability = "living"
+
+[[source]]
+id        = "ms-service-bus-throttling"
+type      = "webpage"
+title     = "Throttling operations on Azure Service Bus"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/service-bus-messaging/service-bus-throttling"
+accessed  = "2026-12-22"
+tier      = 1
+stability = "living"
+note      = "Standard: 1,000 credits per second per namespace, one credit per message of a data operation"
+
+[[source]]
+id        = "azure-retail-prices"
+type      = "webpage"
+title     = "Azure Retail Prices API"
+publisher = "Microsoft Azure"
+url       = "https://prices.azure.com/api/retail/prices"
+accessed  = "2026-12-22"
+tier      = 1
+stability = "living"
+note      = "retail prices per region and meter; read for swedencentral"
