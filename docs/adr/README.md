@@ -55,6 +55,9 @@ Tables written before 2026-11-04 (ADR 0001, 0003, 0008) carry a note that they p
 | [0023](0023-deployment-pipelines.md) | Deployment pipelines: the infrastructure and the code of each part apart | Accepted | new |
 | [0024](0024-public-demo-and-cost-guard.md) | Public demo, fault injection and cost guard | Accepted (revision 2) | new (supersedes 0005 and 0015 in part) |
 | [0025](0025-reference-data-and-market-calendars.md) | Reference data store and market calendars | Accepted (revision 1) | new |
+| [0027](0027-agent-branches-and-local-folders.md) | Where a change is made: agent branches on GitHub and one local folder per story | Accepted | new |
+
+Number 0026 is reserved for the model of market activity, which is in preparation.
 
 ## What changed versus the original ADR files
 

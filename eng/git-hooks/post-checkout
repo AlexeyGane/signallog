@@ -1,0 +1,25 @@
+#!/bin/sh
+# Runs after every checkout. $1 = previous HEAD, $2 = new HEAD, $3 = 1 for a branch checkout.
+[ "$3" = "1" ] || exit 0
+
+branch=$(git branch --show-current)
+echo "Now on: ${branch:-detached at $(git rev-parse --short HEAD)}"
+
+if [ -n "$(git status --porcelain)" ]; then
+  printf '\033[31m%s\033[0m\n' "Uncommitted changes came with you from the previous branch:"
+  git status --short
+fi
+
+changed=$(git diff --name-only "$1" "$2")
+
+if echo "$changed" | grep -q '^src/SignalLog.Web/package-lock.json$'; then
+  echo "package-lock.json changed: npm ci"
+  (cd src/SignalLog.Web && npm ci)
+fi
+
+if echo "$changed" | grep -qE '(Directory\.(Packages|Build)\.props|global\.json|\.(cs|es)proj)$'; then
+  echo "Packages changed: dotnet restore"
+  dotnet restore SignalLog.slnx
+fi
+
+exit 0

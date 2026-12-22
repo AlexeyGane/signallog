@@ -891,7 +891,7 @@ type      = "webpage"
 title     = "Link GitHub commits, pull requests, branches, and issues to work items in Azure Boards"
 publisher = "Microsoft Learn"
 url       = "https://learn.microsoft.com/azure/devops/boards/github/link-to-from-github?view=azure-devops"
-accessed  = "2026-11-25"
+accessed  = "2026-12-22"
 tier      = 1
 stability = "living"
 note      = "release notes of 2018 and 2019 said that AB# in a pull request title creates a link; this page, the newer source, says it does not"
@@ -3149,3 +3149,49 @@ accessed  = "2026-12-18"
 tier      = 1
 stability = "living"
 note      = "PartitionKey and RowKey form the only index; the Table service creates no secondary indexes"
+
+# --- Agent branches and local folders (ADR 0027) ---
+
+[[source]]
+id        = "git-switch"
+type      = "webpage"
+title     = "git-switch"
+publisher = "Git"
+url       = "https://git-scm.com/docs/git-switch"
+accessed  = "2026-12-22"
+tier      = 1
+stability = "living"
+note      = "a switch does not need a clean working tree; it is aborted if local changes would be lost"
+
+[[source]]
+id        = "git-stash"
+type      = "webpage"
+title     = "git-stash"
+publisher = "Git"
+url       = "https://git-scm.com/docs/git-stash"
+accessed  = "2026-12-22"
+tier      = 1
+stability = "living"
+note      = "--include-untracked also stashes untracked files; pop can fail with conflicts and then keeps the entry"
+
+[[source]]
+id        = "git-githooks"
+type      = "webpage"
+title     = "githooks"
+publisher = "Git"
+url       = "https://git-scm.com/docs/githooks"
+accessed  = "2026-12-22"
+tier      = 1
+stability = "living"
+note      = "post-checkout runs after git checkout and git switch, also after git clone and git worktree add with the null ref as the previous HEAD; post-merge runs after git merge and git pull; core.hooksPath changes the directory"
+
+[[source]]
+id        = "ms-vs-git-worktrees"
+type      = "webpage"
+title     = "Manage Git repositories in Visual Studio"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/visualstudio/version-control/git-manage-repository?view=visualstudio"
+accessed  = "2026-12-22"
+tier      = 1
+stability = "living"
+note      = "worktrees appear with the branches and open in the current or a new window"

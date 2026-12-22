@@ -4,7 +4,7 @@
 |---|---|
 | Status | Active |
 | Owner | Solution Architect |
-| Implements | [ADR 0002](../adr/0002-source-control-platform.md), [ADR 0003](../adr/0003-application-lifecycle-management.md), [ADR 0004](../adr/0004-ci-cd-platform.md) |
+| Implements | [ADR 0002](../adr/0002-source-control-platform.md), [ADR 0003](../adr/0003-application-lifecycle-management.md), [ADR 0004](../adr/0004-ci-cd-platform.md), [ADR 0027](../adr/0027-agent-branches-and-local-folders.md) |
 | Related | [Branching and release standard](branching-and-release.md) (branch names, commit format, releases), [Documentation standard](documentation.md) |
 
 This standard describes how one change travels from an agreed idea to a closed work item. Branch names, commit format and releases are in the [branching and release standard](branching-and-release.md); this page adds what happens around them: the work item, the evidence, the review and the closure. It changes through a normal pull request without a new ADR.
@@ -60,12 +60,14 @@ Each part of SignalLog reaches `prod` through its own workflow ([ADR 0023](../ad
 - The work item is created as soon as a change is agreed, before the first line of work. Its acceptance criteria are the checklist for steps 3, 7 and 8.
 - The desired state of the backlog is code: `eng/azure-devops/boards.settings.psd1`. The entry for a new work item goes into the same pull request as the work; `Initialize-AzureBoards.ps1` finds the existing item by type and title and does not duplicate it. The title is therefore not renamed afterwards.
 - A change that fits no existing Feature gets a new Feature first; a story is not attached to whatever Feature is at hand.
-- Work items are closed only by hand. Neither the scripts nor the GitHub integration close them.
+- Work items are closed only by hand. Neither an agent nor the GitHub integration closes them.
 
 ## 3. Linking pull requests to work items
 
 - A link from a pull request to a work item is created only by `AB#<id>` in the pull request **description** or in a commit message; `AB#` in the pull request title or in a comment creates no link.[^ms-boards-link-github] The title keeps `AB#<id>` as well, because the CI title check requires it and the squash commit takes the title.
-- No transition keyword precedes `AB#`: not `fix`, `fixes`, `fixed`, and no state or category name (`Resolved`, `Closed`, `Done`). Such a keyword moves the work item to another state on merge, which would bypass step 9.[^ms-boards-link-github]
+- The description ends with `Resolved AB#<id>`. A state name before `AB#` moves the work item to that state when the pull request is merged into `main`.[^ms-boards-link-github] Resolved is the state that the work item has from step 4 on, so the keyword only makes good a move that was forgotten.
+- No other keyword precedes `AB#`: not `Closed` or `Done`, which would bypass step 9, and not `fix`, `fixes` or `fixed`, which leave the choice of the state to Azure Boards.
+- The keyword is not relied on: in AB#99 it did not move the work item. Whoever opens the pull request moves the work item to Resolved and checks it.
 - After the merge, the integration links the merge commit to the work item by itself.[^ms-boards-link-github-merge]
 
 ## 4. Pull request description
@@ -77,8 +79,6 @@ The description answers three questions: what changed, which acceptance criteria
 
 - **<file or area>**: <what changed and why, one line>.
 
-Work item: AB#<id>
-
 ## Acceptance criteria
 
 - [x] <criterion copied from the work item>
@@ -87,6 +87,8 @@ Work item: AB#<id>
 
 - `<command>`: <result>.
 - Evidence: <link to the evidence comment in the work item>.
+
+Resolved AB#<id>
 ```
 
 A commit message body is wrapped at about 72 characters and its subject kept to about 50;[^pope-2008] the squash commit takes the pull request title as its subject.
@@ -113,78 +115,78 @@ The workflow uses only its own `GITHUB_TOKEN` with `pull-requests: write`; there
 
 The ruleset itself is kept as code in [`eng/github/repository.settings.psd1`](https://github.com/AlexeyGane/signallog/blob/main/eng/github/repository.settings.psd1); `./eng/github/Initialize-GitHubSettings.ps1 -Check` lists every difference between that file and GitHub without changing anything, and without `-Check` the script applies the file.
 
-## 6. Change script
+## 6. Where a change is made
 
-Every change is applied on the owner's machine by scripts that never merge and never close a work item; each is safe to run again, skipping steps already done. There are two ways to bring the files of a change in:
+Every change is made on the branch of its story ([ADR 0027](../adr/0027-agent-branches-and-local-folders.md)). An agent writes only to that branch on GitHub: it commits, pushes and opens the pull request from its own environment, and never writes to a folder on the owner's machine. The owner fetches the branch when he wants to run, debug or edit the change; his edits reach the agent as commits on the same branch.
 
-- **Branch mode** (the default): a start script makes the work item Active, updates `main` and creates the change branch from `origin/main`. The files of the change are then written straight into the working copy on that branch, where the owner can read them in the editor before anything is committed, and a publish script takes it from there.
-- **Staging mode**: the files are prepared in a staging folder (`<staging>\tree`, with `.github` as `github`) and the publish script copies them in. It remains for files that cannot be written into the working copy directly, such as `.github`.
+### Rules of a story branch
 
-The publish script runs these steps:
+- **One story, one branch**, named as the [branching standard](branching-and-release.md#2-branches) says. A second task that comes up gets its own work item and its own branch.
+- **One local folder.** The owner keeps one working copy, `D:\src\SignalLog`, and switches between the branches of stories in it.
+- **Clean before a switch.** Git takes uncommitted changes along to the other branch when nothing conflicts,[^git-switch] and they can then end up in a commit of the wrong story. Commit unfinished work to its own branch as `wip: <what it is>` instead of a stash. The squash merge keeps such commits out of `main`. A stash is for minutes, not for leaving a story.
+- **Never rewrite a published branch.** No force push and no rebase, by the agent or the owner: the other may have the branch checked out.
+- **Pull before editing.** The agent may have pushed since the branch was last checked out.
+- **Settings outside git only gain keys.** `local.settings.json` and `.env` stay from the previous branch. A key that a branch needs goes into the example files in the same pull request.
 
-1. **Work item.** The work item exists and is Active (step 1 is done before the change is prepared).
-2. **Base.** Branch mode: the change branch is checked out and carries no commits beyond `origin/main`. Staging mode: the working copy is brought to the newest `main` (`Update-MainBranch`, see Two working copies below); files left by an interrupted run are restored only if they are byte-identical to the staged copies, and any other uncommitted change stops the script.
-3. **Baseline.** Each file the change touches must have, on `main` (`origin/main` in branch mode), the git blob id the change was verified against; a new file must be absent.
-4. **Files and evidence.** Branch mode: the working copy must hold exactly the files of the change, each hashing (`git hash-object`) to its verified blob id, and nothing else. A file the change deletes may be deleted only on disk or also in the index, as staging a deletion in Visual Studio or VS Code leaves it. Staging mode: the staged files are copied in. Then the evidence comment and screenshots go into the work item.
-5. **Commit and pull request.** Added and changed files are staged with `git add` and deleted files with `git rm --cached` (`Add-ChangeFile`): `git add` stops on a path that is in neither the working copy nor the index. The staged blob ids are checked again, the commit is signed (an unsigned commit stops the script), pushed, and the pull request is created; the work item moves to Resolved. When a run finds its pull request already open, steps 2–5 are skipped, and the script first checks that the branch carries exactly the files of the change with their verified blob ids; any difference stops it before the CI wait.
-6. **CI.** The script polls `gh pr checks` until every check, `review-threads` included, has finished. A run cancelled by a newer run of the same check does not count: the Azure Boards app edits the pull request description right after it is created, which starts a new run and cancels the first. A red check stops the script.
-7. **Review.** The pull request opens in the browser; the script reports how many review threads are still open (section 5).
-8. **Merge.** The owner merges; the script waits for the pull request to be `MERGED` and stops if it is closed unmerged.
-9. **Deployment and result.** The script waits until the workflow run for the merge commit appears, then watches it to the end; the published result is checked against the acceptance criteria; the result comment goes into the work item.
-10. **Clean-up.** The staging folder (in branch mode it holds only the scripts and the screenshots) is removed.
+### Switching to a branch
 
-Before the publish script commits anything, it usually runs `Invoke-SolutionCheck`: the build job of `ci.yml` on the owner's machine (restore, Release build with warnings as errors, tests, format check, banned API fitness function, PowerShell tooling tests), with the result in the evidence. The build runs with `--disable-build-servers`, so no MSBuild or compiler process stays behind holding build output locked.
+In Visual Studio:
 
-### Two working copies
+1. Stop debugging (**Debug** > **Stop Debugging**, Shift+F5). While Vite runs, `npm ci` cannot replace the files it holds.
+2. Open **View** > **Git Changes**. If there are changes, commit them with a `wip:` message (**Commit All**).
+3. Select **Fetch**, then choose the branch in the branch list at the top of the window; a branch that is not local yet is under **remotes/origin**.
+4. Select **Pull** if the branch was already local.
+5. Check the name of the branch in the status bar, then press F5.
 
-Two changes can run at the same time in two working copies of one repository, made with `git worktree` and sharing one `.git` folder. Each copy has its own change scripts, its own staging folder and one change at a time.
+In VS Code: stop debugging, commit in **Source Control** (Ctrl+Shift+G), and choose the branch by selecting the branch name in the status bar.
 
-- **One copy owns `main`.** Git checks out a branch in one worktree only. Between changes, `Update-MainBranch` fetches `origin/main`; the copy that has `main` switches to it and pulls, and the other copy switches to `origin/main` with a detached HEAD. Either way a new change branch starts from `origin/main`.
-- **No shared files.** Two open changes must not touch the same file. If they do, the second one waits for the first to be merged and is rebuilt on the new `main`. Step 3 (baseline) stops a change whose files `main` has changed since they were verified, so a missed overlap cannot overwrite the other change.
-- **Locks.** Both copies write to the same `.git`. When two scripts fetch at the same moment, one can fail on a lock file of a ref; the scripts are safe to run again.
-- **Merge order.** If GitHub requires a branch to be up to date before merging, the second pull request is updated from `main` after the first one is merged, and its checks run again.
+<a id="post-checkout-hook"></a>
 
-The second copy is created once from the first: `git worktree add <path> --detach origin/main`.
+### The post-checkout hook
 
-The tooling tests (Pester, `eng/scripts/tests` and `eng/github/tests`) always run in a new `pwsh` process without the profile (`Invoke-ToolingTest`). Change scripts run one after another in the same session, and what an earlier script loaded stays there: a module imported inside a `Precheck` becomes a nested module of `SignalLog.Change`, and a test that mocks that module then finds two copies of it ("Multiple script or manifest modules named ... are currently loaded"). In a new process the result depends only on the files. A change in staging mode tests a copy of the working copy with the staged files applied (`Copy-ChangeTestTree`, in `<staging>/build`), so the tests see the change before it is committed.
+[`eng/git-hooks/post-checkout`](https://github.com/AlexeyGane/signallog/blob/main/eng/git-hooks/post-checkout) makes two silent errors visible at the switch: edits that came along from the previous branch, and packages of the previous branch. Git runs it after a switch of branches.[^git-githooks] It:
 
-The steps live in one PowerShell module, [`eng/scripts/SignalLog.Change.psm1`](https://github.com/AlexeyGane/signallog/blob/main/eng/scripts/SignalLog.Change.psm1), tested with Pester in CI ([tests](https://github.com/AlexeyGane/signallog/tree/main/eng/scripts/tests)). A change script holds only what is specific to the change: the work item, the branch and title, the files with their blob ids, the evidence, the texts of the commit and the pull request, and the result checks. In branch mode the start script holds the work item and the branch:
+1. prints `Now on:` and the branch;
+2. prints a warning in red and the list of files if the working copy has uncommitted changes. The switch has already happened: go back, commit the changes there, and switch again;
+3. runs `npm ci` in `src/SignalLog.Web` if its `package-lock.json` differs between the two commits;
+4. runs `dotnet restore` if `Directory.Packages.props`, `Directory.Build.props`, `global.json` or a project file differs.
 
-```powershell
-Import-Module ./eng/scripts/SignalLog.Change.psm1
-Initialize-ChangeContext -Staging 'D:\src\_staging\example' | Out-Null
-Start-Change @{
-    StoryItem   = @{ Type = 'User Story'; Title = 'Example change'; Area = 'Platform'; AcceptanceCriteria = '...' }
-    FeatureItem = @{ Type = 'Feature'; Title = 'Documentation site'; Area = 'Platform' }
-    EpicId      = 1
-    Branch      = 'docs/AB{id}-example'
-}
-```
-
-and the publish script the rest:
+Enable it once per clone:
 
 ```powershell
-Import-Module ./eng/scripts/SignalLog.Change.psm1
-Initialize-ChangeContext -Staging 'D:\src\_staging\example' | Out-Null
-Invoke-Change @{
-    Story           = 42
-    FromWorkingTree = $true
-    Branch          = 'docs/AB{id}-example'
-    Title           = 'docs(domain): example change AB#{id}'
-    Files           = [ordered]@{ 'docs/domain/glossary.md' = @('<blob before>', '<blob after>') }
-    Evidence        = @{ Items = '<li><b>Criterion:</b> how it was checked.</li>'; Images = @('page.png') }
-    CommitBody      = 'Why the change was made, wrapped at about 72 characters.'
-    PrBody          = "## What`n`n- ...`n`nWork item: AB#{id}`n`n## Acceptance criteria`n`n- [x] ...`n`n## Checks`n`n- Evidence: {evidence}"
-    Published       = 'https://alexeygane.github.io/signallog/domain/glossary/'
-    ResultChecks    = { [ordered]@{ 'page opens' = { (Invoke-WebRequest 'https://alexeygane.github.io/signallog/domain/glossary/').StatusCode -eq 200 } } }
-}
+Set-Location -LiteralPath 'D:\src\SignalLog'
+git config core.hooksPath eng/git-hooks
 ```
 
-`{id}` becomes the work item id and `{evidence}` the link to it. Without `FromWorkingTree` the files come from the staging folder (staging mode), and a change can name `StoryItem` (and `FeatureItem` with `EpicId`) instead of `Story` to find or create the work item in the same run. `Workflow` names the workflow that deploys the merge (default `docs.yml`; `$null` when nothing deploys).
+`core.hooksPath` replaces `.git/hooks`, so a hook kept there no longer runs.
+
+Limits:
+
+- **A pull or merge does not run it.** Git has another hook for that.[^git-githooks] After a pull that changes `package-lock.json`, run `npm ci` in `src/SignalLog.Web`.
+- **A branch without the file has no hook.** The path is inside the working copy, so on a branch that started before the hook reached `main`, git finds no hook and prints nothing. Merge `origin/main` into such a branch.
+- **A new clone or worktree gets no packages from it.** There is no previous commit to compare with; the hook prints `fatal: bad object` and does no harm. Run `npm ci` and `dotnet restore` by hand there.
+- **It does not stop a switch**, and it does not touch `bin` and `obj`, which the build before F5 updates.
+- **Its output in an IDE.** In VS Code, look at **View** > **Output**, source **Git**. The documentation of Visual Studio does not say where the output of a hook appears (checked 2026-12-22); look at **View** > **Output**, source **Source Control - Git**. If nothing is there, `git switch` in a terminal shows it.
+
+### Merging main into a branch
+
+When `main` has moved on, the agent merges `origin/main` into the branch of its story and pushes; the checks run again. It resolves a conflict itself only when there is one right answer that needs no judgement: a generated file is generated again, or both new rows of a list are kept. A conflict that changes the meaning of code or text goes to the owner, with step-by-step instructions that name the branch, the files and the lines to choose.
+
+Two open stories should not change the same file. When they must, the second one merges `origin/main` after the first is merged.
+
+### Checks before the pull request
+
+The agent runs the checks of `ci.yml` and `docs.yml` that concern the change and that its environment allows. The evidence comment names what was checked and what was not. `ci.yml` runs on every pull request, whatever the agent has checked.
+
+Steps that need the owner's machine, such as the emulators, debugging or the approval of `iac.yml`, stay with the owner. He gets complete instructions for them: every step, every command in full, and how to see that it worked.
+
+### The change scripts
+
+Until 2026-12-22, changes were written into the owner's working copy and published by scripts built on [`eng/scripts/SignalLog.Change.psm1`](https://github.com/AlexeyGane/signallog/blob/main/eng/scripts/SignalLog.Change.psm1). New changes do not use them. The module and its [tests](https://github.com/AlexeyGane/signallog/tree/main/eng/scripts/tests) stay in the repository until a separate change reduces it to the parts that are still useful, such as `Invoke-SolutionCheck`, which runs the build job of `ci.yml` on the owner's machine. The earlier description of the scripts is in the [history of this page](https://github.com/AlexeyGane/signallog/blob/e5f2fa4bf19985417d6503e6c0494f031f0a2b1e/docs/standards/change-workflow.md#6-change-script).
 
 ### Debugging beside a long script
 
-A publish script runs for many minutes while it waits for the checks, the merge and the deployment. Run it in a plain `pwsh` terminal of VS Code (the **+** button of the terminal panel), not with F5. F5 runs a script in the terminal of the PowerShell extension, which belongs to the debugger of the window; a second F5 there does not run beside the first script.
+Some scripts run for many minutes, for example one that waits for a deployment. Run such a script in a plain `pwsh` terminal of VS Code (the **+** button of the terminal panel), not with F5. F5 runs a script in the terminal of the PowerShell extension, which belongs to the debugger of the window; a second F5 there does not run beside the first script.
 
 `.vscode/launch.json` has three PowerShell configurations; pick one in the Run and Debug view, and F5 uses it from then on:[^ms-powershell-vscode]
 
@@ -192,25 +194,26 @@ A publish script runs for many minutes while it waits for the checks, the merge 
 - **PowerShell: Current File in a new process** runs it in a temporary extension terminal of its own (`createTemporaryIntegratedConsole`), so it can be debugged while the main extension terminal is busy. The extension keeps one temporary terminal at a time,[^gh-vscode-powershell-5208] and it runs only a saved file there: save a script before you debug it this way.
 - **PowerShell: Attach to a pwsh process** attaches the debugger to a script started in another terminal; `Wait-Debugger` in the script stops it until the debugger is attached.[^ms-functions-debug-powershell] VS Code lists every `pwsh` process by its process ID: run `$PID` in the terminal of the script to know which one to pick. The configuration attaches to runspace 1, the one that runs what is typed into that terminal.
 
-Personal VS Code settings, such as the default Azure Functions project (`azureFunctions.projectSubpath`) that the Azure Functions extension asks for when it finds several function apps, go into `.vscode/settings.json`, which Git ignores; a change script stops on any other file in the working copy (step 4).
+Personal VS Code settings, such as the default Azure Functions project (`azureFunctions.projectSubpath`) that the Azure Functions extension asks for when it finds several function apps, go into `.vscode/settings.json`, which Git ignores.
 
 ## 7. Safeguards
 
 | Check | Protects against | When it fires |
 |---|---|---|
 | No work item, or not Active | Work without an agreed goal and acceptance criteria | Create the work item first, then prepare the change |
-| Blob id on `main` differs from the verified one | Overwriting someone else's change; an untested combination | Rebuild the change on the new `main` |
-| Staged blob id differs after `git add` | A damaged copy or stray edits in the working tree | Stage the files again |
-| Branch mode: another branch or a detached HEAD is checked out, the branch already has commits, or the working copy holds other files or other content than the change | Committing something nobody verified, or an edit made by hand in the editor that the evidence does not cover | Put the working copy right (or have the files written again) and run again |
-| A run finds its pull request already open, but the branch carries other blobs or other files than the change | Merging an earlier version of the change while the staged files have moved on (AB#26: PR #29 was merged without the review follow-ups prepared after it was opened) | Do not merge; close the pull request and delete the branch, then run again, or put the difference into a new work item |
-| No evidence comment before the pull request | A pull request with nothing checkable behind it | The script writes the comment before it pushes |
-| Unsigned commit | Commits without a verifiable author | Check `gpg.format`, `user.signingkey`, `gpg.ssh.allowedSignersFile` |
-| Red CI check | Merging something broken | Fix in the same branch and run the script again |
+| The hook warns in red after a switch | An edit of one story committed to the branch of another | Go back to the previous branch, commit the edit there as `wip:`, switch again |
+| The hook installs packages after a switch | F5 with the packages of the previous branch | If `npm ci` fails because a file is in use, stop debugging and run it again |
+| `main` has moved on | An untested combination | The agent merges `origin/main` into the branch; the checks run again |
+| No evidence comment before the pull request | A pull request with nothing checkable behind it | Write the comment first |
+| GitHub does not show a commit of the agent as **Verified** | Commits without a verifiable author | Find out why the signature is missing before the review |
+| Red CI check | Merging something broken | Fix in the same branch |
 | A review thread still open | Merging a file nobody read | Read the file and resolve its thread; a push that changes a reviewed file opens a new one |
-| Azure DevOps token expires while the script waits for the merge | Evidence or result comments failing hours into a run | The module takes a new token when the old one is 30 minutes old, and once more if Azure DevOps answers with a sign-in page instead of JSON |
 | Result check fails after deployment | "Merged" taken for "works" | Wait for the Pages CDN and check by hand; the work item stays open |
 
-Two rules hold by the split of roles rather than by the script: nothing outside the owner's machine runs git commands that write to the owner's working copy, and credentials (`az login`, the signing key, `gh auth`) exist only on the owner's machine.
+Two rules hold by the split of roles rather than by a check:
+
+- No agent writes to a folder on the owner's machine or runs a git command there that writes.
+- The owner's credentials (`az login`, his signing key, `gh auth`) stay on his machine. An agent signs its commits with the key of its own environment, and changes a work item in a browser session that the owner has signed in to.
 
 [^ms-boards-link-github]: [Microsoft Learn, Link GitHub commits, pull requests, branches, and issues to work items](../references/index.md#ms-boards-link-github), section "Use AB# to link from GitHub to Azure Boards work items".
 [^ms-boards-link-github-merge]: [Microsoft Learn, Link GitHub commits, pull requests, branches, and issues to work items](../references/index.md#ms-boards-link-github), section "Automatic link updates".
@@ -218,3 +221,5 @@ Two rules hold by the split of roles rather than by the script: nothing outside 
 [^ms-powershell-vscode]: [Microsoft Learn, Using Visual Studio Code for PowerShell Development](../references/index.md#ms-powershell-vscode), section "Workspace debugging".
 [^gh-vscode-powershell-5208]: [PowerShell/vscode-powershell, pull request #5208, changed files](../references/index.md#gh-vscode-powershell-5208), `src/session.ts`.
 [^ms-functions-debug-powershell]: [Microsoft Learn, Debug PowerShell Azure Functions locally](../references/index.md#ms-functions-debug-powershell), section "Set the attach point".
+[^git-switch]: [Git, git-switch](../references/index.md#git-switch), section Description.
+[^git-githooks]: [Git, githooks](../references/index.md#git-githooks), sections post-checkout and post-merge.
