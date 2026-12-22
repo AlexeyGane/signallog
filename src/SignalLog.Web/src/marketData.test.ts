@@ -55,14 +55,20 @@ describe('reduceMarketData', () => {
     });
   });
 
-  it('keeps the values of a failed read, and asks for the bars again with the next prices', () => {
+  it('keeps the values of a failed read, and asks for the bars again once with the next prices', () => {
     const failed = reduce(...opened, { type: 'pricesFailed', message: 'a' }, { type: 'barsFailed', message: 'b' });
     const next = reduceMarketData(failed, { type: 'pricesRead', prices: latestPricesSample.prices });
+    const later = reduceMarketData(next, { type: 'pricesRead', prices: latestPricesSample.prices });
+    const failedAgain = reduceMarketData(later, { type: 'barsFailed', message: 'c' });
 
     expect(failed.prices).toMatchObject({ failure: 'a' });
     expect(failed.prices.value).not.toBeNull();
     expect(failed.bars).toEqual({ value: barsSample.bars, failure: 'b' });
     expect(next.barsAttempt).toBe(failed.barsAttempt + 1);
+    expect(later.barsAttempt).toBe(next.barsAttempt);
+    expect(reduceMarketData(failedAgain, { type: 'pricesRead', prices: latestPricesSample.prices }).barsAttempt).toBe(
+      next.barsAttempt + 1,
+    );
   });
 });
 

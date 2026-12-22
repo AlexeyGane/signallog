@@ -20,6 +20,8 @@ export interface MarketData {
   readonly bars: Reading<readonly PriceBar[]>;
   /** Goes up when a failed read of the bars should be made again. */
   readonly barsAttempt: number;
+  /** True from a failed read of the bars until its retry starts, so the prices that arrive meanwhile start only one. */
+  readonly barsRetryDue: boolean;
 }
 
 /** What changes the data of the page: an answer of the Query API or a choice of the visitor. */
@@ -42,6 +44,7 @@ export const initialMarketData: MarketData = {
   selection: null,
   bars: unread,
   barsAttempt: 0,
+  barsRetryDue: false,
 };
 
 /**
@@ -53,9 +56,9 @@ export function reduceMarketData(data: MarketData, action: MarketDataAction): Ma
   switch (action.type) {
     case 'pricesRead': {
       const next = { ...data, prices: { value: toLatestRows(action.prices), failure: null } };
-      // The poll that works again also makes a failed read of the bars again
-      const barsAttempt = data.bars.failure === null ? data.barsAttempt : data.barsAttempt + 1;
-      return { ...withPriceInBars(next), barsAttempt };
+      // The poll that works again also makes a failed read of the bars again, once per failure: another retry would
+      // cancel the one that is under way, and an answer slower than the timer would never arrive
+      return withPriceInBars(data.barsRetryDue ? withBarsRetry(next) : next);
     }
     case 'pricesFailed':
       return { ...data, prices: { value: data.prices.value, failure: action.message } };
@@ -67,6 +70,7 @@ export function reduceMarketData(data: MarketData, action: MarketDataAction): Ma
         ...data,
         selection: { instrumentId: action.instrumentId, interval: data.interval },
         bars: unread,
+        barsRetryDue: false,
       };
     case 'intervalSelected':
       return {
@@ -74,20 +78,18 @@ export function reduceMarketData(data: MarketData, action: MarketDataAction): Ma
         interval: action.interval,
         selection: data.selection && { ...data.selection, interval: action.interval },
         bars: unread,
+        barsRetryDue: false,
       };
     case 'barsRead':
       return withPriceInBars({
         ...data,
         bars: { value: mergeBars(data.bars.value ?? [], action.bars), failure: null },
+        barsRetryDue: false,
       });
     case 'barsFailed':
-      return { ...data, bars: { value: data.bars.value, failure: action.message } };
+      return { ...data, bars: { value: data.bars.value, failure: action.message }, barsRetryDue: true };
     case 'barsRetried':
-      return {
-        ...data,
-        bars: { value: data.bars.value, failure: null },
-        barsAttempt: data.barsAttempt + 1,
-      };
+      return withBarsRetry({ ...data, bars: { value: data.bars.value, failure: null } });
   }
 }
 
@@ -105,6 +107,11 @@ function selectedPrice({ prices, selection }: MarketData): InstrumentPrice | und
   return prices.value
     ?.map((row) => row.price)
     .find((price) => price.instrumentId === selection?.instrumentId && price.priceType === 'LAST');
+}
+
+/** The data with a new attempt to read the bars, which starts the read (useMarketData.ts). */
+function withBarsRetry(data: MarketData): MarketData {
+  return { ...data, barsAttempt: data.barsAttempt + 1, barsRetryDue: false };
 }
 
 function withPriceInBars(data: MarketData): MarketData {

@@ -299,6 +299,31 @@ describe('App with the live demo', () => {
     expect(api.getBars).toHaveBeenCalledTimes(3);
   });
 
+  it('does not cancel a slow retry of the bars with the next poll', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = fakeApi();
+    api.getBars.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    render(<App api={api} demoApi={runningDemoApi()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'NDEX.TFM.2027-02' }));
+    await screen.findByRole('alert');
+    // The retry takes longer than the timer of 5 seconds
+    api.getBars.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          setTimeout(() => {
+            resolve(barsSample);
+          }, 7 * 1000);
+        }),
+    );
+
+    await startDemo();
+    await vi.advanceTimersByTimeAsync(8 * 1000);
+
+    expect(await screen.findByText('Chart of 2 bars')).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(api.getBars).toHaveBeenCalledTimes(2);
+  });
+
   it('reads the prices once more after the demo has stopped, and then no more', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const api = fakeApi();
