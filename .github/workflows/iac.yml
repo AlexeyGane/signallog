@@ -1,9 +1,9 @@
 # ADR 0004, ADR 0016 — infrastructure as code. Every run computes the what-if of prod with an identity that only
-# reads: a pull request that changes the environment template gets it as a comment, and a run on main writes it to the
-# summary before it asks for the approval. After the owner approves the run on the GitHub Environment prod, main
-# deploys prod as a deployment stack. The code of the function apps goes to prod apart from the resources, with
-# functions.yml (ADR 0023). Both identities sign in to Azure with OpenID Connect and no secret (ADR 0005, ADR 0016
-# revisions 2 to 4). Job names are unique across workflows.
+# reads: a pull request that changes the environment template gets it as a comment, and a run of deploy.yml on main
+# writes it to the summary before it asks for the approval. After the owner approves the run on the GitHub Environment
+# prod, the job deploy deploys prod as a deployment stack. The code of the function apps goes to prod after the
+# resources, with functions.yml (ADR 0023). Both identities sign in to Azure with OpenID Connect and no secret (ADR
+# 0005, ADR 0016 revisions 2 to 4). Job names are unique across workflows.
 name: iac
 
 on:
@@ -17,20 +17,14 @@ on:
       - 'contracts/schemas/**'
       - 'contracts/openapi/**'
       - 'contracts/reference/**'
-  push:
-    branches:
-      - main
-    # The template, the schema that API Management validates a tick against (api-management.bicep), the OpenAPI
-    # document of the Query API (query-api.bicep) and the reference data that the deploy job loads into Cosmos DB
-    # (ADR 0025). The code of the function apps deploys with functions.yml (ADR 0023)
-    paths:
-      - 'infra/bicepconfig.json'
-      - 'infra/environment/**'
-      - '.github/workflows/iac.yml'
-      - 'contracts/schemas/**'
-      - 'contracts/openapi/**'
-      - 'contracts/reference/**'
-  workflow_dispatch:
+  # On main, deploy.yml calls it first, before the code (ADR 0023 revision 2). The paths above are those of the part iac
+  # in eng/github/SignalLog.DeploymentPlan.psm1
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit of main to deploy
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -69,6 +63,9 @@ jobs:
       pull-requests: write # the comment with the what-if on a pull request
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          # Empty on a pull request, where the default is the merge of the branch into main
+          ref: ${{ inputs.ref }}
 
       - name: Sign in to Azure with OpenID Connect
         uses: azure/login@v3.1.0
@@ -96,7 +93,7 @@ jobs:
           subscription="$(az account show --query id --output tsv)"
           group_id="/subscriptions/$subscription/resourceGroups/$RESOURCE_GROUP"
           stack_id="$group_id/providers/Microsoft.Resources/deploymentStacks/$STACK"
-          # pr78 for a pull request, main for a push or a manual run
+          # pr78 for a pull request, main for a deployment
           source="${PR:+pr$PR}"
           source="${source:-$GITHUB_REF_NAME}"
           az stack-whatif group create \
@@ -116,7 +113,7 @@ jobs:
         # The summary of a finished job shows on the page of the run, next to the request to approve the deployment
         env:
           # The head of the branch on a pull request, the commit that the run deploys on main
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || inputs.ref }}
         run: |
           {
             echo '<!-- iac-what-if -->'
@@ -162,6 +159,8 @@ jobs:
       id-token: write # the OIDC token that Microsoft Entra ID exchanges for a token of the identity
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Sign in to Azure with OpenID Connect
         uses: azure/login@v3.1.0

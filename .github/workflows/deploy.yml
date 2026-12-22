@@ -1,0 +1,161 @@
+# ADR 0023 revision 2 — the one way to prod. A push to main that changes a deployable part, or a manual run, deploys
+# the parts in order: the resources (iac.yml, after the approval of the owner), the code of the function apps
+# (functions.yml) and the web UI (web.yml). The job plan decides which parts are deployed: on a push it compares the
+# commit with the last commit that reached prod, part by part, because GitHub cancels a waiting run when a newer one
+# arrives and its changes must not be lost. The job record keeps those commits as GitHub deployments
+# (eng/github/SignalLog.DeploymentPlan.psm1). Job names are unique across workflows.
+name: deploy
+
+run-name: >-
+  ${{ github.event_name == 'workflow_dispatch'
+  && format('Deploy {0} at {1}', inputs.part, inputs.ref || github.ref_name) || '' }}
+
+on:
+  push:
+    branches:
+      - main
+    # The union of the paths of the parts in eng/github/SignalLog.DeploymentPlan.psm1; a Pester test compares the two.
+    # Without the filter, a change of the documentation alone would wait for its turn here only to deploy nothing
+    paths:
+      # iac
+      - 'infra/bicepconfig.json'
+      - 'infra/environment/**'
+      - '.github/workflows/iac.yml'
+      - 'contracts/schemas/**'
+      - 'contracts/openapi/**'
+      - 'contracts/reference/**'
+      # functions and web
+      - 'src/**'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
+  workflow_dispatch:
+    inputs:
+      part:
+        description: What to deploy; a manual run deploys it whether it changed or not
+        type: choice
+        options:
+          - all
+          - iac
+          - functions
+          - web
+        default: all
+        required: true
+      ref:
+        description: 'Commit of main to deploy, to roll back (empty: the newest)'
+        type: string
+        default: ''
+        required: false
+
+permissions:
+  contents: read
+
+# One run at a time, never cancelled midway. A run that waits for the approval of iac holds the group, and a newer run
+# replaces the one that waits behind it. The called workflows have groups of their own (iac-prod, functions-prod,
+# web-prod): with deploy-prod there, a job would wait for the run that it belongs to
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      deployments: read # the commits that reached prod last
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      iac: ${{ steps.plan.outputs.iac }}
+      functions: ${{ steps.plan.outputs.functions }}
+      web: ${{ steps.plan.outputs.web }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # The commit that reached prod last can be any earlier commit of main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Decide which parts to deploy
+        id: plan
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PART: ${{ inputs.part }}
+          REF: ${{ inputs.ref }}
+        run: ./eng/github/New-DeploymentPlan.ps1 -Part $env:PART -Ref $env:REF
+
+  iac:
+    name: iac
+    needs: plan
+    if: needs.plan.outputs.iac == 'true'
+    uses: ./.github/workflows/iac.yml
+    with:
+      ref: ${{ needs.plan.outputs.sha }}
+    # A called workflow gets the secrets of its GitHub Environment only if the caller passes secrets on
+    secrets: inherit
+    # The most that the jobs of the called workflow may ask for. GitHub refuses to start the run if a job asks for more,
+    # so pull-requests is here for the job what-if, which comments only on a pull request
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+
+  functions:
+    name: functions
+    needs: [plan, iac]
+    # A part above that the plan left out does not hold this one up; a part above that was planned must have succeeded.
+    # Without !cancelled(), GitHub skips a job as soon as a job that it needs was skipped
+    if: >-
+      !cancelled() && needs.plan.outputs.functions == 'true'
+      && (needs.plan.outputs.iac == 'false' || needs.iac.result == 'success')
+    uses: ./.github/workflows/functions.yml
+    with:
+      ref: ${{ needs.plan.outputs.sha }}
+    secrets: inherit
+    permissions:
+      contents: read
+      id-token: write
+
+  web:
+    name: web
+    needs: [plan, iac, functions]
+    if: >-
+      !cancelled() && needs.plan.outputs.web == 'true'
+      && (needs.plan.outputs.iac == 'false' || needs.iac.result == 'success')
+      && (needs.plan.outputs.functions == 'false' || needs.functions.result == 'success')
+    uses: ./.github/workflows/web.yml
+    with:
+      ref: ${{ needs.plan.outputs.sha }}
+    secrets: inherit
+    permissions:
+      contents: read
+      id-token: write
+
+  record:
+    name: record
+    needs: [plan, iac, functions, web]
+    # Also after a failure or a cancelled run: a part that stopped midway must be deployed again by the next run
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      deployments: write # the record of what reached prod
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Record what reached prod
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          IAC: ${{ needs.iac.result }}
+          FUNCTIONS: ${{ needs.functions.result }}
+          WEB: ${{ needs.web.result }}
+        run: >-
+          ./eng/github/Save-DeploymentRecord.ps1 -Sha $env:SHA
+          -Result @{ iac = $env:IAC; functions = $env:FUNCTIONS; web = $env:WEB }

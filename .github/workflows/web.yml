@@ -1,22 +1,21 @@
-# ADR 0023 — the web UI reaches prod apart from the resources and the function apps. A push to main that changes the
-# web UI, or the contracts that it shows or calls, builds the site, uploads it to the Static Web App and checks that the site
-# serves this build. The job signs in with OpenID Connect and no secret as id-signallog-github-prod-web, from the GitHub
-# Environment prod-web, which admits only main and asks no one: the identity may only read the app and the stack and
-# read the deployment token of the app, which the upload needs (ADR 0005). The token is read when the job runs and is
-# kept nowhere in GitHub. The Static Web App comes from iac.yml (ADR 0016 revision 6). Job names are unique across
-# workflows.
+# ADR 0023 — the web UI reaches prod apart from the resources and the function apps. deploy.yml calls this workflow
+# when the web UI, or the contracts that it shows or calls, changed: it builds the site, uploads it to the Static Web
+# App and checks that the site serves this build. The job signs in with OpenID Connect and no secret as
+# id-signallog-github-prod-web, from the GitHub Environment prod-web, which admits only main and asks no one: the
+# identity may only read the app and the stack and read the deployment token of the app, which the upload needs (ADR
+# 0005). The token is read when the job runs and is kept nowhere in GitHub. The Static Web App comes from iac.yml (ADR
+# 0016 revision 6). Job names are unique across workflows.
 name: web
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'src/SignalLog.Web/**'
-      - 'contracts/schemas/**'
-      - 'contracts/openapi/**'
-  # A change to this workflow alone deploys nothing on its merge; run it by hand after the merge
-  workflow_dispatch:
+  # deploy.yml calls it after iac.yml and functions.yml; the paths that lead to a deployment are those of the part web
+  # in eng/github/SignalLog.DeploymentPlan.psm1
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit of main to deploy
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -30,6 +29,8 @@ env:
   AZURE_CORE_NO_COLOR: 'true'
   RESOURCE_GROUP: rg-signallog-prod
   STACK: stack-signallog-prod
+  # The commit that the job builds. A rollback builds an earlier commit than github.sha, where the run started
+  BUILD_SHA: ${{ inputs.ref }}
 
 jobs:
   upload:
@@ -38,8 +39,8 @@ jobs:
     timeout-minutes: 20
     # The federated credential of id-signallog-github-prod-web accepts only the jobs of this GitHub Environment
     environment: prod-web
-    # One upload at a time, never cancelled midway: a newer merge waits, and it replaces an older one that waits too,
-    # because it carries that site as well
+    # One upload at a time, never cancelled midway. The runs of deploy.yml already take turns; this group must have
+    # another name than theirs, or the job waits for its own run
     concurrency:
       group: web-prod
       cancel-in-progress: false
@@ -48,6 +49,8 @@ jobs:
       id-token: write # the OIDC token that Microsoft Entra ID exchanges for a token of the identity
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-node@v7.2.0
         with:
@@ -98,16 +101,18 @@ jobs:
             exit 1
           fi
           echo "Static Web App: $name at https://$host/, Query API: $query, live demo API: $demo"
-          echo "WEB_APP_NAME=$name" >> "$GITHUB_ENV"
-          echo "WEB_APP_HOST=$host" >> "$GITHUB_ENV"
-          echo "QUERY_URL=$query" >> "$GITHUB_ENV"
-          echo "DEMO_URL=$demo" >> "$GITHUB_ENV"
+          {
+            echo "WEB_APP_NAME=$name"
+            echo "WEB_APP_HOST=$host"
+            echo "QUERY_URL=$query"
+            echo "DEMO_URL=$demo"
+          } >> "$GITHUB_ENV"
 
       - name: Build the web UI
         working-directory: src/SignalLog.Web
         env:
           # The build writes it to version.json, the meta tag build of index.html and the footer of the page
-          VITE_BUILD_COMMIT: ${{ github.sha }}
+          VITE_BUILD_COMMIT: ${{ env.BUILD_SHA }}
           # The page reads the prices from it; the build fails without it (vite.config.ts)
           VITE_QUERY_URL: ${{ env.QUERY_URL }}
           # The page starts the live demo and sends its heartbeats there; the build fails without it too
@@ -115,7 +120,7 @@ jobs:
         run: |
           npm ci
           npm run build
-          jq -e --arg commit "$GITHUB_SHA" '.commit == $commit' dist/version.json
+          jq -e --arg commit "$BUILD_SHA" '.commit == $commit' dist/version.json
 
       - name: Read the deployment token
         id: token
@@ -154,19 +159,19 @@ jobs:
           for attempt in $(seq 1 30); do
             served="$(curl --silent --show-error --header 'Cache-Control: no-cache' \
               "https://$WEB_APP_HOST/version.json?run=$GITHUB_RUN_ID-$attempt" | jq -r '.commit // empty' || true)"
-            if [[ "$served" == "$GITHUB_SHA" ]]; then
+            if [[ "$served" == "$BUILD_SHA" ]]; then
               break
             fi
             sleep 10
           done
           echo "https://$WEB_APP_HOST/ serves the build of ${served:-nothing}"
-          if [[ "$served" != "$GITHUB_SHA" ]]; then
-            echo "::error::The site serves '${served:-no version.json}', not the build of $GITHUB_SHA"
+          if [[ "$served" != "$BUILD_SHA" ]]; then
+            echo "::error::The site serves '${served:-no version.json}', not the build of $BUILD_SHA"
             exit 1
           fi
           {
             echo "### Web UI"
-            echo "- https://$WEB_APP_HOST/ serves the build of \`$GITHUB_SHA\`"
+            echo "- https://$WEB_APP_HOST/ serves the build of \`$BUILD_SHA\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check that the Query API answers the site

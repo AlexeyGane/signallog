@@ -431,18 +431,10 @@ Describe 'Function code identity (ADR 0023)' {
 }
 
 Describe 'Workflow functions.yml (ADR 0023)' {
-    It 'runs on a push to main for the function apps and what builds them, not for the web UI' {
-        $functions | Should -Match '(?s)on:\s+push:\s+branches:\s+- main'
-        foreach ($path in @("'src/\*\*'", "'!src/SignalLog.Web/\*\*'", "'contracts/schemas/\*\*'",
-                "'Directory.Build.props'", "'Directory.Packages.props'", "'global.json'")) {
-            $functions | Should -Match "(?m)^      - $path\s*$"
-        }
-        $functions | Should -Match '(?m)^  workflow_dispatch:\s*$'
-        $functions | Should -Not -Match 'pull_request:'
-    }
-
-    It 'leaves its own file out of the paths, so a merge never runs it beside iac.yml' {
-        $functions | Should -Not -Match "- '.github/workflows/functions.yml'"
+    It 'runs only when deploy.yml calls it, for the commit that deploy.yml names (revision 2)' {
+        $functions | Should -Match '(?s)on:\s+(?:#[^\n]*\n\s+)*workflow_call:\s+inputs:\s+ref:'
+        $functions | Should -Not -Match '(?m)^  (push|pull_request|workflow_dispatch|workflow_run):'
+        $functions | Should -Match 'ref: \$\{\{ inputs.ref \}\}'
     }
 
     It 'signs in from prod-code and publishes one merge at a time' {
@@ -492,14 +484,15 @@ Describe 'Web identity (AB#77)' {
 }
 
 Describe 'Workflow web.yml (ADR 0023)' {
-    It 'runs on a push to main for the web UI and the contract, and by hand' {
-        $web | Should -Match '(?s)on:\s+push:\s+branches:\s+- main'
-        $web | Should -Match "(?m)^      - 'src/SignalLog.Web/\*\*'\s*$"
-        $web | Should -Match "(?m)^      - 'contracts/schemas/\*\*'\s*$"
-        $web | Should -Match "(?m)^      - 'contracts/openapi/\*\*'\s*$"
-        $web | Should -Match '(?m)^  workflow_dispatch:\s*$'
-        $web | Should -Not -Match 'pull_request:'
-        $web | Should -Not -Match "- '.github/workflows/web.yml'"
+    It 'runs only when deploy.yml calls it, for the commit that deploy.yml names (revision 2)' {
+        $web | Should -Match '(?s)on:\s+(?:#[^\n]*\n\s+)*workflow_call:\s+inputs:\s+ref:'
+        $web | Should -Not -Match '(?m)^  (push|pull_request|workflow_dispatch|workflow_run):'
+        $web | Should -Match 'ref: \$\{\{ inputs.ref \}\}'
+    }
+
+    It 'stops when the stack lacks an output, which az prints as None in a list (AB#105)' {
+        $web | Should -Match '(?s)for value in name host query demo; do\s+if \[\[ "\$\{!value\}" == None \]\]'
+        $web | Should -Match '"\$token" == None'
     }
 
     It 'signs in from prod-web and uploads one merge at a time' {
@@ -528,9 +521,11 @@ Describe 'Workflow web.yml (ADR 0023)' {
     }
 
     It 'builds with the commit as its version and checks that the site serves that version' {
-        $web | Should -Match 'VITE_BUILD_COMMIT: \$\{\{ github.sha \}\}'
+        # Not github.sha: a rollback builds an earlier commit than the one that the run started from
+        $web | Should -Match '(?m)^  BUILD_SHA: \$\{\{ inputs.ref \}\}\s*$'
+        $web | Should -Match 'VITE_BUILD_COMMIT: \$\{\{ env.BUILD_SHA \}\}'
         $web | Should -Match 'version.json\?run='
-        $web | Should -Match '"\$served" != "\$GITHUB_SHA"'
+        $web | Should -Match '"\$served" != "\$BUILD_SHA"'
     }
 
     It 'reads the app from the output webApp of the stack' {
@@ -667,10 +662,12 @@ Describe 'Workflow iac.yml' {
         $iac | Should -Match '--action-on-unmanage detachAll'
     }
 
-    It 'runs on a pull request, on a push to main and on a manual run (AB#68)' {
+    It 'runs on a pull request by itself and on main only when deploy.yml calls it (ADR 0023 revision 2)' {
         $iac | Should -Match '(?s)^.*?on:\s+pull_request:\s+branches:\s+- main'
-        $iac | Should -Match '(?s)\n  push:\s+branches:\s+- main'
-        $iac | Should -Match '(?m)^  workflow_dispatch:\s*$'
+        $iac | Should -Match '(?m)^  workflow_call:\s*$'
+        $iac | Should -Not -Match '(?m)^  (push|workflow_dispatch|workflow_run):'
+        $whatIfJob | Should -Match 'ref: \$\{\{ inputs.ref \}\}'
+        $deployJob | Should -Match 'ref: \$\{\{ inputs.ref \}\}'
     }
 
     It 'previews prod on every run, not only on a pull request (AB#68)' {
@@ -688,7 +685,7 @@ Describe 'Workflow iac.yml' {
     It 'writes the what-if to the summary on every run and comments only on a pull request (AB#68)' {
         $summary = '(?s)- name: Write the what-if to the summary\s+(?:#[^\n]*\n\s+)?env:.+?GITHUB_STEP_SUMMARY'
         $whatIfJob | Should -Match $summary
-        $whatIfJob | Should -Match 'HEAD_SHA: \$\{\{ github.event.pull_request.head.sha \|\| github.sha \}\}'
+        $whatIfJob | Should -Match 'HEAD_SHA: \$\{\{ github.event.pull_request.head.sha \|\| inputs.ref \}\}'
         $comment = "(?s)- name: Comment the what-if on the pull request\s+if: github.event_name == 'pull_request'"
         $whatIfJob | Should -Match $comment
     }
@@ -712,7 +709,7 @@ Describe 'Workflow iac.yml' {
     It 'deploys the resources only; the code of the function apps goes with functions.yml (ADR 0023)' {
         $iac | Should -Not -Match "- 'src/\*\*'"
         $iac | Should -Not -Match 'config-zip|dotnet publish|setup-dotnet'
-        $iac | Should -Match "(?s)push:.+?- 'contracts/schemas/\*\*'"
+        $iac | Should -Match "(?s)pull_request:.+?- 'contracts/schemas/\*\*'"
     }
 
     It 'compiles with the Bicep version of ci.yml' {
@@ -944,7 +941,6 @@ Describe 'Query API (AB#80)' {
         $at = $queryPolicy.IndexOf('<validate-parameters')
         $at | Should -BeGreaterThan $queryPolicy.IndexOf('</cors>')
         $at | Should -BeLessThan $queryPolicy.IndexOf('<authentication-managed-identity')
-        $iac | Should -Match "(?s)push:.+?- 'contracts/openapi/\*\*'"
     }
 
     It 'caps the calls in flight to the backend, since Consumption counts no key per caller (ADR 0024)' {
@@ -1339,7 +1335,6 @@ Describe 'Reference data (ADR 0025, AB#86)' {
 
     It 'loads contracts/reference in the deploy job, after the stack and with its approval' {
         $iac | Should -Match "(?s)pull_request:.+?- 'contracts/reference/\*\*'"
-        $iac | Should -Match "(?s)push:.+?- 'contracts/reference/\*\*'"
         $deployJob | Should -Match '(?s)az stack group create.+?- name: Load the reference data'
         $deployJob | Should -Match 'run: ./eng/azure/Import-ReferenceData.ps1'
         $environmentTemplate | Should -Match 'output cosmosDatabaseName string = database.outputs.databaseName'

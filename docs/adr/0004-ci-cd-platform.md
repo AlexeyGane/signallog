@@ -37,8 +37,8 @@ Build, test, quality gates, infrastructure deployment and application deployment
 | Workflow | Trigger | Steps |
 |---|---|---|
 | `ci.yml` | pull request, push to `main` | lockfile check (`gh actions-lock --verify`, [Action locking](#action-locking-revision-1)), restore, build with analyzers (banned-API rule `RS0030` as error, [0012](0012-message-contract-and-versioning.md), [0017](0017-time-and-timezones.md)), unit tests, coverage gate, `dotnet format --verify-no-changes`, PR title lint ([Conventional Commits](../standards/concepts-and-sources.md#conventional-commits) + `AB#`) |
-| `iac.yml` | changes under `infra/` | Bicep lint, `what-if` on PR, deploy on `main` ([0016](0016-environments-and-infrastructure-as-code.md)); until then a manual run that checks the Azure sign-in ([0016, GitHub Actions identity](0016-environments-and-infrastructure-as-code.md#github-actions-identity-revision-2)) |
-| `deploy.yml` | push to `main`, manual for prod | build artefacts once, deploy to dev, then prod behind a GitHub Environment with required approval |
+| `iac.yml` | changes under `infra/`; on `main`, called by `deploy.yml` | Bicep lint, `what-if` on PR, deploy on `main` ([0016](0016-environments-and-infrastructure-as-code.md)); until then a manual run that checks the Azure sign-in ([0016, GitHub Actions identity](0016-environments-and-infrastructure-as-code.md#github-actions-identity-revision-2)) |
+| `deploy.yml` | push to `main`, manual | deploys the parts that changed, in order: `iac.yml` behind a GitHub Environment with required approval, `functions.yml`, `web.yml` ([0023](0023-deployment-pipelines.md#one-run-in-order-revision-2)). Planned here as one build that goes to dev and then to prod; `dev` does not exist yet |
 | `docs.yml` | changes under `docs/`, `zensical.toml`, `eng/docs/` | `zensical build --strict`, publish to GitHub Pages ([0020](0020-documentation-site.md), which superseded 0001 on 2026-11-05) |
 | `codeql.yml` | schedule, pull request | CodeQL analysis for C# |
 

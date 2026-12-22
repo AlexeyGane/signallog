@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed; revision 7, 2026-12-16 |
+| Status | Proposed; revision 8, 2026-12-23 |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
 | Related | [0000](0000-cost-optimization-strategy.md), [0004](0004-ci-cd-platform.md), [0005](0005-identity-and-access.md), [0008](0008-data-storage.md), [0015](0015-ui-and-real-time-push.md), [0022](0022-web-ui-framework.md), [0023](0023-deployment-pipelines.md), [0024](0024-public-demo-and-cost-guard.md) |
@@ -21,6 +21,8 @@
 **Revision 6** (2026-12-16): the decision is unchanged. The environment template also holds the Static Web App of the web UI: on the Free plan, in East US 2, with no link to a repository and no preview environments. It stays public until the web UI gets its sign-in ([Web UI host](#web-ui-host-revision-6)); since [0024](0024-public-demo-and-cost-guard.md) it stays public by design.
 
 **Revision 7** (2026-12-16): the decision is unchanged. The environment template also holds the function app of the Query API and its public route through API Management, and it sets the instance memory of each function app, as [0024](0024-public-demo-and-cost-guard.md) decides ([Query API](#query-api-revision-7)).
+
+**Revision 8** (2026-12-23, AB#105): the decision is unchanged. On `main`, `iac.yml` no longer starts by itself: `deploy.yml` calls it before the code of the function apps and the web UI ([0023](0023-deployment-pipelines.md#one-run-in-order-revision-2)). The pull request still gets its what-if from `iac.yml`. Where this page says that a push to `main` or a manual run starts `iac.yml`, it is now `deploy.yml` that calls it, and a newer run waits for the whole earlier run, not only for its what-if and deployment.
 
 ## Context and Problem Statement
 
