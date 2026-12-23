@@ -54,7 +54,13 @@ does (the links are [below](#start-and-stop)): Aspire passes `ACCEPT_EULA=Y` to 
    press F5. The first start takes minutes, because Docker downloads the images.
 
 You do not start Docker Desktop or the Cosmos DB emulator yourself: the AppHost starts both when they do not answer. The
-dashboard opens after both are ready and the database exists. To start them without the AppHost:
+dashboard opens after both are ready and the database exists.
+
+The web UI opens in the default browser of Windows when the Query API answers for the first time. To keep it closed, set
+`SIGNALLOG_OPEN_WEB` to `false` in `SignalLog.AppHost/Properties/launchSettings.json`; `launchBrowser` there does the
+same for the dashboard.
+
+To start Docker and the emulator without the AppHost:
 
 ```powershell
 pwsh -File eng/local/Start-LocalPlatform.ps1 -DockerOnly

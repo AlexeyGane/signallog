@@ -69,6 +69,7 @@ _ = builder
     })
     .WithEnvironment(AppSettingNames.ViteQueryUrl, $"{api.GetEndpoint("http")}/v1")
     .WithEnvironment(AppSettingNames.ViteDemoUrl, $"{api.GetEndpoint("http")}/v1/demo")
-    .WaitFor(api);
+    .WaitFor(api)
+    .OpenWhenApiAnswers(api.GetEndpoint("http"));
 
 builder.Build().Run();
