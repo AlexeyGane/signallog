@@ -55,6 +55,14 @@ public sealed class OpenTelemetryExtensionsTests
         Assert.True(source.HasListeners());
     }
 
+    [Theory]
+    [InlineData("http://127.0.0.1:60844/AzureFunctionsRpcMessages.FunctionRpc/EventStream", false)]
+    [InlineData("http://localhost:7071/v1/ticks", true)]
+    public void The_connection_to_the_functions_host_is_not_traced(string address, bool expected)
+    {
+        Assert.Equal(expected, OpenTelemetryExtensions.IsApplicationRequest(new Uri(address)));
+    }
+
     // A newer major version in the package of a function app replaces the assembly of the runtime in prod
     [Fact]
     public void The_diagnostics_library_is_the_one_of_the_runtime()

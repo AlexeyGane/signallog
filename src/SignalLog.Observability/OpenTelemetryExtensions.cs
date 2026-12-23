@@ -28,6 +28,11 @@ public static class OpenTelemetryExtensions
     private const string AzureSources = "Azure.*";
 
     /// <summary>
+    /// The gRPC service through which the worker talks to its Functions host, the first part of the request path.
+    /// </summary>
+    private const string FunctionsHostService = "/AzureFunctionsRpcMessages.FunctionRpc/";
+
+    /// <summary>
     /// Exports the telemetry of the worker over OTLP when <see cref="EnvironmentVariables.OtlpEndpoint"/> is set, which
     /// is the case only under Aspire. Without it nothing is registered, so in Azure the app and its telemetry stay as
     /// they are (ADR 0028).
@@ -56,12 +61,22 @@ public static class OpenTelemetryExtensions
             .UseFunctionsWorkerDefaults()
             .WithTracing(static tracing => tracing
                 .AddSource(SignalLogSources, AzureSources)
-                .AddHttpClientInstrumentation())
+                .AddHttpClientInstrumentation(static http =>
+                    http.FilterHttpRequestMessage = static request => IsApplicationRequest(request.RequestUri)))
             .WithMetrics(static metrics => metrics
                 .AddHttpClientInstrumentation()
                 .AddRuntimeInstrumentation())
             .UseOtlpExporter();
 
         return builder;
+    }
+
+    /// <summary>
+    /// False for the connection of the worker to its own Functions host. It is not a step of a tick, and would appear
+    /// in the dashboard as a trace of its own.
+    /// </summary>
+    internal static bool IsApplicationRequest(Uri? address)
+    {
+        return address?.AbsolutePath.StartsWith(FunctionsHostService, StringComparison.Ordinal) != true;
     }
 }
