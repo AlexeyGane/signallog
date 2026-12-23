@@ -8,10 +8,11 @@ IDistributedApplicationBuilder builder = DistributedApplication.CreateBuilder(ar
 
 string localFolder = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, ".."));
 
-// Before Aspire looks for Docker: Service Bus and Azurite run in containers
+// What runs outside Aspire has to be ready first: Service Bus and Azurite need Docker, and the apps need the database
 if (builder.ExecutionContext.IsRunMode)
 {
-    DockerEngine.EnsureStarted(localFolder);
+    PlatformScript.EnsureDocker(localFolder);
+    PlatformScript.EnsureCosmos(localFolder);
 }
 
 // The host storage of the function apps: one Azurite container for the four of them
@@ -23,13 +24,7 @@ IResourceBuilder<AzureServiceBusResource> serviceBus = builder
     .RunAsEmulator(emulator => emulator.WithConfigurationFile(Path.Combine(localFolder, "servicebus-config.json")));
 
 // The Cosmos DB emulator for Windows, outside Aspire: with the Linux emulator, the .NET SDK has no bulk mode and there
-// are no composite indexes [ms-cosmos-emulator-linux]. The setup starts it when it does not answer and creates the
-// database, the containers and the reference data; it ends, and the apps that need the database wait for that
-IResourceBuilder<ExecutableResource> cosmosSetup = builder.AddExecutable(
-    "cosmosdb-setup",
-    PlatformScript.Shell,
-    localFolder,
-    PlatformScript.CosmosOnly);
+// are no composite indexes [ms-cosmos-emulator-linux]
 IResourceBuilder<ConnectionStringResource> cosmos = builder.AddConnectionString(
     "cosmosdb",
     ReferenceExpression.Create($"AccountEndpoint={CosmosEmulator.Endpoint};AccountKey={CosmosEmulator.Key};"));
@@ -45,7 +40,7 @@ _ = builder
     .WithHostStorage(storage)
     .WithAzureSdkTracing()
     .WithServiceBusTrigger(serviceBus)
-    .WithCosmosDb(cosmos, cosmosSetup);
+    .WithCosmosDb(cosmos);
 
 _ = builder
     .AddAzureFunctionsProject<Projects.SignalLog_Adapters>("adapters")
@@ -53,7 +48,7 @@ _ = builder
     .WithAzureSdkTracing()
     .WithServiceBusTrigger(serviceBus)
     .WithServiceBusClient(serviceBus)
-    .WithCosmosDb(cosmos, cosmosSetup)
+    .WithCosmosDb(cosmos)
     .WithEnvironment(AppSettingNames.IngressBaseAddress, $"{ingress.GetEndpoint("http")}/")
     .WithEnvironment(AppSettingNames.ReplayAdapterSchedule, LocalValues.ReplayAdapterSchedule)
     .WaitFor(ingress);
@@ -63,7 +58,7 @@ IResourceBuilder<AzureFunctionsProjectResource> api = builder
     .WithHostStorage(storage)
     .WithAzureSdkTracing()
     .WithServiceBusClient(serviceBus)
-    .WithCosmosDb(cosmos, cosmosSetup)
+    .WithCosmosDb(cosmos)
     .WithEnvironment(AppSettingNames.DemoIdleMinutes, LocalValues.DemoIdleMinutes);
 
 // npm ci stays with the owner and the post-checkout hook (ADR 0027), so F5 never changes package-lock.json. The port is

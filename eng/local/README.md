@@ -17,7 +17,7 @@ Runs SignalLog on your machine without an Azure subscription (ADR 0016, environm
 | `web` | The web UI on the Vite server | `http://localhost:5173` |
 | `servicebus`, `servicebus-mssql` | The Service Bus emulator with `servicebus-config.json`, and its SQL Server, in Docker | ports chosen at each start |
 | `storage` | Azurite in Docker, the host storage of the function apps | ports chosen at each start |
-| `cosmosdb-setup` | Starts the Cosmos DB emulator when it does not answer, creates the database and loads the reference data, then finishes | `https://localhost:8081` |
+| `cosmosdb` | The connection string of the Cosmos DB emulator, which runs outside Aspire | `https://localhost:8081` |
 
 ### Once per machine
 
@@ -54,7 +54,7 @@ does (the links are [below](#start-and-stop)): Aspire passes `ACCEPT_EULA=Y` to 
    press F5. The first start takes minutes, because Docker downloads the images.
 
 You do not start Docker Desktop or the Cosmos DB emulator yourself: the AppHost starts both when they do not answer. The
-dashboard opens after the Docker engine is ready. To start them without the AppHost:
+dashboard opens after both are ready and the database exists. To start them without the AppHost:
 
 ```powershell
 pwsh -File eng/local/Start-LocalPlatform.ps1 -DockerOnly
@@ -84,7 +84,7 @@ The spans of Service Bus are experimental in the Azure SDK, so their names can c
 | The AppHost stops before the dashboard opens, with "The Docker engine did not start" | Open Docker Desktop: it shows the reason, such as terms to accept or an update |
 | `servicebus` or `storage` is `RuntimeUnhealthy` | Docker Desktop was closed after the start |
 | `web` fails at once | `npm` is not on the `PATH` of Visual Studio, or `npm ci` has not run |
-| `cosmosdb-setup` failed | Its log in the dashboard has the reason; run `pwsh -File eng/local/Start-LocalPlatform.ps1 -CosmosOnly` to see it in a terminal |
+| The AppHost stops before the dashboard opens, with "The Cosmos DB emulator is not ready" | The reason is above that line in the console output; run `pwsh -File eng/local/Start-LocalPlatform.ps1 -CosmosOnly` to repeat the step |
 | Everything runs, but the traces are empty | The development certificate is not trusted: `dotnet dev-certs https --trust` |
 
 ## The platform without Aspire

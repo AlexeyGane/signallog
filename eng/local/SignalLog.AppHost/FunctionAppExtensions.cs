@@ -44,17 +44,15 @@ internal static class FunctionAppExtensions
     }
 
     /// <summary>
-    /// Gives the app the connection string of the operational store, turns on the spans of its operations, and waits
-    /// until <paramref name="setup"/> has created the database.
+    /// Gives the app the connection string of the operational store and turns on the spans of its operations. The
+    /// database exists already: <see cref="PlatformScript.EnsureCosmos"/>.
     /// </summary>
     public static IResourceBuilder<AzureFunctionsProjectResource> WithCosmosDb(
         this IResourceBuilder<AzureFunctionsProjectResource> app,
-        IResourceBuilder<ConnectionStringResource> cosmos,
-        IResourceBuilder<ExecutableResource> setup)
+        IResourceBuilder<ConnectionStringResource> cosmos)
     {
         return app
             .WithEnvironment(AppSettingNames.CosmosConnectionString, cosmos.Resource.ConnectionStringExpression)
-            .WithEnvironment(AppSettingNames.CosmosDistributedTracing, True)
-            .WaitForCompletion(setup);
+            .WithEnvironment(AppSettingNames.CosmosDistributedTracing, True);
     }
 }

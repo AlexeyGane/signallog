@@ -368,8 +368,14 @@ Describe 'AppHost (ADR 0028)' {
         if ($App -eq 'Api') { $arguments | Should -Match "--cors $([regex]::Escape($example.Host.CORS))$" }
     }
 
-    It 'takes the topology of Service Bus from servicebus-config.json and calls the script for Cosmos DB only' {
+    It 'takes the topology of Service Bus from servicebus-config.json and prepares Docker and Cosmos DB before Aspire' {
         $appHost | Should -Match '"servicebus-config\.json"'
-        $appHost | Should -Match 'PlatformScript\.CosmosOnly'
+        $build = $appHost.IndexOf('.Build().Run()')
+        foreach ($step in 'PlatformScript.EnsureDocker(', 'PlatformScript.EnsureCosmos(') {
+            $appHost.IndexOf($step) | Should -BeGreaterThan 0
+            $appHost.IndexOf($step) | Should -BeLessThan $build
+        }
+        # A resource of its own can fail with "Access is denied" when PowerShell comes from the Microsoft Store
+        $appHost | Should -Not -Match 'AddExecutable'
     }
 }

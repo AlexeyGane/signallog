@@ -43,10 +43,10 @@ Microsoft documents the integration of Azure Functions without a preview notice;
 | `ingress`, `adapters`, `ingestion`, `api` | `AddAzureFunctionsProject`, on the ports 7071 to 7074 of their `launchSettings.json` | The README of the integration tells .NET function apps to stay on this method[^aspire-functions-readme] |
 | `servicebus` | Emulator in Docker, with [`servicebus-config.json`](https://github.com/AlexeyGane/signallog/blob/main/eng/local/servicebus-config.json) | The same topology as before, in one file |
 | `storage` | Azurite in Docker | The host storage of the four apps |
-| `cosmosdb-setup`, `cosmosdb` | `Start-LocalPlatform.ps1 -CosmosOnly`, then a connection string | The Cosmos DB emulator for Windows runs outside Aspire; the apps wait until its database exists |
+| `cosmosdb` | A connection string | The Cosmos DB emulator for Windows runs outside Aspire |
 | `web` | Vite on port 5173 | The API allows only this origin |
 
-**Docker Desktop is started first** (D1). Aspire checks the container runtime before it starts any resource, so the AppHost runs `Start-LocalPlatform.ps1 -DockerOnly` before that: the script starts Docker Desktop when the engine does not answer, and waits for it.
+**Docker Desktop and the Cosmos DB emulator are prepared before Aspire starts** (D1). The AppHost runs `Start-LocalPlatform.ps1` with `-DockerOnly` and then `-CosmosOnly`: each part starts what does not answer and waits for it, and the second one also creates the database and loads the reference data. The script is not a resource of the AppHost, for two reasons. Aspire checks the container runtime before it starts any resource. And Aspire puts the process of a resource into a Windows job of its own; with PowerShell from the Microsoft Store, Windows refused that in one of two starts ("Access is denied"), and the function apps that waited for the database did not start.
 
 **The Cosmos DB emulator stays the one for Windows** (D4). With the Linux emulator (vNext), the .NET SDK has no bulk mode, range and composite indexes are not available yet, and request units are not implemented.[^ms-cosmos-emulator-linux] The stories about load need the first two, and the third shows what a tick costs.
 
@@ -94,7 +94,7 @@ The worker does not instrument ASP.NET Core, because the host already reports ea
 
 ### Confirmation
 
-- F5 on `SignalLog.AppHost` brings every resource to *Running* (`cosmosdb-setup` to *Finished*), and the dashboard shows one trace with spans of `adapters`, `ingress` and `ingestion`, down to Cosmos DB.
+- F5 on `SignalLog.AppHost` brings every resource to *Running*, at each start, and the dashboard shows one trace with spans of `adapters`, `ingress` and `ingestion`, down to Cosmos DB.
 - Unit tests: without the variable nothing is registered; with it, the sources on the path of a tick are recorded; the diagnostics library is the one of the runtime.
 - After the merge: the apps start in `prod`, and Application Insights gets the same kinds and volume of telemetry per tick as before.
 - Review trigger: tests with `Aspire.Hosting.Testing` and Aspire in CI, which this story leaves out; or an integration for Functions that replaces `AddAzureFunctionsProject`.
