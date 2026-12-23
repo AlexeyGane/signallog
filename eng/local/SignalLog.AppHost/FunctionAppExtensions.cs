@@ -10,36 +10,34 @@ internal static class FunctionAppExtensions
     private const string True = "true";
 
     /// <summary>
-    /// Lets the Azure SDK report its work as spans, in the Functions host and in the worker, so the trace of a tick
-    /// goes through Service Bus.
+    /// Adds a function app with what every one of them needs: the host storage, and the spans of the Azure SDK in the
+    /// Functions host and in the worker, so the trace of a tick goes through Service Bus.
     /// </summary>
-    public static IResourceBuilder<AzureFunctionsProjectResource> WithAzureSdkTracing(
-        this IResourceBuilder<AzureFunctionsProjectResource> app)
+    public static IResourceBuilder<AzureFunctionsProjectResource> AddFunctionApp<TProject>(
+        this IDistributedApplicationBuilder builder,
+        string name,
+        IResourceBuilder<AzureStorageResource> storage)
+        where TProject : IProjectMetadata, new()
     {
-        return app.WithEnvironment(AppSettingNames.AzureActivitySource, True);
+        return builder
+            .AddAzureFunctionsProject<TProject>(name)
+            .WithHostStorage(storage)
+            .WithEnvironment(AppSettingNames.AzureActivitySource, True);
     }
 
-    /// <summary>Gives the Service Bus client of the app its connection string and waits for the emulator.</summary>
-    public static IResourceBuilder<AzureFunctionsProjectResource> WithServiceBusClient(
+    /// <summary>
+    /// Gives the app both settings of the connection to Service Bus, one for its triggers and one for its client, and
+    /// waits for the emulator. An app without triggers or without a client ignores the other setting.
+    /// </summary>
+    public static IResourceBuilder<AzureFunctionsProjectResource> WithServiceBus(
         this IResourceBuilder<AzureFunctionsProjectResource> app,
         IResourceBuilder<AzureServiceBusResource> serviceBus)
     {
         ReferenceExpression connectionString = serviceBus.Resource.ConnectionStringExpression;
 
         return app
-            .WithEnvironment(AppSettingNames.ServiceBusConnectionString, connectionString)
-            .WaitFor(serviceBus);
-    }
-
-    /// <summary>
-    /// Gives the Service Bus triggers of the app their connection and waits for the emulator.
-    /// </summary>
-    public static IResourceBuilder<AzureFunctionsProjectResource> WithServiceBusTrigger(
-        this IResourceBuilder<AzureFunctionsProjectResource> app,
-        IResourceBuilder<AzureServiceBusResource> serviceBus)
-    {
-        return app
             .WithReference(serviceBus, AppSettingNames.ServiceBus)
+            .WithEnvironment(AppSettingNames.ServiceBusConnectionString, connectionString)
             .WaitFor(serviceBus);
     }
 

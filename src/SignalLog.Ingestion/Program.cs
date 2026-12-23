@@ -1,8 +1,6 @@
-using Microsoft.Azure.Cosmos;
 using Microsoft.Azure.Functions.Worker.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Options;
 
 using SignalLog.Ingestion;
 using SignalLog.Ingestion.Core;
@@ -20,12 +18,8 @@ builder.AddObservability();
 // The Cosmos DB account from its section (AppSettings.Cosmos): the emulator locally, managed identity in Azure;
 // one client per process, the store is a singleton over it
 builder.Services.AddCosmosClient(AppSettings.Cosmos);
-builder.Services.AddSingleton<ITickStore>(static services =>
-{
-    string databaseName = services.GetRequiredService<IOptions<CosmosOptions>>().Value.DatabaseName;
-
-    return new CosmosTickStore(services.GetRequiredService<CosmosClient>(), databaseName);
-});
+builder.Services.AddSingleton<ITickStore>(static services => services.CreateCosmosStore(
+    static (client, databaseName) => new CosmosTickStore(client, databaseName)));
 builder.Services.AddSingleton<TickPersistenceHandler>();
 
 builder.Build().Run();

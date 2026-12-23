@@ -29,35 +29,30 @@ IResourceBuilder<ConnectionStringResource> cosmos = builder.AddConnectionString(
     "cosmosdb",
     ReferenceExpression.Create($"AccountEndpoint={CosmosEmulator.Endpoint};AccountKey={CosmosEmulator.Key};"));
 
+// Four function apps, each a process of its own with its own connections
 IResourceBuilder<AzureFunctionsProjectResource> ingress = builder
-    .AddAzureFunctionsProject<Projects.SignalLog_Ingress>("ingress")
-    .WithHostStorage(storage)
-    .WithAzureSdkTracing()
-    .WithServiceBusClient(serviceBus);
+    .AddFunctionApp<Projects.SignalLog_Ingress>("ingress", storage)
+    .WithServiceBus(serviceBus);
 
+// Writes the ticks and the latest prices
 _ = builder
-    .AddAzureFunctionsProject<Projects.SignalLog_Ingestion>("ingestion")
-    .WithHostStorage(storage)
-    .WithAzureSdkTracing()
-    .WithServiceBusTrigger(serviceBus)
+    .AddFunctionApp<Projects.SignalLog_Ingestion>("ingestion", storage)
+    .WithServiceBus(serviceBus)
     .WithCosmosDb(cosmos);
 
+// Reads the business day calendars (ADR 0025) and the state of the live demo (ADR 0024)
 _ = builder
-    .AddAzureFunctionsProject<Projects.SignalLog_Adapters>("adapters")
-    .WithHostStorage(storage)
-    .WithAzureSdkTracing()
-    .WithServiceBusTrigger(serviceBus)
-    .WithServiceBusClient(serviceBus)
+    .AddFunctionApp<Projects.SignalLog_Adapters>("adapters", storage)
+    .WithServiceBus(serviceBus)
     .WithCosmosDb(cosmos)
     .WithEnvironment(AppSettingNames.IngressBaseAddress, $"{ingress.GetEndpoint("http")}/")
     .WithEnvironment(AppSettingNames.ReplayAdapterSchedule, LocalValues.ReplayAdapterSchedule)
     .WaitFor(ingress);
 
+// Reads the prices and the bars, and keeps the state of the live demo
 IResourceBuilder<AzureFunctionsProjectResource> api = builder
-    .AddAzureFunctionsProject<Projects.SignalLog_Api>("api")
-    .WithHostStorage(storage)
-    .WithAzureSdkTracing()
-    .WithServiceBusClient(serviceBus)
+    .AddFunctionApp<Projects.SignalLog_Api>("api", storage)
+    .WithServiceBus(serviceBus)
     .WithCosmosDb(cosmos)
     .WithEnvironment(AppSettingNames.DemoIdleMinutes, LocalValues.DemoIdleMinutes);
 

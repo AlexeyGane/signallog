@@ -57,7 +57,7 @@ Tables written before 2026-11-04 (ADR 0001, 0003, 0008) carry a note that they p
 | [0025](0025-reference-data-and-market-calendars.md) | Reference data store and market calendars | Accepted (revision 1) | new |
 | [0026](0026-market-activity-model-and-load-targets.md) | Market activity model and load targets | Accepted | new |
 | [0027](0027-agent-branches-and-local-folders.md) | Where a change is made: agent branches on GitHub and one local folder per story | Accepted | new |
-| [0028](0028-local-orchestration-with-aspire.md) | Local orchestration with Aspire | Proposed | new |
+| [0028](0028-local-orchestration-with-aspire.md) | Local orchestration with Aspire | Accepted | new |
 
 ## What changed versus the original ADR files
 

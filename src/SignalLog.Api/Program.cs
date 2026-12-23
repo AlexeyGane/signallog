@@ -1,17 +1,11 @@
-using Azure.Identity;
-using Azure.Messaging.ServiceBus;
-
-using Microsoft.Azure.Cosmos;
 using Microsoft.Azure.Functions.Worker.Builder;
-using Microsoft.Extensions.Azure;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 using SignalLog.Api;
 using SignalLog.Api.Core;
-using SignalLog.Contracts;
+using SignalLog.Messaging;
 using SignalLog.Observability;
 using SignalLog.Store;
 
@@ -37,12 +31,8 @@ builder.Services
     .BindConfiguration(AppSettings.Query)
     .Validate(static options => options.MaxTicksPerRequest >= 1, queryLimitMessage)
     .ValidateOnStart();
-builder.Services.AddSingleton<IPriceStore>(static services =>
-{
-    string databaseName = services.GetRequiredService<IOptions<CosmosOptions>>().Value.DatabaseName;
-
-    return new CosmosPriceStore(services.GetRequiredService<CosmosClient>(), databaseName);
-});
+builder.Services.AddSingleton<IPriceStore>(static services => services.CreateCosmosStore(
+    static (client, databaseName) => new CosmosPriceStore(client, databaseName)));
 builder.Services.AddSingleton(static services => new PriceQueries(
     services.GetRequiredService<IPriceStore>(),
     services.GetRequiredService<IOptions<QueryOptions>>().Value));
@@ -55,26 +45,14 @@ builder.Services
     .BindConfiguration(AppSettings.Demo)
     .Validate(static options => options.IsValid(), demoMessage)
     .ValidateOnStart();
-builder.Services.AddSingleton<IDemoStateStore>(static services =>
-{
-    string databaseName = services.GetRequiredService<IOptions<CosmosOptions>>().Value.DatabaseName;
-
-    return new CosmosDemoStateStore(services.GetRequiredService<CosmosClient>(), databaseName);
-});
 builder.Services.AddSingleton(static services => new DemoLeases(
     services.GetRequiredService<IDemoStateStore>(),
     services.GetRequiredService<IOptions<DemoOptions>>().Value,
     services.GetRequiredService<TimeProvider>()));
 
 // The Service Bus client from its section (AppSettings.ServiceBus): the emulator locally, managed identity in Azure
-IConfigurationSection serviceBus = builder.Configuration.GetSection(AppSettings.ServiceBus);
-builder.Services.AddAzureClients(clients =>
-{
-    _ = clients.AddServiceBusClient(serviceBus);
-    _ = clients.UseCredential(new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned));
-});
-builder.Services.AddSingleton<IReplaySlotScheduler>(static services => new ServiceBusReplaySlotScheduler(
-    services.GetRequiredService<ServiceBusClient>().CreateSender(ServiceBusEntities.ReplayDemoQueue)));
+builder.Services.AddServiceBusClient(builder.Configuration, AppSettings.ServiceBus);
+builder.Services.AddLiveDemo();
 builder.Services.AddSingleton<DemoAnswers>();
 
 builder.Build().Run();

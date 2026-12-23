@@ -73,6 +73,11 @@ In the dashboard, open **Traces** and filter by the resource `adapters`. A run o
 run in `adapters`, the request to `ingress`, the message through Service Bus, and `PersistTick` in `ingestion` with its
 operations on Cosmos DB. The span of such an operation shows its request units.
 
+The first traces after a start take 10 to 30 seconds and can be red, although their ticks arrive. The Cosmos DB SDK asks
+`169.254.169.254` whether it runs on an Azure virtual machine, which fails outside Azure, and repeats its first requests
+when the emulator does not answer within a second. Later traces take 0.1 to 0.2 seconds. The SDK also refreshes the
+account every 5 minutes; that request belongs to the first trace, so its duration grows to minutes.
+
 The spans of Service Bus are experimental in the Azure SDK, so their names can change with a version.
 
 ### When something does not start

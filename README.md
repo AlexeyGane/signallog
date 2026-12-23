@@ -28,6 +28,7 @@ Adapters (Functions, timer) ─► API Management ─► Ingress (Functions, HTT
 src/
   SignalLog.Contracts       CloudEvents payloads and identifier rules (ADR 0012)
   SignalLog.Domain          Venue → Product → Contract, sessions, roll rules (ADR 0014, 0017)
+  SignalLog.Messaging       Service Bus client shared by the apps that send messages (ADR 0009)
   SignalLog.Observability   Shared OpenTelemetry setup (ADR 0007)
   SignalLog.Store           Cosmos DB documents and client shared by the ingestion and the API (ADR 0008)
   SignalLog.Adapters        func-signallog-adapters  — timer-triggered adapters

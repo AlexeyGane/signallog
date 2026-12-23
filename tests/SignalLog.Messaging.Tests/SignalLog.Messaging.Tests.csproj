@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Unit tests of the registrations that the function apps share: the Service Bus client and the live demo. The
+       clients connect only when they are used, so no emulator runs. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SignalLog.Messaging\SignalLog.Messaging.csproj" />
+    <ProjectReference Include="..\..\src\SignalLog.Store\SignalLog.Store.csproj" />
+  </ItemGroup>
+</Project>
