@@ -275,6 +275,7 @@ The catalogue of quality requirements referenced by the [ADRs](../adr/README.md)
 | [0018](../adr/0018-latency-and-freshness-targets.md) | PERF-01, PERF-02, OPS-01, OPS-02 |
 | [0019](../adr/0019-market-status-events.md) | OPS-02, MNT-02, DATA-01 |
 | [0026](../adr/0026-market-activity-model-and-load-targets.md) | COST-01, PERF-02, REL-01, LEGAL-01 |
+| [0028](../adr/0028-local-orchestration-with-aspire.md) | OPS-01, COST-01 |
 
 ## Open items
 

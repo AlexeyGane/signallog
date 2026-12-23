@@ -24,6 +24,9 @@ FunctionsApplicationBuilder builder = FunctionsApplication.CreateBuilder(args);
 // Local runs only: the host window is titled with the path of dotnet; the project name tells the windows apart
 LocalConsole.SetTitle(typeof(Program).Assembly);
 
+// Under Aspire only: traces, metrics and logs over OTLP; without the endpoint of Aspire nothing is added (ADR 0028)
+builder.AddObservability();
+
 builder.ConfigureFunctionsWebApplication();
 
 // The Cosmos DB account from its section (AppSettings.Cosmos): the emulator locally, managed identity in Azure;

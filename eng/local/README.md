@@ -1,7 +1,83 @@
 # Local platform
 
-Runs the messaging and storage parts of SignalLog on your machine, so you can run the functions and the adapter
-without an Azure subscription (ADR 0016, environment `local`).
+Runs SignalLog on your machine without an Azure subscription (ADR 0016, environment `local`). There are two ways:
+
+- **[F5 on the AppHost](#run-the-whole-chain-with-aspire)** starts the whole chain and a dashboard that shows the path
+  of each tick (ADR 0028). Use this one.
+- **[Start-LocalPlatform.ps1](#the-platform-without-aspire)** starts only the emulators, for `func start` and for the
+  integration tests.
+
+## Run the whole chain with Aspire
+
+`SignalLog.AppHost` starts these resources:
+
+| Resource | What it is | Address |
+| --- | --- | --- |
+| `ingress`, `adapters`, `ingestion`, `api` | The function apps | ports 7071, 7072, 7073, 7074 |
+| `web` | The web UI on the Vite server | `http://localhost:5173` |
+| `servicebus`, `servicebus-mssql` | The Service Bus emulator with `servicebus-config.json`, and its SQL Server, in Docker | ports chosen at each start |
+| `storage` | Azurite in Docker, the host storage of the function apps | ports chosen at each start |
+| `cosmosdb-setup` | Starts the Cosmos DB emulator when it does not answer, creates the database and loads the reference data, then finishes | `https://localhost:8081` |
+
+### Once per machine
+
+1. Install Docker Desktop with the WSL 2 engine and at least 8 GB of memory for WSL, the Azure Cosmos DB emulator
+   (<https://aka.ms/cosmosdb-emulator>), PowerShell 7 and Visual Studio with the Azure development workload.
+2. Install the Aspire CLI, which brings the dashboard and the orchestrator, and Azure Functions Core Tools, which the
+   AppHost looks for as `func` on the `PATH`:
+
+   ```powershell
+   dotnet tool install --global Aspire.Cli --version 17.0.2
+   npm install --global azure-functions-core-tools@4
+   ```
+
+3. Trust the development certificate, because the function apps send their telemetry to the dashboard over HTTPS:
+
+   ```powershell
+   dotnet dev-certs https --trust
+   ```
+
+4. Node.js and `func` must be on the `PATH` of Windows, not only in a shell where a version manager such as fnm set
+   them. Start Visual Studio again after a change of the `PATH`.
+
+Starting the AppHost accepts the licence terms of the Service Bus emulator and SQL Server for Linux, as the script
+does (the links are [below](#start-and-stop)): Aspire passes `ACCEPT_EULA=Y` to both containers.
+
+### Start
+
+1. Start Docker Desktop. Stop function apps and a Vite server that still run: the ports above must be free.
+2. Run `npm ci` in `src/SignalLog.Web` after every change of `package-lock.json`. The AppHost does not do it.
+3. In Visual Studio, right-click **SignalLog.AppHost** in the folder **eng**, choose **Set as Startup Project**, and
+   press F5. The first start takes minutes, because Docker downloads the images.
+
+No `local.settings.json` is needed: the AppHost passes every setting. If the file exists, its other values still apply,
+and a value of the AppHost wins over the same name in the file (ADR 0028).
+
+The Service Bus emulator of Aspire is a container of its own, so messages of `Start-LocalPlatform.ps1` do not appear
+in it. The Cosmos DB emulator is the same for both ways and keeps its data.
+
+### See the path of a tick
+
+In the dashboard, open **Traces** and filter by the resource `adapters`. A run of the replay adapter is one trace: the
+run in `adapters`, the request to `ingress`, the message through Service Bus, and `PersistTick` in `ingestion` with its
+operations on Cosmos DB. The span of such an operation shows its request units.
+
+The spans of Service Bus are experimental in the Azure SDK, so their names can change with a version.
+
+### When something does not start
+
+| What you see | Reason and fix |
+| --- | --- |
+| The AppHost stops with `ASPIRE009` | The Aspire CLI is missing or has another version: install it as above |
+| A function app fails, and its log says that `func` was not found | Core Tools are not on the `PATH` of Visual Studio: install them, start Visual Studio again |
+| `servicebus` or `storage` is `RuntimeUnhealthy` | Docker Desktop does not run |
+| `web` fails at once | `npm` is not on the `PATH` of Visual Studio, or `npm ci` has not run |
+| `cosmosdb-setup` failed | Its log in the dashboard has the reason; run `pwsh -File eng/local/Start-LocalPlatform.ps1 -CosmosOnly` to see it in a terminal |
+| Everything runs, but the traces are empty | The development certificate is not trusted: `dotnet dev-certs https --trust` |
+
+## The platform without Aspire
+
+The rest of this page is about the script and the function apps without the AppHost.
 
 | Part | Runs as | Address |
 | --- | --- | --- |
@@ -22,7 +98,11 @@ without an Azure subscription (ADR 0016, environment `local`).
 ```powershell
 pwsh -File eng/local/Start-LocalPlatform.ps1
 pwsh -File eng/local/Start-LocalPlatform.ps1 -Stop
+pwsh -File eng/local/Start-LocalPlatform.ps1 -CosmosOnly
 ```
+
+`-CosmosOnly` starts only the Cosmos DB emulator, creates its database and loads the reference data, without Docker and
+Azurite. The AppHost calls the script this way.
 
 Running the script accepts the licence terms of the
 [Service Bus emulator](https://github.com/Azure/azure-service-bus-emulator-installer/blob/main/EMULATOR_EULA.txt) and
@@ -160,9 +240,9 @@ pwsh -File eng/local/Reset-LiveDemo.ps1
 The script deletes the document `state` of the container `demo` and nothing else; it refuses any endpoint other than
 the emulator on this machine. A chain of replay messages that still runs stops at its next slot.
 
-## Run everything from Visual Studio
+## Run everything from Visual Studio without Aspire
 
-Visual Studio starts the four function apps and the web UI together.
+Visual Studio starts the four function apps and the web UI together, without the dashboard and its traces.
 
 1. Start the platform with `Start-LocalPlatform.ps1`.
 2. Copy `local.settings.example.json` to `local.settings.json` in each function app, as above. When a change adds a

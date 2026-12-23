@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Local orchestration with Aspire (ADR 0028): F5 starts the function apps, the web UI, the emulators and the
+       dashboard. It is outside src because it is never deployed: a change under src deploys the function apps
+       (ADR 0023). -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UserSecretsId>signallog-apphost</UserSecretsId>
+    <!-- Aspire needs newer Microsoft.Extensions packages than the versions pinned for the function apps. Without
+         transitive pinning here, the AppHost takes its own, and the packages of the deployed apps stay as they are -->
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Azure.Functions" />
+    <PackageReference Include="Aspire.Hosting.Azure.ServiceBus" />
+    <PackageReference Include="Aspire.Hosting.JavaScript" />
+    <!-- Patched versions of dependencies of Aspire, see Directory.Packages.props -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+
+  <!-- Started by the AppHost. IsAspireProjectResource generates the class Projects.<name> that AddAzureFunctionsProject
+       needs [aspire-functions-readme]; the AppHost builds the apps and does not reference their assemblies -->
+  <ItemDefinitionGroup>
+    <ProjectReference>
+      <IsAspireProjectResource>true</IsAspireProjectResource>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <SkipGetTargetFrameworkProperties>true</SkipGetTargetFrameworkProperties>
+      <ExcludeAssets>all</ExcludeAssets>
+      <Private>false</Private>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\SignalLog.Adapters\SignalLog.Adapters.csproj" />
+    <ProjectReference Include="..\..\..\src\SignalLog.Api\SignalLog.Api.csproj" />
+    <ProjectReference Include="..\..\..\src\SignalLog.Ingestion\SignalLog.Ingestion.csproj" />
+    <ProjectReference Include="..\..\..\src\SignalLog.Ingress\SignalLog.Ingress.csproj" />
+  </ItemGroup>
+</Project>

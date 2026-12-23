@@ -44,6 +44,7 @@ nav = [
       "adr/0025-reference-data-and-market-calendars.md",
       "adr/0026-market-activity-model-and-load-targets.md",
       "adr/0027-agent-branches-and-local-folders.md",
+      "adr/0028-local-orchestration-with-aspire.md",
       "adr/template.md",
   ] },
   { "Requirements" = [

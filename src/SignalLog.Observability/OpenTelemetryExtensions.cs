@@ -1,0 +1,67 @@
+using Microsoft.Azure.Functions.Worker.OpenTelemetry;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+using OpenTelemetry;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
+
+namespace SignalLog.Observability;
+
+/// <summary>
+/// The OpenTelemetry setup that every function app shares (ADR 0007, ADR 0028): traces, metrics and logs of the worker
+/// process over OTLP.
+/// </summary>
+public static class OpenTelemetryExtensions
+{
+    /// <summary>
+    /// The activity sources of SignalLog, such as <c>SignalLog.Adapters</c>; the asterisk matches any ending.
+    /// </summary>
+    private const string SignalLogSources = "SignalLog.*";
+
+    /// <summary>
+    /// The activity sources of the Azure SDK: Service Bus and Cosmos DB. They are experimental and stay silent unless
+    /// <c>AZURE_EXPERIMENTAL_ENABLE_ACTIVITY_SOURCE</c> is <c>true</c>, which the AppHost sets
+    /// [azure-sdk-net-diagnostics].
+    /// </summary>
+    private const string AzureSources = "Azure.*";
+
+    /// <summary>
+    /// Exports the telemetry of the worker over OTLP when <see cref="EnvironmentVariables.OtlpEndpoint"/> is set, which
+    /// is the case only under Aspire. Without it nothing is registered, so in Azure the app and its telemetry stay as
+    /// they are (ADR 0028).
+    /// </summary>
+    /// <remarks>
+    /// The requests are left to the Functions host, which reports each invocation itself; ASP.NET Core instrumentation
+    /// in the worker would report every HTTP request twice [ms-functions-opentelemetry].
+    /// </remarks>
+    public static IHostApplicationBuilder AddObservability(this IHostApplicationBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        if (string.IsNullOrWhiteSpace(builder.Configuration[EnvironmentVariables.OtlpEndpoint]))
+        {
+            return builder;
+        }
+
+        _ = builder.Logging.AddOpenTelemetry(static logging =>
+        {
+            logging.IncludeFormattedMessage = true;
+            logging.IncludeScopes = true;
+        });
+
+        _ = builder.Services
+            .AddOpenTelemetry()
+            .UseFunctionsWorkerDefaults()
+            .WithTracing(static tracing => tracing
+                .AddSource(SignalLogSources, AzureSources)
+                .AddHttpClientInstrumentation())
+            .WithMetrics(static metrics => metrics
+                .AddHttpClientInstrumentation()
+                .AddRuntimeInstrumentation())
+            .UseOtlpExporter();
+
+        return builder;
+    }
+}

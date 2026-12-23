@@ -722,6 +722,23 @@
                         }
                     )
                 }
+                @{
+                    Type        = 'Feature'
+                    Title       = 'Observability'
+                    Area        = 'Platform'
+                    Tags        = 'ADR-0007; NFR-OPS-01'
+                    Description = 'One trace follows a tick through every hop, with metrics and logs beside it: first on a developer machine, where Aspire starts the whole chain and shows its telemetry, then in prod through OpenTelemetry and Azure Monitor, with alerts and within the daily limit of the logs.'
+                    Links       = @('https://github.com/AlexeyGane/signallog/blob/main/docs/adr/0007-observability.md')
+                    Children    = @(
+                        @{
+                            Type               = 'User Story'
+                            Title              = 'Run the whole chain locally with Aspire and see the path of a tick'
+                            Area               = 'Platform'
+                            Tags               = 'ADR-0007; ADR-0016; NFR-OPS-01'
+                            AcceptanceCriteria = 'One F5 on the AppHost (eng/local/SignalLog.AppHost) in Visual Studio starts the whole chain and the Aspire dashboard: the function apps on their ports (ingress 7071, adapters 7072, ingestion 7073, api 7074), the web UI on 5173, the Service Bus emulator with the topology of eng/local/servicebus-config.json, and Azurite. The Cosmos DB emulator for Windows is an external resource; the AppHost starts it when needed and creates its database, containers and reference data before the function apps start. Connection strings come from the resources of the AppHost, not from settings that are edited by hand.<br><br>The dashboard shows the path of one tick as one trace: adapter, ingress, Service Bus, ingestion, Cosmos DB.<br><br>OpenTelemetry (traces, metrics, logs) is set up in one shared place and is exported over OTLP only when OTEL_EXPORTER_OTLP_ENDPOINT is set. No direct integration with Application Insights is added.<br><br>Prod does not change: without that variable the function apps register no OpenTelemetry, host.json stays as it is, and a change of the AppHost alone deploys nothing. After the merge the function apps start on prod, Application Insights gets the same kinds and volume of telemetry per tick as before, and there are no exporter errors.<br><br>The future of Start-LocalPlatform.ps1 and LocalConsole is decided with reasons. local.settings.json only gains keys.<br><br>An ADR, Local orchestration with Aspire, records the decision without publishing through Aspire and is listed in docs/adr/README.md; eng/local/README.md says how to run the chain; every new fact cites its source by key.<br><br>Not in this story: tests with Aspire.Hosting.Testing and Aspire in CI.'
+                        }
+                    )
+                }
             )
         }
     )

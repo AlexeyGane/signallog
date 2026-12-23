@@ -11,13 +11,26 @@
     owner, 2026-11-28): on the first run it prints the links to the terms and writes .env next to docker-compose.yml
     with ACCEPT_EULA=Y and a generated SQL password; .env is ignored by git. It never waits for input. When a part does not come up, it
     prints the state and the last log lines of the containers. -Stop stops and removes the containers.
+
+    F5 on the AppHost (eng/local/SignalLog.AppHost, ADR 0028) needs none of this by hand: Aspire runs its own Service
+    Bus emulator and Azurite, and calls this script with -CosmosOnly for the Cosmos DB emulator. Run the script
+    yourself for func start without Aspire and for the integration tests.
+.PARAMETER Stop
+    Stops and removes the containers; the Cosmos DB emulator and Azurite keep running.
+.PARAMETER CosmosOnly
+    Only the Cosmos DB emulator, its database and containers, and the reference data: no Docker and no Azurite.
 .EXAMPLE
     pwsh -File eng/local/Start-LocalPlatform.ps1
 .EXAMPLE
     pwsh -File eng/local/Start-LocalPlatform.ps1 -Stop
+.EXAMPLE
+    pwsh -File eng/local/Start-LocalPlatform.ps1 -CosmosOnly
 #>
-[CmdletBinding()]
-param([switch] $Stop)
+[CmdletBinding(DefaultParameterSetName = 'Start')]
+param(
+    [Parameter(ParameterSetName = 'Stop')] [switch] $Stop,
+    [Parameter(ParameterSetName = 'CosmosOnly')] [switch] $CosmosOnly
+)
 
 $ErrorActionPreference = 'Stop'
 
@@ -55,42 +68,44 @@ function New-SqlPassword {
     return -join ($chars | Sort-Object { [System.Security.Cryptography.RandomNumberGenerator]::GetInt32([int]::MaxValue) })
 }
 
-Write-Step 'Docker'
-& docker info --format '{{.ServerVersion}}' *> $null
-if ($LASTEXITCODE -ne 0) { throw 'Docker does not answer. Start Docker Desktop and run the script again.' }
-Write-Ok 'Docker engine is running'
+if (-not $CosmosOnly) {
+    Write-Step 'Docker'
+    & docker info --format '{{.ServerVersion}}' *> $null
+    if ($LASTEXITCODE -ne 0) { throw 'Docker does not answer. Start Docker Desktop and run the script again.' }
+    Write-Ok 'Docker engine is running'
 
-if ($Stop) {
-    Write-Step 'Stop'
-    if (Test-Path -LiteralPath $envFile) { & docker @composeArguments down }
-    else { & docker compose --file $compose down }
-    if ($LASTEXITCODE -ne 0) { throw 'docker compose down failed.' }
-    Write-Ok 'containers stopped and removed; the Cosmos DB emulator and Azurite keep running'
-    return
-}
+    if ($Stop) {
+        Write-Step 'Stop'
+        if (Test-Path -LiteralPath $envFile) { & docker @composeArguments down }
+        else { & docker compose --file $compose down }
+        if ($LASTEXITCODE -ne 0) { throw 'docker compose down failed.' }
+        Write-Ok 'containers stopped and removed; the Cosmos DB emulator and Azurite keep running'
+        return
+    }
 
-Write-Step '.env (licence terms and SQL password)'
-if (Test-Path -LiteralPath $envFile) { Write-Skip '.env exists' }
-else {
-    Write-Host '    Running this script accepts the licence terms of the Service Bus emulator and SQL Server for Linux:'
-    Write-Host '    - https://github.com/Azure/azure-service-bus-emulator-installer/blob/main/EMULATOR_EULA.txt'
-    Write-Host '    - https://go.microsoft.com/fwlink/?linkid=857698 (SQL Server Developer edition)'
-    Set-Content -LiteralPath $envFile -Encoding utf8NoBOM -Value @(
-        '# Written by Start-LocalPlatform.ps1; ignored by git. Delete it to get a new SQL password.'
-        'ACCEPT_EULA=Y'
-        "SQL_PASSWORD=$(New-SqlPassword)"
-    )
-    Write-Ok ".env written to $envFile"
-}
+    Write-Step '.env (licence terms and SQL password)'
+    if (Test-Path -LiteralPath $envFile) { Write-Skip '.env exists' }
+    else {
+        Write-Host '    Running this script accepts the licence terms of the Service Bus emulator and SQL Server for Linux:'
+        Write-Host '    - https://github.com/Azure/azure-service-bus-emulator-installer/blob/main/EMULATOR_EULA.txt'
+        Write-Host '    - https://go.microsoft.com/fwlink/?linkid=857698 (SQL Server Developer edition)'
+        Set-Content -LiteralPath $envFile -Encoding utf8NoBOM -Value @(
+            '# Written by Start-LocalPlatform.ps1; ignored by git. Delete it to get a new SQL password.'
+            'ACCEPT_EULA=Y'
+            "SQL_PASSWORD=$(New-SqlPassword)"
+        )
+        Write-Ok ".env written to $envFile"
+    }
 
-Write-Step 'Service Bus emulator (Docker)'
-& docker @composeArguments up --detach
-if ($LASTEXITCODE -ne 0) { throw 'docker compose up failed.' }
-if (Wait-Until { Test-Http 'http://localhost:5300/health' } 180) { Write-Ok 'healthy on http://localhost:5300/health; AMQP on localhost:5672' }
-else {
-    & docker @composeArguments ps
-    & docker @composeArguments logs --tail 50
-    throw 'The Service Bus emulator did not become healthy in 180 seconds; the state and logs are above.'
+    Write-Step 'Service Bus emulator (Docker)'
+    & docker @composeArguments up --detach
+    if ($LASTEXITCODE -ne 0) { throw 'docker compose up failed.' }
+    if (Wait-Until { Test-Http 'http://localhost:5300/health' } 180) { Write-Ok 'healthy on http://localhost:5300/health; AMQP on localhost:5672' }
+    else {
+        & docker @composeArguments ps
+        & docker @composeArguments logs --tail 50
+        throw 'The Service Bus emulator did not become healthy in 180 seconds; the state and logs are above.'
+    }
 }
 
 Write-Step 'Cosmos DB emulator (Windows)'
@@ -117,6 +132,12 @@ $repositoryRoot = Split-Path -Parent (Split-Path -Parent $here)
 $referenceFolder = Join-Path -Path (Join-Path -Path $repositoryRoot -ChildPath 'contracts') -ChildPath 'reference'
 Sync-CosmosReferenceData -Endpoint 'https://localhost:8081/' -Key $cosmosKey -Database 'signallog' `
     -Folder $referenceFolder | ForEach-Object { Write-Ok $_ }
+
+if ($CosmosOnly) {
+    Write-Host ''
+    Write-Host 'The Cosmos DB emulator is ready.' -ForegroundColor Green
+    return
+}
 
 Write-Step 'Azurite (Visual Studio)'
 if (Get-NetTCPConnection -LocalPort 10000 -State Listen -ErrorAction SilentlyContinue) { Write-Skip 'already listening on port 10000' }

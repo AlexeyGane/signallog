@@ -16,12 +16,26 @@ public static class LocalConsole
     private static readonly int[] Palette = [39, 45, 49, 76, 112, 142, 178, 208, 203, 170, 135, 99];
 
     /// <summary>
-    /// True when Core Tools run the app locally (<see cref="EnvironmentVariables.AzureFunctionsEnvironment"/>).
+    /// True when Core Tools run the app locally without Aspire (<see cref="ShouldEnable"/>).
     /// </summary>
-    public static bool IsEnabled { get; } = string.Equals(
+    public static bool IsEnabled { get; } = ShouldEnable(
         Environment.GetEnvironmentVariable(EnvironmentVariables.AzureFunctionsEnvironment),
-        EnvironmentVariables.DevelopmentEnvironment,
-        StringComparison.Ordinal);
+        Environment.GetEnvironmentVariable(EnvironmentVariables.OtlpEndpoint));
+
+    /// <summary>
+    /// True for a local run (<see cref="EnvironmentVariables.AzureFunctionsEnvironment"/>) that exports no telemetry.
+    /// Under Aspire (<see cref="EnvironmentVariables.OtlpEndpoint"/>) the ids stay plain: a coloured id would put
+    /// control characters into the attributes of the exported logs, and the dashboard could not search for it.
+    /// </summary>
+    public static bool ShouldEnable(string? functionsEnvironment, string? otlpEndpoint)
+    {
+        bool isLocal = string.Equals(
+            functionsEnvironment,
+            EnvironmentVariables.DevelopmentEnvironment,
+            StringComparison.Ordinal);
+
+        return isLocal && string.IsNullOrWhiteSpace(otlpEndpoint);
+    }
 
     /// <summary>
     /// Titles the terminal window or tab with the name of <paramref name="app"/>, such as SignalLog.Ingress.

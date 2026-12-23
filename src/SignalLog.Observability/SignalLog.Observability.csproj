@@ -1,5 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Shared observability for every host (ADR 0007): OpenTelemetry setup later; for now the local console helpers. -->
+  <!-- Shared observability for every host (ADR 0007): the OpenTelemetry setup, active only under Aspire (ADR 0028),
+       and the local console helpers. -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.OpenTelemetry" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\SignalLog.Common\SignalLog.Common.csproj" />

@@ -7,6 +7,20 @@ public sealed class LocalConsoleTests
 {
     private const string TraceId = "f95bd09c5f78023914b6f10c1b8aa31c";
 
+    // Under Aspire (an OTLP endpoint) the ids go into exported logs, where colour codes would break the search
+    [Theory]
+    [InlineData("Development", null, true)]
+    [InlineData("Development", "http://localhost:4317", false)]
+    [InlineData("Production", null, false)]
+    [InlineData(null, null, false)]
+    public void Only_a_local_run_without_telemetry_export_is_coloured(
+        string? functionsEnvironment,
+        string? otlpEndpoint,
+        bool expected)
+    {
+        Assert.Equal(expected, LocalConsole.ShouldEnable(functionsEnvironment, otlpEndpoint));
+    }
+
     [Fact]
     public void Disabled_leaves_the_id_plain()
     {

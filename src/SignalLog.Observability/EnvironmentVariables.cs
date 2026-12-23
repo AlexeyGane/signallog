@@ -13,6 +13,13 @@ public static class EnvironmentVariables
     public const string DevelopmentEnvironment = "Development";
 
     /// <summary>
+    /// The OTLP endpoint that OpenTelemetry exports to, a standard variable of its SDKs [otel-otlp-exporter]. Aspire
+    /// sets it to the endpoint of its dashboard for every resource; it is not set in Azure, so nothing is exported
+    /// there (ADR 0028).
+    /// </summary>
+    public const string OtlpEndpoint = "OTEL_EXPORTER_OTLP_ENDPOINT";
+
+    /// <summary>
     /// The connection string of the Service Bus that the integration tests use, for example the emulator of
     /// eng/local; without it they skip.
     /// </summary>

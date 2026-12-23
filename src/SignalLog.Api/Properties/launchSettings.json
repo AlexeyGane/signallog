@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "SignalLog.Api": {
+      "commandName": "Project",
+      "commandLineArgs": "--port 7074 --cors http://localhost:5173",
+      "launchBrowser": false
+    }
+  }
+}
