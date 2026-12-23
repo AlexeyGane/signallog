@@ -83,7 +83,7 @@ The worker does not instrument ASP.NET Core, because the host already reports ea
 
 - Good, because one F5 replaces the script, the choice of startup projects and the copies of settings.
 - Good, because load can be tried on the developer machine without a bill and without using up the log limit of `prod`.
-- Good, because `prod` gets no new behaviour: compared with the packages before this change, each app gains eight assemblies of OpenTelemetry (about 1 MB), no existing assembly changes its version, and `host.json` and the function metadata are identical.
+- Good, because `prod` gets no new behaviour: compared with the packages before this change, each app gains eight assemblies of OpenTelemetry (0.8 MB), no existing assembly changes its version, and `host.json` and the function metadata are identical.
 - Bad, because the packages of the apps carry code that `prod` does not use until the next story.
 - Bad, because the owner's machine needs two more tools: the Aspire CLI, which brings the dashboard and the orchestrator,[^aspire-apphost-sdk] and Azure Functions Core Tools on the `PATH`.
 - Bad, because two dependencies of Aspire 17.0.2 have a high severity advisory; the AppHost raises them to the patched versions itself until Aspire does.
