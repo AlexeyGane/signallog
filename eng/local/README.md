@@ -21,7 +21,7 @@ Runs SignalLog on your machine without an Azure subscription (ADR 0016, environm
 
 ### Once per machine
 
-1. Install Docker Desktop with the WSL 2 engine and at least 8 GB of memory for WSL, the Azure Cosmos DB emulator
+1. Install Docker Desktop 4.37 or later with the WSL 2 engine and at least 8 GB of memory for WSL, the Azure Cosmos DB emulator
    (<https://aka.ms/cosmosdb-emulator>), PowerShell 7 and Visual Studio with the Azure development workload.
 2. Install the Aspire CLI, which brings the dashboard and the orchestrator, and Azure Functions Core Tools, which the
    AppHost looks for as `func` on the `PATH`:
@@ -48,10 +48,18 @@ does (the links are [below](#start-and-stop)): Aspire passes `ACCEPT_EULA=Y` to 
 
 ### Start
 
-1. Start Docker Desktop. Stop function apps and a Vite server that still run: the ports above must be free.
+1. Stop function apps and a Vite server that still run: the ports above must be free.
 2. Run `npm ci` in `src/SignalLog.Web` after every change of `package-lock.json`. The AppHost does not do it.
 3. In Visual Studio, right-click **SignalLog.AppHost** in the folder **eng**, choose **Set as Startup Project**, and
    press F5. The first start takes minutes, because Docker downloads the images.
+
+You do not start Docker Desktop or the Cosmos DB emulator yourself: the AppHost starts both when they do not answer. The
+dashboard opens after the Docker engine is ready. To start them without the AppHost:
+
+```powershell
+pwsh -File eng/local/Start-LocalPlatform.ps1 -DockerOnly
+pwsh -File eng/local/Start-LocalPlatform.ps1 -CosmosOnly
+```
 
 No `local.settings.json` is needed: the AppHost passes every setting. If the file exists, its other values still apply,
 and a value of the AppHost wins over the same name in the file (ADR 0028).
@@ -73,7 +81,8 @@ The spans of Service Bus are experimental in the Azure SDK, so their names can c
 | --- | --- |
 | The AppHost stops with `ASPIRE009` | The Aspire CLI is missing or has another version: install it as above |
 | A function app fails, and its log says that `func` was not found | Core Tools are not on the `PATH` of Visual Studio: install them, start Visual Studio again |
-| `servicebus` or `storage` is `RuntimeUnhealthy` | Docker Desktop does not run |
+| The AppHost stops before the dashboard opens, with "The Docker engine did not start" | Open Docker Desktop: it shows the reason, such as terms to accept or an update |
+| `servicebus` or `storage` is `RuntimeUnhealthy` | Docker Desktop was closed after the start |
 | `web` fails at once | `npm` is not on the `PATH` of Visual Studio, or `npm ci` has not run |
 | `cosmosdb-setup` failed | Its log in the dashboard has the reason; run `pwsh -File eng/local/Start-LocalPlatform.ps1 -CosmosOnly` to see it in a terminal |
 | Everything runs, but the traces are empty | The development certificate is not trusted: `dotnet dev-certs https --trust` |

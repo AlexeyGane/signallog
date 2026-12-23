@@ -291,10 +291,47 @@ Describe 'Start-LocalPlatform.ps1 -CosmosOnly (ADR 0028)' {
         $return.Extent.StartOffset | Should -BeLessThan ($steps | Where-Object Name -Like 'Azurite*').Offset
     }
 
-    It 'cannot be combined with -Stop' {
-        (Get-Command -Name $path).ParameterSets |
-            Where-Object { $_.Parameters.Name -contains 'Stop' -and $_.Parameters.Name -contains 'CosmosOnly' } |
-            Should -BeNullOrEmpty
+    It 'accepts only one of -Stop, -DockerOnly and -CosmosOnly' {
+        foreach ($set in (Get-Command -Name $path).ParameterSets) {
+            @($set.Parameters.Name | Where-Object { $_ -in 'Stop', 'DockerOnly', 'CosmosOnly' }).Count |
+                Should -BeLessOrEqual 1
+        }
+    }
+}
+
+# A stand-in for docker on the PATH: "docker info" answers only after "docker desktop start"
+Describe 'Start-LocalPlatform.ps1 -DockerOnly (ADR 0028)' -Skip:$IsWindows {
+    BeforeEach {
+        $folder = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path $folder
+        $docker = Join-Path -Path $folder -ChildPath 'docker'
+        Set-Content -LiteralPath $docker -NoNewline -Value (@(
+                '#!/bin/sh'
+                "echo `"`$*`" >> '$folder/calls'"
+                "if [ `"`$1`" = info ]; then test -f '$folder/running'; exit `$?; fi"
+                "if [ `"`$1 `$2`" = 'desktop start' ]; then touch '$folder/running'; fi"
+            ) -join "`n")
+        & chmod +x $docker
+        $script = Join-Path -Path $local -ChildPath 'Start-LocalPlatform.ps1'
+        $oldPath = $env:PATH
+        $env:PATH = "${folder}:$oldPath"
+    }
+    AfterEach { $env:PATH = $oldPath }
+
+    It 'starts Docker Desktop when the engine does not answer' {
+        & $script -DockerOnly *> $null
+        Get-Content -LiteralPath "$folder/calls" | Should -Contain 'desktop start --timeout 180'
+    }
+
+    It 'does nothing when the engine runs' {
+        $null = New-Item -ItemType File -Path "$folder/running"
+        & $script -DockerOnly *> $null
+        Get-Content -LiteralPath "$folder/calls" | Should -Be @('info --format {{.ServerVersion}}')
+    }
+
+    It 'does not start Docker Desktop for -Stop' {
+        & $script -Stop *> $null
+        Get-Content -LiteralPath "$folder/calls" | Should -Be @('info --format {{.ServerVersion}}')
     }
 }
 
@@ -333,6 +370,6 @@ Describe 'AppHost (ADR 0028)' {
 
     It 'takes the topology of Service Bus from servicebus-config.json and calls the script for Cosmos DB only' {
         $appHost | Should -Match '"servicebus-config\.json"'
-        $appHost | Should -Match '"Start-LocalPlatform\.ps1",\s*"-CosmosOnly"'
+        $appHost | Should -Match 'PlatformScript\.CosmosOnly'
     }
 }

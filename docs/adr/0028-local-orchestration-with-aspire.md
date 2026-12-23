@@ -46,6 +46,8 @@ Microsoft documents the integration of Azure Functions without a preview notice;
 | `cosmosdb-setup`, `cosmosdb` | `Start-LocalPlatform.ps1 -CosmosOnly`, then a connection string | The Cosmos DB emulator for Windows runs outside Aspire; the apps wait until its database exists |
 | `web` | Vite on port 5173 | The API allows only this origin |
 
+**Docker Desktop is started first** (D1). Aspire checks the container runtime before it starts any resource, so the AppHost runs `Start-LocalPlatform.ps1 -DockerOnly` before that: the script starts Docker Desktop when the engine does not answer, and waits for it.
+
 **The Cosmos DB emulator stays the one for Windows** (D4). With the Linux emulator (vNext), the .NET SDK has no bulk mode, range and composite indexes are not available yet, and request units are not implemented.[^ms-cosmos-emulator-linux] The stories about load need the first two, and the third shows what a tick costs.
 
 **Connection strings come from the resources**, as environment variables with the names that the apps already read. A variable of the AppHost overrides the same name in `local.settings.json`,[^ms-functions-aspire] so an old copy of that file does no harm.
@@ -76,7 +78,7 @@ The worker does not instrument ASP.NET Core, because the host already reports ea
 
 ### What happens to the earlier tools
 
-- **`Start-LocalPlatform.ps1` stays for now, with the new switch `-CosmosOnly`.** The AppHost needs its part for Cosmos DB. The other part, Docker Compose and Azurite, serves `func start` without Aspire and the integration tests, which need a broker on a fixed port. It is removed when the owner has worked with the AppHost for a few stories and the integration tests take their broker from Aspire.
+- **`Start-LocalPlatform.ps1` stays for now, with the new switches `-DockerOnly` and `-CosmosOnly`.** The AppHost needs both parts. The rest, Docker Compose and Azurite, serves `func start` without Aspire and the integration tests, which need a broker on a fixed port. It is removed when the owner has worked with the AppHost for a few stories and the integration tests take their broker from Aspire.
 - **`LocalConsole` stays, but is off under Aspire.** It colours the trace ID in the console windows of `func start`. In exported logs its control characters would become part of the trace ID, and a search for the ID would find nothing. It is removed together with the other part of the script.
 
 ### Consequences

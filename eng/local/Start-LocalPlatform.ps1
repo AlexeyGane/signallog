@@ -2,6 +2,7 @@
 .SYNOPSIS
     Starts the local platform (ADR 0016, environment "local") and checks that each part answers.
 .DESCRIPTION
+    - Docker engine: started with "docker desktop start" when it does not answer (Docker Desktop 4.37 or later).
     - Service Bus emulator and its SQL Server in Docker (docker-compose.yml, servicebus-config.json): topic price-ticks
       with the subscriptions persist and live-push (ADR 0009). The emulator keeps no messages over a restart.
     - Cosmos DB emulator, native on Windows: started when it does not answer on https://localhost:8081. The database
@@ -13,10 +14,12 @@
     prints the state and the last log lines of the containers. -Stop stops and removes the containers.
 
     F5 on the AppHost (eng/local/SignalLog.AppHost, ADR 0028) needs none of this by hand: Aspire runs its own Service
-    Bus emulator and Azurite, and calls this script with -CosmosOnly for the Cosmos DB emulator. Run the script
-    yourself for func start without Aspire and for the integration tests.
+    Bus emulator and Azurite, and calls this script with -DockerOnly and -CosmosOnly. Run the script yourself for
+    func start without Aspire and for the integration tests.
 .PARAMETER Stop
     Stops and removes the containers; the Cosmos DB emulator and Azurite keep running.
+.PARAMETER DockerOnly
+    Only the Docker engine: starts Docker Desktop when the engine does not answer, and waits for it. No containers.
 .PARAMETER CosmosOnly
     Only the Cosmos DB emulator, its database and containers, and the reference data: no Docker and no Azurite.
 .EXAMPLE
@@ -24,11 +27,14 @@
 .EXAMPLE
     pwsh -File eng/local/Start-LocalPlatform.ps1 -Stop
 .EXAMPLE
+    pwsh -File eng/local/Start-LocalPlatform.ps1 -DockerOnly
+.EXAMPLE
     pwsh -File eng/local/Start-LocalPlatform.ps1 -CosmosOnly
 #>
 [CmdletBinding(DefaultParameterSetName = 'Start')]
 param(
     [Parameter(ParameterSetName = 'Stop')] [switch] $Stop,
+    [Parameter(ParameterSetName = 'DockerOnly')] [switch] $DockerOnly,
     [Parameter(ParameterSetName = 'CosmosOnly')] [switch] $CosmosOnly
 )
 
@@ -58,6 +64,11 @@ function Test-Http([string] $Uri) {
     catch { return $false }
 }
 
+function Test-DockerEngine {
+    & docker info --format '{{.ServerVersion}}' *> $null
+    return $LASTEXITCODE -eq 0
+}
+
 function New-SqlPassword {
     # 24 characters with upper and lower case letters, digits and symbols: meets the SQL Server password policy
     $sets = @('ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnopqrstuvwxyz', '23456789', '!@#%^*_-+=')
@@ -70,9 +81,24 @@ function New-SqlPassword {
 
 if (-not $CosmosOnly) {
     Write-Step 'Docker'
-    & docker info --format '{{.ServerVersion}}' *> $null
-    if ($LASTEXITCODE -ne 0) { throw 'Docker does not answer. Start Docker Desktop and run the script again.' }
-    Write-Ok 'Docker engine is running'
+    if (-not (Get-Command -Name docker -ErrorAction SilentlyContinue)) {
+        throw 'docker is not on the PATH. Install Docker Desktop, open a new terminal and run the script again.'
+    }
+    if (Test-DockerEngine) { Write-Skip 'the engine is already running' }
+    elseif ($Stop) {
+        Write-Skip 'the engine is not running, so no container runs either'
+        return
+    }
+    else {
+        Write-Host '    Starting Docker Desktop; this can take a few minutes'
+        & docker desktop start --timeout 180
+        # The engine decides, not the exit code: the command also fails when Docker Desktop is already starting
+        if (-not (Wait-Until { Test-DockerEngine } 60)) {
+            throw 'The Docker engine did not start. Open Docker Desktop: it shows the reason, such as terms to accept.'
+        }
+        Write-Ok 'Docker Desktop started; the engine is running'
+    }
+    if ($DockerOnly) { return }
 
     if ($Stop) {
         Write-Step 'Stop'

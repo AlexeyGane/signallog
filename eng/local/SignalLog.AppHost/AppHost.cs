@@ -8,6 +8,12 @@ IDistributedApplicationBuilder builder = DistributedApplication.CreateBuilder(ar
 
 string localFolder = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, ".."));
 
+// Before Aspire looks for Docker: Service Bus and Azurite run in containers
+if (builder.ExecutionContext.IsRunMode)
+{
+    DockerEngine.EnsureStarted(localFolder);
+}
+
 // The host storage of the function apps: one Azurite container for the four of them
 IResourceBuilder<AzureStorageResource> storage = builder.AddAzureStorage("storage").RunAsEmulator();
 
@@ -21,12 +27,9 @@ IResourceBuilder<AzureServiceBusResource> serviceBus = builder
 // database, the containers and the reference data; it ends, and the apps that need the database wait for that
 IResourceBuilder<ExecutableResource> cosmosSetup = builder.AddExecutable(
     "cosmosdb-setup",
-    "pwsh",
+    PlatformScript.Shell,
     localFolder,
-    "-NoProfile",
-    "-File",
-    "Start-LocalPlatform.ps1",
-    "-CosmosOnly");
+    PlatformScript.CosmosOnly);
 IResourceBuilder<ConnectionStringResource> cosmos = builder.AddConnectionString(
     "cosmosdb",
     ReferenceExpression.Create($"AccountEndpoint={CosmosEmulator.Endpoint};AccountKey={CosmosEmulator.Key};"));
