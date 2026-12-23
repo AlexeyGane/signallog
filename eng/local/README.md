@@ -28,8 +28,11 @@ Runs SignalLog on your machine without an Azure subscription (ADR 0016, environm
 
    ```powershell
    dotnet tool install --global Aspire.Cli --version 17.0.2
-   npm install --global azure-functions-core-tools@4
+   winget install --exact --id Microsoft.Azure.FunctionsCoreTools
    ```
+
+   Do not install Core Tools with npm: with npm 12 and Node.js 26 the package was installed without `func.exe`
+   (AB#107), and it would belong to one version of Node.js only.
 
 3. Trust the development certificate, because the function apps send their telemetry to the dashboard over HTTPS:
 
@@ -37,8 +40,8 @@ Runs SignalLog on your machine without an Azure subscription (ADR 0016, environm
    dotnet dev-certs https --trust
    ```
 
-4. Node.js and `func` must be on the `PATH` of Windows, not only in a shell where a version manager such as fnm set
-   them. Start Visual Studio again after a change of the `PATH`.
+4. Node.js must be on the `PATH` of Windows, not only in a shell where a version manager such as fnm set it. Start
+   Visual Studio again after a change of the `PATH`.
 
 Starting the AppHost accepts the licence terms of the Service Bus emulator and SQL Server for Linux, as the script
 does (the links are [below](#start-and-stop)): Aspire passes `ACCEPT_EULA=Y` to both containers.
