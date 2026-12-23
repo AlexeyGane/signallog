@@ -37,6 +37,27 @@
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
 
+  <ItemGroup Label="OpenTelemetry in the function apps (ADR 0007), exported only under Aspire (ADR 0028)">
+    <!-- Not 1.21 or later while the apps run on .NET 10: they bring System.Diagnostics.DiagnosticSource 11, which would
+         replace the one of the runtime in prod. A test in SignalLog.Observability.Tests checks it -->
+    <PackageVersion Include="Microsoft.Azure.Functions.Worker.OpenTelemetry" Version="1.2.0" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.20.1" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.20.1" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.20.2" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.20.1" />
+  </ItemGroup>
+
+  <ItemGroup Label="Aspire, local runs only (ADR 0028)">
+    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Azure.Functions" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Azure.ServiceBus" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.JavaScript" Version="17.0.2" />
+    <!-- Dependencies of Aspire 17.0.2 with a high severity advisory (NFR-SEC-03), raised to the patched versions:
+         GHSA-jhxf-6qff-p2jg and GHSA-r5w3-c3gf-w53h. Drop them when Aspire depends on these versions itself -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
+  </ItemGroup>
+
   <ItemGroup Label="Testing (xunit.v3 on Microsoft.Testing.Platform, see global.json)">
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <!-- The parts of xunit.v3 for a helper library (tests/SignalLog.Testing); keep the version of xunit.v3 -->

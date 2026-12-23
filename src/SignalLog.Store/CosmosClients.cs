@@ -23,9 +23,15 @@ public static class CosmosClients
     {
         ArgumentNullException.ThrowIfNull(options);
 
+        CosmosClientOptions clientOptions = CreateOptions();
+        clientOptions.CosmosClientTelemetryOptions.DisableDistributedTracing = !options.DistributedTracing;
+
         return options.ConnectionString is { Length: > 0 } connectionString
-            ? Create(connectionString)
-            : Create(options.AccountEndpoint!, new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned));
+            ? new CosmosClient(connectionString, clientOptions)
+            : new CosmosClient(
+                options.AccountEndpoint!.AbsoluteUri,
+                new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned),
+                clientOptions);
     }
 
     /// <summary>A client from a connection string, for the local emulator.</summary>

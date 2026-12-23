@@ -7,6 +7,15 @@ updates:
     groups:
       microsoft:
         patterns: ["Microsoft.*", "System.*", "Azure.*"]
+      # Released together (ADR 0028)
+      aspire:
+        patterns: ["Aspire.*"]
+      opentelemetry:
+        patterns: ["OpenTelemetry", "OpenTelemetry.*"]
+    ignore:
+      # 1.21 brings System.Diagnostics.DiagnosticSource 11, which would replace the one of .NET 10 in prod (ADR 0028)
+      - dependency-name: "OpenTelemetry*"
+        versions: [">=1.21.0"]
     commit-message:
       prefix: "chore(deps)"
   - package-ecosystem: "github-actions"

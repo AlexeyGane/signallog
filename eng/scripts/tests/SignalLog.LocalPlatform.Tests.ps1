@@ -252,3 +252,130 @@ Describe 'Reset-LiveDemo.ps1 (AB#97)' {
                 -Container 'demo' -Id 'state' -PartitionKey 'state' } | Should -Throw '*503*'
     }
 }
+
+Describe 'Start-LocalPlatform.ps1 -CosmosOnly (ADR 0028)' {
+    BeforeAll {
+        $path = Join-Path -Path $local -ChildPath 'Start-LocalPlatform.ps1'
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref] $null, [ref] $null)
+        # The step that a call of Write-Step names, and whether it is inside "if (-not $CosmosOnly)"
+        $steps = $ast.FindAll({
+                param($node)
+                $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Write-Step'
+            }, $true) | ForEach-Object {
+            $parent = $_.Parent
+            $skipped = $false
+            while ($parent) {
+                if ($parent -is [System.Management.Automation.Language.IfStatementAst] -and
+                    $parent.Clauses[0].Item1.Extent.Text -eq '-not $CosmosOnly') { $skipped = $true }
+                $parent = $parent.Parent
+            }
+            [pscustomobject]@{ Name = $_.CommandElements[1].Value; Skipped = $skipped; Offset = $_.Extent.StartOffset }
+        }
+    }
+
+    It 'skips Docker, .env and the Service Bus emulator' {
+        ($steps | Where-Object Name -Match '^(Docker|\.env|Service Bus)').Skipped | Should -Be @($true, $true, $true)
+    }
+
+    It 'runs every step of Cosmos DB' {
+        ($steps | Where-Object Name -Like 'Cosmos DB*').Skipped | Should -Be @($false, $false, $false)
+    }
+
+    It 'ends before Azurite' {
+        $return = $ast.Find({
+                param($node)
+                $node -is [System.Management.Automation.Language.IfStatementAst] -and
+                $node.Clauses[0].Item1.Extent.Text -eq '$CosmosOnly'
+            }, $true)
+        $return.Extent.Text | Should -Match '\breturn\b'
+        $return.Extent.StartOffset | Should -BeLessThan ($steps | Where-Object Name -Like 'Azurite*').Offset
+    }
+
+    It 'accepts only one of -Stop, -DockerOnly and -CosmosOnly' {
+        foreach ($set in (Get-Command -Name $path).ParameterSets) {
+            @($set.Parameters.Name | Where-Object { $_ -in 'Stop', 'DockerOnly', 'CosmosOnly' }).Count |
+                Should -BeLessOrEqual 1
+        }
+    }
+}
+
+# A stand-in for docker on the PATH: "docker info" answers only after "docker desktop start"
+Describe 'Start-LocalPlatform.ps1 -DockerOnly (ADR 0028)' -Skip:$IsWindows {
+    BeforeEach {
+        $folder = Join-Path -Path $TestDrive -ChildPath ([guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path $folder
+        $docker = Join-Path -Path $folder -ChildPath 'docker'
+        Set-Content -LiteralPath $docker -NoNewline -Value (@(
+                '#!/bin/sh'
+                "echo `"`$*`" >> '$folder/calls'"
+                "if [ `"`$1`" = info ]; then test -f '$folder/running'; exit `$?; fi"
+                "if [ `"`$1 `$2`" = 'desktop start' ]; then touch '$folder/running'; fi"
+            ) -join "`n")
+        & chmod +x $docker
+        $script = Join-Path -Path $local -ChildPath 'Start-LocalPlatform.ps1'
+        $oldPath = $env:PATH
+        $env:PATH = "${folder}:$oldPath"
+    }
+    AfterEach { $env:PATH = $oldPath }
+
+    It 'starts Docker Desktop when the engine does not answer' {
+        & $script -DockerOnly *> $null
+        Get-Content -LiteralPath "$folder/calls" | Should -Contain 'desktop start --timeout 180'
+    }
+
+    It 'does nothing when the engine runs' {
+        $null = New-Item -ItemType File -Path "$folder/running"
+        & $script -DockerOnly *> $null
+        Get-Content -LiteralPath "$folder/calls" | Should -Be @('info --format {{.ServerVersion}}')
+    }
+
+    It 'does not start Docker Desktop for -Stop' {
+        & $script -Stop *> $null
+        Get-Content -LiteralPath "$folder/calls" | Should -Be @('info --format {{.ServerVersion}}')
+    }
+}
+
+Describe 'AppHost (ADR 0028)' {
+    BeforeAll {
+        $source = Join-Path -Path $root -ChildPath 'src'
+        $appHost = Get-Content -Raw -LiteralPath (
+            Join-Path -Path (Join-Path -Path $local -ChildPath 'SignalLog.AppHost') -ChildPath 'AppHost.cs')
+    }
+
+    # host.json is deployed; Aspire turns on the telemetry of the host with an environment variable instead
+    It 'leaves the telemetry mode out of the host.json of <_>' -ForEach @('Adapters', 'Api', 'Ingestion', 'Ingress') {
+        $folder = Join-Path -Path $source -ChildPath "SignalLog.$_"
+        Get-Content -Raw -LiteralPath (Join-Path -Path $folder -ChildPath 'host.json') |
+            Should -Not -Match 'telemetryMode'
+    }
+
+    It 'starts <App> on port <Port>, as func start does with the example settings' -ForEach @(
+        @{ App = 'Ingress'; Port = 7071 }
+        @{ App = 'Adapters'; Port = 7072 }
+        @{ App = 'Ingestion'; Port = 7073 }
+        @{ App = 'Api'; Port = 7074 }
+    ) {
+        $folder = Join-Path -Path $source -ChildPath "SignalLog.$App"
+        $launch = Get-Content -Raw -LiteralPath (
+            Join-Path -Path (Join-Path -Path $folder -ChildPath 'Properties') -ChildPath 'launchSettings.json') |
+            ConvertFrom-Json
+        $example = Get-Content -Raw -LiteralPath (
+            Join-Path -Path $folder -ChildPath 'local.settings.example.json') | ConvertFrom-Json
+        $arguments = $launch.profiles."SignalLog.$App".commandLineArgs
+
+        $arguments | Should -Match "^--port $Port\b"
+        $example.Host.LocalHttpPort | Should -Be $Port
+        if ($App -eq 'Api') { $arguments | Should -Match "--cors $([regex]::Escape($example.Host.CORS))$" }
+    }
+
+    It 'takes the topology of Service Bus from servicebus-config.json and prepares Docker and Cosmos DB before Aspire' {
+        $appHost | Should -Match '"servicebus-config\.json"'
+        $build = $appHost.IndexOf('.Build().Run()')
+        foreach ($step in 'PlatformScript.EnsureDocker(', 'PlatformScript.EnsureCosmos(') {
+            $appHost.IndexOf($step) | Should -BeGreaterThan 0
+            $appHost.IndexOf($step) | Should -BeLessThan $build
+        }
+        # A resource of its own can fail with "Access is denied" when PowerShell comes from the Microsoft Store
+        $appHost | Should -Not -Match 'AddExecutable'
+    }
+}

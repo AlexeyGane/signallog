@@ -6,6 +6,9 @@
     <File Path="Directory.Packages.props" />
     <File Path="global.json" />
   </Folder>
+  <Folder Name="/eng/">
+    <Project Path="eng/local/SignalLog.AppHost/SignalLog.AppHost.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/SignalLog.Adapters/SignalLog.Adapters.csproj" />
     <Project Path="src/SignalLog.Adapters.Core/SignalLog.Adapters.Core.csproj" />
@@ -19,6 +22,7 @@
     <Project Path="src/SignalLog.Ingestion.Core/SignalLog.Ingestion.Core.csproj" />
     <Project Path="src/SignalLog.Ingress/SignalLog.Ingress.csproj" />
     <Project Path="src/SignalLog.Ingress.Core/SignalLog.Ingress.Core.csproj" />
+    <Project Path="src/SignalLog.Messaging/SignalLog.Messaging.csproj" />
     <Project Path="src/SignalLog.Observability/SignalLog.Observability.csproj" />
     <Project Path="src/SignalLog.Store/SignalLog.Store.csproj" />
     <Project Path="src/SignalLog.Web/SignalLog.Web.esproj">
@@ -38,6 +42,8 @@
     <Project Path="tests/SignalLog.Ingestion.Tests/SignalLog.Ingestion.Tests.csproj" />
     <Project Path="tests/SignalLog.Ingress.IntegrationTests/SignalLog.Ingress.IntegrationTests.csproj" />
     <Project Path="tests/SignalLog.Ingress.Tests/SignalLog.Ingress.Tests.csproj" />
+    <Project Path="tests/SignalLog.Messaging.Tests/SignalLog.Messaging.Tests.csproj" />
+    <Project Path="tests/SignalLog.Observability.Tests/SignalLog.Observability.Tests.csproj" />
     <Project Path="tests/SignalLog.Testing/SignalLog.Testing.csproj" />
   </Folder>
 </Solution>

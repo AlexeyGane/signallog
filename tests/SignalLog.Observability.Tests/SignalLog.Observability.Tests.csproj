@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Unit tests of the shared OpenTelemetry setup (ADR 0028): nothing is exported, no collector runs. No package here
+       may bring System.Diagnostics.DiagnosticSource, or the test of its version checks the wrong one. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SignalLog.Observability\SignalLog.Observability.csproj" />
+  </ItemGroup>
+</Project>

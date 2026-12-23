@@ -1,11 +1,7 @@
 using Azure.Core;
 using Azure.Identity;
-using Azure.Messaging.ServiceBus;
 
-using Microsoft.Azure.Cosmos;
 using Microsoft.Azure.Functions.Worker.Builder;
-using Microsoft.Extensions.Azure;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -14,6 +10,7 @@ using SignalLog.Adapters;
 using SignalLog.Adapters.Core;
 using SignalLog.Contracts;
 using SignalLog.Domain;
+using SignalLog.Messaging;
 using SignalLog.Observability;
 using SignalLog.Store;
 
@@ -21,6 +18,9 @@ FunctionsApplicationBuilder builder = FunctionsApplication.CreateBuilder(args);
 
 // Local runs only: the host window is titled with the path of dotnet; the project name tells the windows apart
 LocalConsole.SetTitle(typeof(Program).Assembly);
+
+// Under Aspire only: traces, metrics and logs over OTLP; without the endpoint of Aspire nothing is added (ADR 0028)
+builder.AddObservability();
 
 const string ingressBaseAddress = $"{AppSettings.Ingress}__{nameof(IngressOptions.BaseAddress)}";
 const string ingressLifetime = $"{AppSettings.Ingress}__{nameof(IngressOptions.PooledConnectionLifetime)}";
@@ -48,8 +48,8 @@ builder.Services.AddSingleton(new ReplayOptions());
 builder.Services.AddCosmosClient(AppSettings.Cosmos);
 builder.Services.AddSingleton<IBusinessCalendarSource>(static services =>
 {
-    string databaseName = services.GetRequiredService<IOptions<CosmosOptions>>().Value.DatabaseName;
-    CosmosBusinessCalendarSource store = new(services.GetRequiredService<CosmosClient>(), databaseName);
+    CosmosBusinessCalendarSource store = services.CreateCosmosStore(
+        static (client, databaseName) => new CosmosBusinessCalendarSource(client, databaseName));
 
     return new CachingBusinessCalendarSource(
         store,
@@ -91,24 +91,12 @@ builder.Services.AddSingleton<ITickPublisher>(static services =>
 // The live demo (ADR 0024): the end of its lease from the container demo, the queue replay-demo for the next slot,
 // and the kill switch Demo__Enabled
 builder.Services.AddOptions<DemoSwitch>().BindConfiguration(AppSettings.Demo);
-builder.Services.AddSingleton<IDemoStateStore>(static services =>
-{
-    string databaseName = services.GetRequiredService<IOptions<CosmosOptions>>().Value.DatabaseName;
-
-    return new CosmosDemoStateStore(services.GetRequiredService<CosmosClient>(), databaseName);
-});
 builder.Services.AddSingleton<IDemoLeaseSource, StoreDemoLeaseSource>();
 
 // The same section as the trigger (AppSettings.ServiceBus): a connection string locally, the namespace and the managed
 // identity in Azure
-IConfigurationSection serviceBus = builder.Configuration.GetSection(AppSettings.ServiceBus);
-builder.Services.AddAzureClients(clients =>
-{
-    _ = clients.AddServiceBusClient(serviceBus);
-    _ = clients.UseCredential(new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned));
-});
-builder.Services.AddSingleton<IReplaySlotScheduler>(static services => new ServiceBusReplaySlotScheduler(
-    services.GetRequiredService<ServiceBusClient>().CreateSender(ServiceBusEntities.ReplayDemoQueue)));
+builder.Services.AddServiceBusClient(builder.Configuration, AppSettings.ServiceBus);
+builder.Services.AddLiveDemo();
 builder.Services.AddSingleton(static services => new ReplayDemoStep(
     services.GetRequiredService<IDemoLeaseSource>(),
     services.GetRequiredService<IReplaySlotScheduler>(),

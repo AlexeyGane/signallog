@@ -22,6 +22,12 @@ public sealed class CosmosOptions
     /// </summary>
     public string DatabaseName { get; set; } = CosmosResources.DefaultDatabase;
 
+    /// <summary>
+    /// Whether the client creates an OpenTelemetry span for each operation, with its request units. Off by default, as
+    /// in the SDK [ms-cosmos-sdk-observability]; the AppHost turns it on for local runs (ADR 0028).
+    /// </summary>
+    public bool DistributedTracing { get; set; }
+
     /// <summary>True when exactly one way to connect is set and the endpoint, if it is the one, is absolute.</summary>
     public bool HasOneConnection()
     {

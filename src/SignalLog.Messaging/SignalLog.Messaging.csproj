@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Service Bus client of the function apps that send messages, registered in one place (ADR 0005, ADR 0009).
+       Apart from SignalLog.Store, so the ingress does not deploy the Cosmos DB SDK. -->
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="Azure.Messaging.ServiceBus" />
+    <PackageReference Include="Microsoft.Extensions.Azure" />
+  </ItemGroup>
+</Project>

@@ -2990,7 +2990,7 @@ type      = "webpage"
 title     = "Use OpenTelemetry with Azure Functions"
 publisher = "Microsoft Learn"
 url       = "https://learn.microsoft.com/azure/azure-functions/opentelemetry-howto"
-accessed  = "2026-12-16"
+accessed  = "2026-12-23"
 tier      = 1
 stability = "living"
 
@@ -3436,3 +3436,104 @@ accessed  = "2026-12-22"
 tier      = 1
 stability = "living"
 note      = "retail prices per region and meter; read for swedencentral"
+
+# --- Local orchestration with Aspire (ADR 0028) ---
+
+[[source]]
+id        = "ms-functions-aspire"
+type      = "webpage"
+title     = "Azure Functions with Aspire"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/dotnet-aspire-integration"
+accessed  = "2026-12-23"
+tier      = 1
+stability = "living"
+note      = "no preview notice for the integration, only for the deployment through App Service; variables of the AppHost override local.settings.json"
+
+[[source]]
+id        = "aspire-functions-readme"
+type      = "webpage"
+title     = "Azure Functions hosting integration"
+publisher = "Aspire (GitHub)"
+url       = "https://github.com/microsoft/aspire/blob/v17.0.2/src/Aspire.Hosting.Azure.Functions/README.md"
+accessed  = "2026-12-23"
+tier      = 1
+stability = "living"
+note      = ".NET function apps stay on AddAzureFunctionsProject and need the generated project metadata"
+
+[[source]]
+id        = "aspire-apphost-sdk"
+type      = "webpage"
+title     = "Migrating off Aspire.AppHost.Sdk"
+publisher = "Aspire (GitHub)"
+url       = "https://github.com/microsoft/aspire/blob/v17.0.2/docs/migrate-from-apphost-sdk.md"
+accessed  = "2026-12-23"
+tier      = 1
+stability = "living"
+note      = "the SDK is obsolete; the dashboard and the orchestrator come from the Aspire CLI"
+
+[[source]]
+id        = "aspire-service-defaults"
+type      = "webpage"
+title     = "Extensions.cs of the Service Defaults template"
+publisher = "Aspire (GitHub)"
+url       = "https://github.com/microsoft/aspire/blob/v17.0.2/src/Aspire.ProjectTemplates/templates/aspire-servicedefaults/Extensions.cs"
+accessed  = "2026-12-23"
+tier      = 1
+stability = "living"
+note      = "OpenTelemetry, health checks, service discovery and a resilience handler for every HttpClient"
+
+[[source]]
+id        = "azure-sdk-net-diagnostics"
+type      = "webpage"
+title     = "Azure SDK diagnostics"
+publisher = "Azure SDK for .NET (GitHub)"
+url       = "https://github.com/Azure/azure-sdk-for-net/blob/main/sdk/core/Azure.Core/samples/Diagnostics.md"
+accessed  = "2026-12-23"
+tier      = 1
+stability = "living"
+note      = "tracing of the messaging libraries is experimental and needs AZURE_EXPERIMENTAL_ENABLE_ACTIVITY_SOURCE"
+
+[[source]]
+id        = "ms-cosmos-sdk-observability"
+type      = "webpage"
+title     = "Azure Cosmos DB SDK observability"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/sdk-observability"
+accessed  = "2026-12-23"
+tier      = 1
+stability = "living"
+note      = "distributed tracing is off by default in the released .NET SDK; a span carries the request charge"
+
+[[source]]
+id        = "ms-cosmos-emulator-linux"
+type      = "webpage"
+title     = "Linux-based emulator - vNext"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/emulator-linux"
+accessed  = "2026-12-23"
+tier      = 1
+stability = "living"
+note      = "no bulk execution with the .NET SDK, no range or composite indexes yet, no request units yet"
+
+[[source]]
+id        = "otel-otlp-exporter"
+type      = "webpage"
+title     = "OTLP Exporter Configuration"
+publisher = "OpenTelemetry"
+url       = "https://opentelemetry.io/docs/languages/sdk-configuration/otlp-exporter/"
+accessed  = "2026-12-23"
+tier      = 1
+stability = "living"
+note      = "the default endpoint is localhost, port 4317 for gRPC and 4318 for HTTP"
+
+[[source]]
+id        = "nuget-opentelemetry-api"
+type      = "webpage"
+title     = "OpenTelemetry.Api 1.21.0"
+publisher = "NuGet"
+url       = "https://www.nuget.org/packages/OpenTelemetry.Api/1.21.0"
+accessed  = "2026-12-23"
+tier      = 1
+stability = "living"
+note      = "depends on System.Diagnostics.DiagnosticSource 11.0.0 also for net10.0; 1.20.1 depends on 10.0.0"
