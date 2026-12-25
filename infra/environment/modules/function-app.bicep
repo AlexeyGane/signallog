@@ -87,8 +87,29 @@ var cosmosDataContributorRoleId = '00000000-0000-0000-0000-000000000002'
 var cosmosDataReaderRoleId = '00000000-0000-0000-0000-000000000001'
 var cosmosDataRoleId = cosmosDataRole == 'reader' ? cosmosDataReaderRoleId : cosmosDataContributorRoleId
 
+var samplingSettings = 'AzureFunctionsJobHost__logging__applicationInsights__samplingSettings'
+
 // Each app keeps its packages in its own container, so two apps never overwrite each other's package
 var deploymentContainerName = 'deploy-${name}'
+
+// What reaches Application Insights (ADR 0007 revision 1). App settings, not host.json: a local run under Aspire keeps
+// all its telemetry (ADR 0028), and the owner can change one for a while without a deployment. A setting
+// AzureFunctionsJobHost__<path> overrides the value of that path in host.json [ms-functions-host-json]
+var telemetrySettings = [
+  // The code of the app and the host log warnings and errors; exceptions are errors
+  { name: 'Logging__LogLevel__Default', value: 'Warning' }
+  { name: 'AzureFunctionsJobHost__logging__logLevel__default', value: 'Warning' }
+  // The host writes the request of each invocation and the counts per function at Information
+  // [ms-functions-configure-monitoring]
+  { name: 'AzureFunctionsJobHost__logging__logLevel__Host.Results', value: 'Information' }
+  { name: 'AzureFunctionsJobHost__logging__logLevel__Host.Aggregator', value: 'Information' }
+  // Only requests are sampled, so an exception, a warning or a dead-letter event is never dropped
+  { name: '${samplingSettings}__includedTypes', value: 'Request' }
+  // Requests per second that each instance keeps, and how soon it adapts to a new rate of invocations
+  { name: '${samplingSettings}__maxTelemetryItemsPerSecond', value: '0.5' }
+  { name: '${samplingSettings}__evaluationInterval', value: '00:00:15' }
+  { name: '${samplingSettings}__samplingPercentageDecreaseTimeout', value: '00:00:15' }
+]
 
 var receiverParts = split(serviceBusReceiverSubscription, '/')
 
@@ -164,6 +185,7 @@ resource site 'Microsoft.Web/sites@2024-11-01' = {
           // Telemetry is accepted only with the identity of the app (Monitoring Metrics Publisher)
           { name: 'APPLICATIONINSIGHTS_AUTHENTICATION_STRING', value: 'Authorization=AAD' }
         ],
+        telemetrySettings,
         appSettings
       )
     }

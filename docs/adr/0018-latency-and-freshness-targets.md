@@ -90,7 +90,7 @@ The User Story "Latency and freshness baseline" runs this procedure once the Azu
 
 1. Deploy the current `main` to `dev` with replay as the only source and trace sampling **off**.
 2. Run replay for 24 hours, including at least one session open and close per product.
-3. Record p50, p95 and p99 of `signallog.tick.age_seconds` at storage (PERF-02) and of the browser render metric (PERF-01), separately for warm periods and for the first tick after an idle period (cold start).
+3. Record p50, p95 and p99 of the age of a tick at storage (PERF-02), from the documents in Cosmos DB (`_ts` minus `eventTimeUtc`, to the second), because Azure Monitor keeps no percentiles of `signallog.tick.age_seconds` ([0007](0007-observability.md#telemetry-in-prod-revision-1)), and of the browser render metric (PERF-01), separately for warm periods and for the first tick after an idle period (cold start).
 4. Per product, record the distribution of gaps between consecutive ticks during sessions. For live sources, use their observed gaps; for replay, the configured interval.
 5. Set each target:
    - Latency: observed p95 × 1.5, rounded up to the next 0.5 s; p99 likewise from observed p99. If the result is worse than the provisional value, investigate before accepting it.

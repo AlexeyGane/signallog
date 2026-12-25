@@ -146,6 +146,8 @@ The latency target of [NFR-PERF-02](../requirements/nfr.md#nfr-perf-02) (p95 ≤
 
 The means include cold starts. Telemetry is the billed size of the requests and log records that belong to an execution. One tick writes about **16 KB**, most of it log records (7.5 per execution in the ingress, 4 in the ingestion). The adapter and the records of the hosts that belong to no tick come on top.
 
+*Changed 2026-12-25: this is the volume before revision 1 of [0007](0007-observability.md#telemetry-in-prod-revision-1), which took the log records of each tick out of `prod` ahead of packing. The volume no longer grows with the rate of ticks, so points 2 and 3 below describe the state before it.*
+
 **Prices**, Sweden Central, pay as you go:[^azure-retail-prices]
 
 | Meter | Free per month | Then |
@@ -169,6 +171,8 @@ How the table is computed:
 - **One tick per message:** 1 call, 2 executions and 3 Service Bus operations per tick.
 - **Packed:** 4 calls, up to 9 executions (4 in the ingress, up to 4 in the ingestion, 1 in the adapter) and 12 Service Bus operations per second, with the default interval of 250 ms.
 - **Execution time is the same in both columns, USD 5.80.** Flex Consumption bills the memory of an instance while it executes, for at least 1,000 ms at a time.[^ms-flex-consumption-plan] At one request per second or more an instance is busy all the time, packed or not. The estimate is one busy instance per app, 512 MB for adapters and ingress and 2,048 MB for the ingestion, as in [0024](0024-public-demo-and-cost-guard.md#cost). With 512 MB for the ingestion it would be USD 1.60, and the packed total about USD 2.
+
+  *Measured 2026-12-25, last 7 days:* the memory working set[^ms-functions-monitoring-reference] of the ingestion on 2,048 MB peaked at 581 MB, that of the adapters on 512 MB at 587 MB, without failures. An instance has 272 MB for the platform on top of its size,[^ms-flex-consumption-plan] so 784 MB on the smallest one. The ingestion therefore fits at the rates sent so far, up to 12 ticks per minute; neither memory nor execution time on a quarter of a core is measured at 5 ticks per second.
 
 What follows:
 
@@ -240,4 +244,5 @@ Follow-up work, in this order: packing and the telemetry of the hot path; the ge
 [^ms-cosmos-free-tier]: [Microsoft Learn, Lifetime free tier of Azure Cosmos DB](../references/index.md#ms-cosmos-free-tier).
 [^ms-cosmos-ttl]: [Microsoft Learn, Time to live in Azure Cosmos DB](../references/index.md#ms-cosmos-ttl).
 [^ms-flex-consumption-plan]: [Microsoft Learn, Azure Functions Flex Consumption plan hosting](../references/index.md#ms-flex-consumption-plan), section Billing.
+[^ms-functions-monitoring-reference]: [Microsoft Learn, Azure Functions monitoring data reference](../references/index.md#ms-functions-monitoring-reference), section Metrics.
 [^azure-retail-prices]: [Microsoft Azure, Retail Prices API](../references/index.md#azure-retail-prices), region `swedencentral`, price type Consumption, in USD.

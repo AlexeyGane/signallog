@@ -59,6 +59,8 @@ Microsoft documents the integration of Azure Functions without a preview notice;
 
 The function apps call `AddObservability()` from `SignalLog.Observability`, the shared project that [0007](0007-observability.md) planned for this. It registers OpenTelemetry for traces, metrics and logs **only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set**, and Aspire sets that variable. The check matters: without the variable, an OTLP exporter sends to `localhost`,[^otel-otlp-exporter] so an exporter in `prod` would fail on every batch.
 
+*Changed 2026-12-25: in `prod`, where that variable is not set, `AddObservability()` now sends the metrics of SignalLog to Azure Monitor, and nothing else ([0007](0007-observability.md#telemetry-in-prod-revision-1)). A local run is as before and shows the same metrics in the dashboard.*
+
 A project of its own from the template *Service Defaults* was not added:
 
 - The template also adds service discovery, health checks and a retry policy to every `HttpClient`.[^aspire-service-defaults] They would work in `prod` as well and change how the adapter behaves there.

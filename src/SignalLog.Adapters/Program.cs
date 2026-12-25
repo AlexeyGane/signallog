@@ -19,7 +19,7 @@ FunctionsApplicationBuilder builder = FunctionsApplication.CreateBuilder(args);
 // Local runs only: the host window is titled with the path of dotnet; the project name tells the windows apart
 LocalConsole.SetTitle(typeof(Program).Assembly);
 
-// Under Aspire only: traces, metrics and logs over OTLP; without the endpoint of Aspire nothing is added (ADR 0028)
+// Under Aspire: traces, metrics and logs over OTLP (ADR 0028); in Azure: the metrics to Azure Monitor (ADR 0007)
 builder.AddObservability();
 
 const string ingressBaseAddress = $"{AppSettings.Ingress}__{nameof(IngressOptions.BaseAddress)}";
@@ -42,6 +42,7 @@ builder.Services
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(new ReplayOptions());
+builder.Services.AddSingleton<AdapterMetrics>();
 
 // The business day calendars of the reference data (ADR 0025): one point read per calendar a day, through the Cosmos DB
 // account from its section (AppSettings.Cosmos), the emulator locally and the managed identity in Azure

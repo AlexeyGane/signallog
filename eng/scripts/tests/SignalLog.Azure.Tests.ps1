@@ -878,6 +878,14 @@ Describe 'Query API (AB#80)' {
         $apiCall | Should -Match 'instanceMemoryMB: 512'
     }
 
+    It 'sets the targets and the buckets of the age of a tick as app settings of the ingestion (ADR 0007)' {
+        $ingestionCall = Get-ModuleCall 'ingestion' 'function-app.bicep'
+        foreach ($name in @('WarmTarget', 'ColdStartTarget')) {
+            $ingestionCall | Should -Match "name: 'TickAge__$name', value: '\d{2}:\d{2}:\d{2}'"
+        }
+        $ingestionCall | Should -Match "name: 'TickAge__BucketBounds', value: '[\d., ]+'"
+    }
+
     It 'runs the API on at most two instances, with only the reader role on the database (ADR 0005)' {
         $apiCall | Should -Match "name: apiName"
         $name = "var apiName = 'func-\$\{workload\}-api-\$\{environment\}-\$\{suffix\}'"
@@ -1031,13 +1039,91 @@ Describe 'API Management (AB#67)' {
         $prodParameters | Should -Match "param ingestionApiClientId = '[0-9a-f-]{36}'"
         $prodParameters | Should -Not -Match "param ingestionApiClientId = '00000000-0000-0000-0000-000000000000'"
     }
+}
 
-    It 'keeps the HTTP calls of completing messages out of the logs of the ingestion in Azure (ADR 0007)' {
-        $ingestionCall | Should -Match "name: 'Logging__LogLevel__System.Net.Http.HttpClient', value: 'Warning'"
+Describe 'Telemetry of the function apps in Azure (ADR 0007 revision 1)' {
+    BeforeAll {
+        # Name and value of each app setting in a piece of Bicep
+        function Get-Setting([string] $Text) {
+            $settings = @{}
+            [regex]::Matches($Text, "name: '([^']+)', value: '([^']*)'") |
+                ForEach-Object { $settings[$_.Groups[1].Value] = $_.Groups[2].Value }
+
+            return $settings
+        }
+        $telemetry = Get-Setting ([regex]::Match($functionApp, '(?s)var telemetrySettings = \[.+?\n\]').Value)
+        $hostLevel = 'AzureFunctionsJobHost__logging__logLevel__'
+        $sampling = '${samplingSettings}__'
+        $apps = @{}
+        foreach ($name in @('ingress', 'ingestion', 'adapters', 'api')) {
+            $apps[$name] = [regex]::Match($environmentTemplate,
+                "(?s)module $name 'modules/function-app.bicep' = \{.+?\n\}").Value
+        }
     }
 
-    It 'keeps the HTTP calls to the gateway out of the logs of the adapters in Azure (AB#69)' {
-        $adaptersCall | Should -Match "name: 'Logging__LogLevel__System.Net.Http.HttpClient', value: 'Warning'"
+    It 'gives the settings to every function app' {
+        $functionApp | Should -Match '(?s)appSettings: concat\(.+?\],\s+telemetrySettings,\s+appSettings\s+\)'
+        $functionApp |
+            Should -Match "samplingSettings = 'AzureFunctionsJobHost__logging__applicationInsights__samplingSettings'"
+    }
+
+    It 'writes warnings and errors only, apart from the requests and the counts of the host' {
+        $telemetry['Logging__LogLevel__Default'] | Should -Be 'Warning'
+        $telemetry["${hostLevel}default"] | Should -Be 'Warning'
+        $telemetry["${hostLevel}Host.Results"] | Should -Be 'Information'
+        $telemetry["${hostLevel}Host.Aggregator"] | Should -Be 'Information'
+    }
+
+    It 'samples only requests, so exceptions, warnings and dead-letter events are never dropped' {
+        $telemetry["${sampling}includedTypes"] | Should -BeExactly 'Request'
+        $telemetry.Keys | Should -Not -Contain "${sampling}excludedTypes"
+        [double]::Parse($telemetry["${sampling}maxTelemetryItemsPerSecond"], [cultureinfo]::InvariantCulture) |
+            Should -BeLessOrEqual 1
+        [timespan]$telemetry["${sampling}evaluationInterval"] | Should -BeLessOrEqual ([timespan]'00:01:00')
+    }
+
+    It 'sets no lower level for <_>, which would log a record per tick' -ForEach @('ingress', 'ingestion', 'adapters') {
+        $apps[$_] | Should -Match 'instanceMemoryMB'
+        $apps[$_] | Should -Not -Match 'LogLevel'
+    }
+
+    It 'keeps the request units of the reads of bars in the logs of the API, and nothing of each poll of prices' {
+        $levels = @((Get-Setting $apps['api']).Keys | Where-Object { $_ -match 'LogLevel' })
+        $levels.Count | Should -Be 3
+        $levels | Should -Contain "${hostLevel}Function.GetBars.User"
+        $levels | Should -Contain "${hostLevel}Function.GetBarSeries.User"
+        $levels | Should -Contain 'Logging__LogLevel__SignalLog.Api'
+    }
+
+    It 'leaves host.json alone, so a local run under Aspire keeps all its telemetry (ADR 0028)' {
+        foreach ($app in @('Ingress', 'Ingestion', 'Adapters', 'Api')) {
+            $hostFile = Get-Content -Raw -LiteralPath (Join-Path -Path $root -ChildPath "src/SignalLog.$app/host.json")
+            $names = ($hostFile | ConvertFrom-Json).PSObject.Properties.Name
+            $names | Should -Not -Contain 'logging'
+            $names | Should -Not -Contain 'telemetryMode'
+        }
+    }
+}
+
+Describe 'The .NET packages of the function apps' {
+    It 'stay on the major version of .NET that the apps run on' {
+        $dotnet = [int][regex]::Match($functionApp, "version: '(\d+)\.0'").Groups[1].Value
+        $packages = Get-Content -Raw -LiteralPath (Join-Path -Path $root -ChildPath 'Directory.Packages.props')
+        $pattern = 'Include="((?:Microsoft\.Extensions|Microsoft\.Bcl|System)\.[^"]+)" Version="(\d+)\.'
+        $found = @([regex]::Matches($packages, $pattern) |
+                Where-Object { $_.Groups[1].Value -notlike '*.Testing' })
+        $found.Count | Should -BeGreaterThan 0
+        foreach ($package in $found) {
+            [int]$package.Groups[2].Value | Should -BeLessOrEqual $dotnet -Because $package.Groups[1].Value
+        }
+    }
+
+    It 'get no pull request of Dependabot for the next major version' {
+        $dependabot = Get-Content -Raw -LiteralPath (Join-Path -Path $root -ChildPath '.github/dependabot.yml')
+        foreach ($name in @('Microsoft.Extensions.*', 'Microsoft.Bcl.*', 'System.*')) {
+            $dependabot | Should -Match ('dependency-name: "' + [regex]::Escape($name) +
+                '"\s+update-types: \["version-update:semver-major"\]')
+        }
     }
 }
 
@@ -1119,23 +1205,18 @@ Describe 'Test-TickTelemetry' {
         $ingestion = @(
             [pscustomobject]@{
                 itemType = 'request'; role = 'func-signallog-ingestion-prod-kftewi'; operation_Id = $traceId
-                what     = 'PersistTick'
-            }
-            [pscustomobject]@{
-                itemType = 'trace'; role = 'func-signallog-ingestion-prod-kftewi'; operation_Id = $traceId
-                what     = "Stored tick $tickId of NDEX.TFM.2026-12 in trace $traceId"
+                what     = 'PersistTick'; success = 'True'
             }
         )
         $ingress = [pscustomobject]@{
             itemType = 'request'; role = 'func-signallog-ingress-prod-kftewi'; operation_Id = $traceId
-            what     = 'IngestTick'
+            what     = 'IngestTick'; success = 'True'
         }
     }
 
     It 'is not complete while only the ingestion has sent its telemetry' {
         $result = Test-TickTelemetry -Rows $ingestion -TickId $tickId -TraceId $traceId
         $result.Stored | Should -BeTrue
-        $result.InTrace | Should -BeTrue
         $result.IngressRequest | Should -BeFalse
         $result.Complete | Should -BeFalse
     }
@@ -1145,13 +1226,25 @@ Describe 'Test-TickTelemetry' {
         $result.Complete | Should -BeTrue
     }
 
-    It 'is not complete when the tick is stored in another operation' {
-        $other = @($ingestion[1] | Select-Object -Property * -ExcludeProperty operation_Id) |
-            Select-Object -Property *, @{ Name = 'operation_Id'; Expression = { 'another' } }
-        $result = Test-TickTelemetry -Rows (@($other) + $ingress) -TickId $tickId -TraceId $traceId
-        $result.Stored | Should -BeTrue
-        $result.InTrace | Should -BeFalse
-        $result.StoredIn | Should -Be 'another'
+    It 'is not stored when the request of the ingestion <Case>' -ForEach @(
+        @{ Case = 'is in another trace'; Property = 'operation_Id'; Value = 'another' }
+        @{ Case = 'failed'; Property = 'success'; Value = 'False' }
+    ) {
+        $other = $ingestion[0].PSObject.Copy()
+        $other.$Property = $Value
+        $result = Test-TickTelemetry -Rows @($other, $ingress) -TickId $tickId -TraceId $traceId
+        $result.Stored | Should -BeFalse
+        $result.Complete | Should -BeFalse
+    }
+
+    It 'is not stored when the ingestion dead-lettered it, although its request succeeded' {
+        $warning = [pscustomobject]@{
+            itemType = 'trace'; role = 'func-signallog-ingestion-prod-kftewi'; operation_Id = $traceId
+            what     = "Dead-lettered message $tickId, which breaks the contract: /data: Required"; success = $null
+        }
+        $result = Test-TickTelemetry -Rows ($ingestion + $ingress + $warning) -TickId $tickId -TraceId $traceId
+        $result.DeadLettered | Should -BeTrue
+        $result.Stored | Should -BeFalse
         $result.Complete | Should -BeFalse
     }
 
