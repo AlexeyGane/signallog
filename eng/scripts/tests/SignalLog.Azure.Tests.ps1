@@ -1067,6 +1067,14 @@ Describe 'Telemetry of the function apps in Azure (ADR 0007 revision 1)' {
             Should -Match "samplingSettings = 'AzureFunctionsJobHost__logging__applicationInsights__samplingSettings'"
     }
 
+    It 'gives no app setting a name over 100 characters, with which App Service refuses later changes' {
+        $prefix = [regex]::Match($functionApp, "var samplingSettings = '([^']+)'").Groups[1].Value
+        $names = [regex]::Matches("$functionApp`n$environmentTemplate", "\{ name: '([^']+)', value: ") |
+            ForEach-Object { $_.Groups[1].Value.Replace('${samplingSettings}', $prefix) }
+        $names | Should -Contain "${prefix}__maxTelemetryItemsPerSecond"
+        $names | Where-Object { $_.Length -gt 100 } | Should -BeNullOrEmpty
+    }
+
     It 'writes warnings and errors only, apart from the requests and the counts of the host' {
         $telemetry['Logging__LogLevel__Default'] | Should -Be 'Warning'
         $telemetry["${hostLevel}default"] | Should -Be 'Warning'

@@ -97,7 +97,7 @@ With way 1 the worker must not call `UseFunctionsWorkerDefaults()`, which the do
 **Limits:**
 
 - The request of a failed invocation can be missing, because the sampling does not look at the result. Its exception and its error record are always there, with the same operation ID.
-- The first requests after a start are all written; the sampling adapts within about a minute.
+- The first requests after a start are all written; the sampling adapts within about two minutes. *Corrected 2026-12-25: the earlier text said "within about a minute". The app setting that shortened this time had a name of 104 characters, and with a name over 100 characters App Service refuses every change of the app settings in the portal, so it was removed.*
 - Many errors are many records: a fault in every invocation at 5 ticks per second can still reach the daily limit. The alert on the failure rate, listed under *Alerts*, is meant for that case; it is not built yet.
 
 ### Consequences
