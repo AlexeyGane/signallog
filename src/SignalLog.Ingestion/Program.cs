@@ -22,6 +22,22 @@ builder.Services.AddSingleton<ITickStore>(static services => services.CreateCosm
     static (client, databaseName) => new CosmosTickStore(client, databaseName)));
 builder.Services.AddSingleton<TickPersistenceHandler>();
 builder.Services.AddSingleton(TimeProvider.System);
+
+const string warmTarget = $"{AppSettings.TickAge}__{nameof(TickAgeOptions.WarmTarget)}";
+const string coldStartTarget = $"{AppSettings.TickAge}__{nameof(TickAgeOptions.ColdStartTarget)}";
+const string bucketBounds = $"{AppSettings.TickAge}__{nameof(TickAgeOptions.BucketBounds)}";
+const string targetsMessage =
+    $"The app settings {warmTarget} and {coldStartTarget} must be positive time spans, the second one longer.";
+const string boundsMessage =
+    $"The app setting {bucketBounds} must be positive, increasing seconds, such as 0.1, 0.5, 1.";
+
+// Checked at start, not at the first tick: a wrong setting of a metric must not send ticks to the dead-letter queue
+builder.Services
+    .AddOptions<TickAgeOptions>()
+    .BindConfiguration(AppSettings.TickAge)
+    .Validate(static options => options.HasValidTargets(), targetsMessage)
+    .Validate(static options => options.HasValidBucketBounds(), boundsMessage)
+    .ValidateOnStart();
 builder.Services.AddSingleton<IngestionMetrics>();
 
 builder.Build().Run();

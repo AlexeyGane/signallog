@@ -142,7 +142,7 @@ The function apps write warnings, errors and exceptions, a sample of their reque
 | `signallog.adapter.ticks` | none | Ticks published |
 | `signallog.ingress.ticks` | `outcome` | `Accepted`, `Invalid`, `UnsupportedMediaType` |
 | `signallog.ingestion.ticks` | `outcome` | `Stored`, `Duplicate`, `Invalid` (dead-lettered) |
-| `signallog.tick.age_seconds` | `target` | `2s`, `10s`, `over` |
+| `signallog.tick.age_seconds` | `target` | The target that the age met: `warm`, `cold-start`, `over` |
 
 Ticks per minute at each hop:
 
@@ -158,9 +158,19 @@ Share of ticks per target ([NFR-PERF-02](../docs/requirements/nfr.md#nfr-perf-02
 customMetrics
 | where name == "signallog.tick.age_seconds"
 | extend target = tostring(customDimensions.target)
-| summarize ticks = sum(valueCount), in2s = sumif(valueCount, target == "2s"), in10s = sumif(valueCount, target != "over")
-| extend percentIn2s = round(100.0 * in2s / ticks, 1), percentIn10s = round(100.0 * in10s / ticks, 1)
+| summarize ticks = sum(valueCount), inWarm = sumif(valueCount, target == "warm"), inColdStart = sumif(valueCount, target != "over")
+| extend percentInWarm = round(100.0 * inWarm / ticks, 1), percentInColdStart = round(100.0 * inColdStart / ticks, 1)
 ```
+
+The targets and the buckets are app settings of the ingestion:
+
+| App setting | Value in `prod` | Meaning |
+|---|---|---|
+| `TickAge__WarmTarget` | `00:00:02` | The longest age with the tag `warm` |
+| `TickAge__ColdStartTarget` | `00:00:10` | The longest age with the tag `cold-start`; an older tick gets `over` |
+| `TickAge__BucketBounds` | `0.05, 0.1, 0.25, 0.5, 1, 5, 30, 60` | Upper bounds of the buckets in seconds, shown in the Aspire dashboard. Both targets are added to them. Application Insights does not keep buckets |
+
+You may change them in the portal without a deployment. Each change restarts the app, and the next deployment of the infrastructure restores the values of `main.bicep`. The app does not start with a wrong value, and the ticks wait in the subscription. The tag of a tick stored before the change follows the old targets, so do not compare the shares across a change.
 
 Size of the telemetry per day in MB, against the limit of 100 MB (`logDailyCapGb` in `prod.bicepparam`):
 

@@ -38,7 +38,7 @@ A price tick crosses six hops: adapter → API Management → ingress function �
 | Signal | Source | Use |
 |---|---|---|
 | Distributed trace | W3C `traceparent` propagated from the adapter, through APIM and the ingress function, into Service Bus application properties, and picked up by the ingestion function | End-to-end view of one tick |
-| `signallog.tick.age_seconds` (histogram) | Ingestion: `now − eventTimeUtc` when a tick is stored for the first time, with the tag `target`: `2s`, `10s` or `over` (revision 1) | NFR latency target |
+| `signallog.tick.age_seconds` (histogram) | Ingestion: `now − eventTimeUtc` when a tick is stored for the first time, with the tag `target`: `warm`, `cold-start` or `over` (revision 1) | NFR latency target |
 | `signallog.adapter.ticks`, `signallog.ingress.ticks`, `signallog.ingestion.ticks` (counters, revision 1) | Ticks published; ticks accepted or refused; ticks stored, already stored or dead-lettered. The last two carry the tag `outcome` | Rate per hop, and where ticks get lost |
 | `signallog.instrument.staleness_seconds` (gauge) | Admin API from heartbeats ([0013](0013-adapter-control-plane.md)) | Freshness alert during trading hours |
 | Adapter heartbeat | `adapter-heartbeats` topic | Adapter liveness vs. data flowing |
@@ -92,7 +92,7 @@ The log levels and the sampling are app settings in `function-app.bicep`, not va
 
 With way 1 the worker must not call `UseFunctionsWorkerDefaults()`, which the documentation shows for the exporter. The method tells the host to stop sending telemetry on behalf of the worker.[^gh-functions-worker-opentelemetry] The host is what sends the exceptions of the functions, so they would be lost. A unit test checks this.
 
-**No percentiles.** Azure Monitor reduces a histogram to minimum, maximum, average, sum and count.[^ms-appinsights-otel-add-modify] A p95 cannot be read from it, so each age carries the target of [NFR-PERF-02](../requirements/nfr.md#nfr-perf-02) that it met, and a query divides the counts.
+**No percentiles.** Azure Monitor reduces a histogram to minimum, maximum, average, sum and count.[^ms-appinsights-otel-add-modify] A p95 cannot be read from it, so each age carries the target of [NFR-PERF-02](../requirements/nfr.md#nfr-perf-02) that it met, and a query divides the counts. The seconds of both targets and the buckets of the histogram depend on the hardware and the implementation, so they are app settings of the ingestion (`TickAge__…`, `infra/README.md`, section *Telemetry*), and the tag names the target instead of its seconds.
 
 **Limits:**
 

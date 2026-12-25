@@ -878,6 +878,14 @@ Describe 'Query API (AB#80)' {
         $apiCall | Should -Match 'instanceMemoryMB: 512'
     }
 
+    It 'sets the targets and the buckets of the age of a tick as app settings of the ingestion (ADR 0007)' {
+        $ingestionCall = Get-ModuleCall 'ingestion' 'function-app.bicep'
+        foreach ($name in @('WarmTarget', 'ColdStartTarget')) {
+            $ingestionCall | Should -Match "name: 'TickAge__$name', value: '\d{2}:\d{2}:\d{2}'"
+        }
+        $ingestionCall | Should -Match "name: 'TickAge__BucketBounds', value: '[\d., ]+'"
+    }
+
     It 'runs the API on at most two instances, with only the reader role on the database (ADR 0005)' {
         $apiCall | Should -Match "name: apiName"
         $name = "var apiName = 'func-\$\{workload\}-api-\$\{environment\}-\$\{suffix\}'"

@@ -1,5 +1,7 @@
 using System.Diagnostics.Metrics;
 
+using Microsoft.Extensions.Options;
+
 namespace SignalLog.Ingestion.Core;
 
 /// <summary>
@@ -21,50 +23,50 @@ public sealed class IngestionMetrics
     public const string OutcomeTag = "outcome";
 
     /// <summary>
-    /// Tag with the target that the age met: <see cref="WithinTarget"/>, <see cref="WithinColdStartTarget"/> or
-    /// <see cref="OverTarget"/>. Azure Monitor keeps the count, sum, minimum and maximum of a histogram but not its
-    /// buckets, so a percentile cannot be read from it; the share of ticks per tag value can.
+    /// Tag with the target that the age met: <see cref="WithinWarmTarget"/>, <see cref="WithinColdStartTarget"/> or
+    /// <see cref="OverTargets"/>. Azure Monitor keeps the count, sum, minimum and maximum of a histogram but not its
+    /// buckets, so a percentile cannot be read from it; the share of ticks per tag value can. The values name the
+    /// target and not its seconds, because the seconds are a setting.
     /// </summary>
     public const string TargetTag = "target";
 
-    /// <summary>The age is at most <see cref="Target"/>.</summary>
-    public const string WithinTarget = "2s";
-
-    /// <summary>The age is over <see cref="Target"/> and at most <see cref="ColdStartTarget"/>.</summary>
-    public const string WithinColdStartTarget = "10s";
-
-    /// <summary>The age is over <see cref="ColdStartTarget"/>.</summary>
-    public const string OverTarget = "over";
-
-    /// <summary>95 % of ticks are stored within this time while the apps are warm (NFR-PERF-02).</summary>
-    public static readonly TimeSpan Target = TimeSpan.FromSeconds(2);
-
-    /// <summary>99 % of ticks are stored within this time, cold starts included (NFR-PERF-02).</summary>
-    public static readonly TimeSpan ColdStartTarget = TimeSpan.FromSeconds(10);
+    /// <summary>The age is at most <see cref="TickAgeOptions.WarmTarget"/>.</summary>
+    public const string WithinWarmTarget = "warm";
 
     /// <summary>
-    /// Upper bounds of the buckets of the age, in seconds, with both targets among them. The default bounds start with
-    /// 5, made for milliseconds, so the Aspire dashboard would show every age under 5 seconds as 5.
+    /// The age is over <see cref="TickAgeOptions.WarmTarget"/> and at most
+    /// <see cref="TickAgeOptions.ColdStartTarget"/>.
     /// </summary>
-    private static readonly double[] AgeBounds =
-        [0.05, 0.1, 0.25, 0.5, 1, Target.TotalSeconds, 5, ColdStartTarget.TotalSeconds, 30, 60];
+    public const string WithinColdStartTarget = "cold-start";
+
+    /// <summary>The age is over <see cref="TickAgeOptions.ColdStartTarget"/>.</summary>
+    public const string OverTargets = "over";
 
     private readonly Counter<long> _ticks;
     private readonly Histogram<double> _tickAge;
+    private readonly TimeSpan _warmTarget;
+    private readonly TimeSpan _coldStartTarget;
 
-    /// <summary>Creates the instruments with the meter factory of the host.</summary>
-    public IngestionMetrics(IMeterFactory meterFactory)
+    /// <summary>Creates the instruments with the meter factory of the host and the settings of the age.</summary>
+    public IngestionMetrics(IMeterFactory meterFactory, IOptions<TickAgeOptions> ageOptions)
     {
         ArgumentNullException.ThrowIfNull(meterFactory);
+        ArgumentNullException.ThrowIfNull(ageOptions);
+
+        TickAgeOptions age = ageOptions.Value;
+        _warmTarget = age.WarmTarget;
+        _coldStartTarget = age.ColdStartTarget;
 
         Meter meter = meterFactory.Create(MeterName);
         _ticks = meter.CreateCounter<long>(TicksName, "{tick}", "Ticks stored, already stored or dead-lettered.");
+
+        // The default bounds of .NET are made for milliseconds: the first one would be 5 seconds here
         _tickAge = meter.CreateHistogram(
             TickAgeName,
             "s",
             "Age of a tick when it is stored.",
             tags: null,
-            new InstrumentAdvice<double> { HistogramBucketBoundaries = AgeBounds });
+            new InstrumentAdvice<double> { HistogramBucketBoundaries = age.GetHistogramBounds() });
     }
 
     /// <summary>Counts one handled message.</summary>
@@ -79,13 +81,13 @@ public sealed class IngestionMetrics
         _tickAge.Record(age.TotalSeconds, new KeyValuePair<string, object?>(TargetTag, SelectTarget(age)));
     }
 
-    private static string SelectTarget(TimeSpan age)
+    private string SelectTarget(TimeSpan age)
     {
-        if (age <= Target)
+        if (age <= _warmTarget)
         {
-            return WithinTarget;
+            return WithinWarmTarget;
         }
 
-        return age <= ColdStartTarget ? WithinColdStartTarget : OverTarget;
+        return age <= _coldStartTarget ? WithinColdStartTarget : OverTargets;
     }
 }

@@ -1,5 +1,7 @@
 using System.Diagnostics.Metrics;
 
+using Microsoft.Extensions.Options;
+
 using SignalLog.Ingestion.Core;
 using SignalLog.Testing;
 
@@ -15,7 +17,7 @@ public sealed class IngestionMetricsTests
     public void Each_message_is_counted_with_its_outcome(PersistOutcome outcome, string tags)
     {
         using MetricRecorder recorder = new();
-        IngestionMetrics metrics = new(recorder);
+        IngestionMetrics metrics = new(recorder, Options.Create(new TickAgeOptions()));
 
         metrics.Record(outcome);
 
@@ -24,9 +26,9 @@ public sealed class IngestionMetricsTests
             Assert.Single(recorder.Measurements));
     }
 
-    // With the default bounds the Aspire dashboard shows every age under 5 seconds as 5
+    // With the default bounds of .NET the Aspire dashboard shows every age under 5 seconds as 5
     [Fact]
-    public void The_buckets_of_the_age_separate_the_targets()
+    public void The_buckets_of_the_age_come_from_the_settings()
     {
         IReadOnlyList<double>? bounds = null;
         using MetricRecorder recorder = new();
@@ -40,25 +42,33 @@ public sealed class IngestionMetricsTests
         };
         listener.Start();
 
-        IngestionMetrics metrics = new(recorder);
+        TickAgeOptions options = new()
+        {
+            WarmTarget = TimeSpan.FromSeconds(3),
+            ColdStartTarget = TimeSpan.FromSeconds(7),
+            BucketBounds = "0.2, 5, 20",
+        };
+        IngestionMetrics metrics = new(recorder, Options.Create(options));
         metrics.RecordAge(TimeSpan.Zero);
 
-        Assert.NotNull(bounds);
-        Assert.Contains(IngestionMetrics.Target.TotalSeconds, bounds);
-        Assert.Contains(IngestionMetrics.ColdStartTarget.TotalSeconds, bounds);
-        Assert.True(bounds[0] < 1);
+        Assert.Equal([0.2, 3, 5, 7, 20], bounds);
     }
 
     [Theory]
-    [InlineData(0.4, "target=2s")]
-    [InlineData(2, "target=2s")]
-    [InlineData(2.001, "target=10s")]
-    [InlineData(10, "target=10s")]
-    [InlineData(10.001, "target=over")]
+    [InlineData(0.4, "target=warm")]
+    [InlineData(3, "target=warm")]
+    [InlineData(3.001, "target=cold-start")]
+    [InlineData(7, "target=cold-start")]
+    [InlineData(7.001, "target=over")]
     public void The_age_names_the_target_that_it_met(double seconds, string tags)
     {
         using MetricRecorder recorder = new();
-        IngestionMetrics metrics = new(recorder);
+        TickAgeOptions options = new()
+        {
+            WarmTarget = TimeSpan.FromSeconds(3),
+            ColdStartTarget = TimeSpan.FromSeconds(7),
+        };
+        IngestionMetrics metrics = new(recorder, Options.Create(options));
 
         metrics.RecordAge(TimeSpan.FromSeconds(seconds));
 

@@ -196,6 +196,10 @@ module ingestion 'modules/function-app.bicep' = {
       serviceBusNamespaceSetting
       { name: 'Cosmos__AccountEndpoint', value: database.outputs.endpoint }
       { name: 'Cosmos__DatabaseName', value: database.outputs.databaseName }
+      // The metric of the age of a tick: the targets of NFR-PERF-02 and the buckets in seconds (ADR 0007)
+      { name: 'TickAge__WarmTarget', value: '00:00:02' }
+      { name: 'TickAge__ColdStartTarget', value: '00:00:10' }
+      { name: 'TickAge__BucketBounds', value: '0.05, 0.1, 0.25, 0.5, 1, 5, 30, 60' }
     ]
     serviceBusNamespaceName: messaging.outputs.name
     serviceBusReceiverSubscription: '${messaging.outputs.topicName}/persist'
