@@ -18,9 +18,13 @@ namespace SignalLog.Ingress;
 /// hands the request to <see cref="TickIngressHandler"/> and turns its outcome into the HTTP answer.
 /// </summary>
 /// <remarks>Created by the Functions host for each invocation.</remarks>
-public sealed partial class IngestTick(TickIngressHandler ingressHandler, ILogger<IngestTick> logger)
+public sealed partial class IngestTick(
+    TickIngressHandler ingressHandler,
+    IngressMetrics metrics,
+    ILogger<IngestTick> logger)
 {
     private readonly TickIngressHandler _ingressHandler = ingressHandler;
+    private readonly IngressMetrics _metrics = metrics;
     private readonly ILogger<IngestTick> _logger = logger;
 
     // The key of the schema errors in the HTTP 400 answer, and its title, which names the event type of the schema
@@ -54,6 +58,7 @@ public sealed partial class IngestTick(TickIngressHandler ingressHandler, ILogge
         IngressResult result = await _ingressHandler
             .HandleAsync(request.ContentType, bodyContent, cancellationToken)
             .ConfigureAwait(false);
+        _metrics.Record(result.Outcome);
 
         switch (result.Outcome)
         {
@@ -104,7 +109,7 @@ public sealed partial class IngestTick(TickIngressHandler ingressHandler, ILogge
         Message = "Sent tick {EventId} of type {EventType} in trace {TraceId}")]
     private static partial void LogSent(ILogger logger, string eventId, string eventType, string traceId);
 
-    // Debug only: the whole event, indented, for local debugging; off in Azure, where the log level is Information
+    // Debug only: the whole event, indented, for local debugging; off in Azure, where the log level is Warning
     [LoggerMessage(
         EventId = LogEvents.TickBodyId,
         EventName = LogEvents.TickBody,

@@ -14,10 +14,18 @@ public static class EnvironmentVariables
 
     /// <summary>
     /// The OTLP endpoint that OpenTelemetry exports to, a standard variable of its SDKs [otel-otlp-exporter]. Aspire
-    /// sets it to the endpoint of its dashboard for every resource; it is not set in Azure, so nothing is exported
-    /// there (ADR 0028).
+    /// sets it to the endpoint of its dashboard for every resource; it is not set in Azure (ADR 0028).
     /// </summary>
     public const string OtlpEndpoint = "OTEL_EXPORTER_OTLP_ENDPOINT";
+
+    /// <summary>
+    /// The connection string of the Application Insights component that a function app reports to; the template sets it
+    /// in Azure [ms-functions-app-settings].
+    /// </summary>
+    public const string ApplicationInsightsConnection = "APPLICATIONINSIGHTS_CONNECTION_STRING";
+
+    /// <summary>The name of the function app, which Azure sets [ms-functions-app-settings].</summary>
+    public const string SiteName = "WEBSITE_SITE_NAME";
 
     /// <summary>
     /// The connection string of the Service Bus that the integration tests use, for example the emulator of

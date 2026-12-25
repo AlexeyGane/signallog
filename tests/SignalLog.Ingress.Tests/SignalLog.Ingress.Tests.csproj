@@ -23,5 +23,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\SignalLog.Ingress.Core\SignalLog.Ingress.Core.csproj" />
     <ProjectReference Include="..\..\src\SignalLog.Observability\SignalLog.Observability.csproj" />
+    <ProjectReference Include="..\SignalLog.Testing\SignalLog.Testing.csproj" />
   </ItemGroup>
 </Project>

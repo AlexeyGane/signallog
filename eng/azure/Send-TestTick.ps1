@@ -16,8 +16,10 @@
     6. posts the sample tick of contracts/samples/price-tick/v1 with a new event ID, the current time and a new
        trace ID, in the body and in the traceparent header, and expects HTTP 202;
     7. asks Application Insights every 20 seconds, for up to 5 minutes, for the telemetry of that trace ID and stops
-       when the ingestion has logged "Stored tick <event ID>" and the request of the ingress is in the same trace;
-       the apps send their telemetry on their own, so one can arrive minutes after the other (AB#73).
+       when the successful requests of the ingress and the ingestion are in the trace, or when the ingestion logged
+       that it dead-lettered the tick. The apps send their telemetry on their own, so one can arrive minutes after
+       the other (AB#73). Azure keeps only a sample of the requests while many ticks arrive (ADR 0007), so run the
+       script while the live demo is off.
     The query uses the Azure CLI extension application-insights; the script adds it when it is missing.
 .PARAMETER Environment
     The environment, prod by default.
@@ -116,7 +118,7 @@ $extension = "$(Invoke-AzCli @('extension', 'list', '--query', "[?name=='applica
         '--output', 'tsv') | Select-Object -First 1)".Trim()
 if (-not $extension) { Invoke-AzCli @('extension', 'add', '--name', 'application-insights') | Out-Null }
 $query = "union requests, dependencies, traces | where operation_Id == '$traceId' or message contains '$($tick.id)'" +
-    ' | project timestamp, itemType, role = cloud_RoleName, operation_Id, what = coalesce(name, message)' +
+    ' | project timestamp, itemType, role = cloud_RoleName, operation_Id, success, what = coalesce(name, message)' +
     ' | order by timestamp asc'
 $deadline = [DateTime]::UtcNow.AddMinutes(5)
 $rows = @()
@@ -133,12 +135,12 @@ do {
         })
     $telemetry = Test-TickTelemetry -Rows $rows -TickId $tick.id -TraceId $traceId
     Write-Host "    . $($rows.Count) item(s) so far" -ForegroundColor DarkGray
-} while (-not $telemetry.Complete -and [DateTime]::UtcNow -lt $deadline)
+} while (-not $telemetry.Complete -and -not $telemetry.DeadLettered -and [DateTime]::UtcNow -lt $deadline)
 
 $rows | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
-if (-not $telemetry.Stored) { throw "Application Insights shows no 'Stored tick $($tick.id)' within 5 minutes." }
-if (-not $telemetry.InTrace) {
-    throw "The tick is stored, but in operation $($telemetry.StoredIn), not in trace $traceId."
+if ($telemetry.DeadLettered) { throw "The ingestion dead-lettered the tick $($tick.id)." }
+if (-not $telemetry.Stored) {
+    throw "No successful request of the ingestion is in trace $traceId within 5 minutes. Is the live demo running?"
 }
 Write-Ok "stored in Cosmos DB in trace $traceId"
 if (-not $telemetry.IngressRequest) { throw "The request of the ingress is not in trace $traceId within 5 minutes." }

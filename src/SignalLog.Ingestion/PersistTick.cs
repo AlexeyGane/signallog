@@ -14,9 +14,15 @@ namespace SignalLog.Ingestion;
 /// <see cref="TickPersistenceHandler"/> and settles the message (ADR 0008, ADR 0009).
 /// </summary>
 /// <remarks>Created by the Functions host for each invocation.</remarks>
-public sealed partial class PersistTick(TickPersistenceHandler persistenceHandler, ILogger<PersistTick> logger)
+public sealed partial class PersistTick(
+    TickPersistenceHandler persistenceHandler,
+    IngestionMetrics metrics,
+    TimeProvider timeProvider,
+    ILogger<PersistTick> logger)
 {
     private readonly TickPersistenceHandler _persistenceHandler = persistenceHandler;
+    private readonly IngestionMetrics _metrics = metrics;
+    private readonly TimeProvider _timeProvider = timeProvider;
     private readonly ILogger<PersistTick> _logger = logger;
 
     // The dead-letter reason of a message that breaks the contract; the description lists the schema errors
@@ -45,6 +51,7 @@ public sealed partial class PersistTick(TickPersistenceHandler persistenceHandle
         PersistResult result = await _persistenceHandler
             .HandleAsync(message.Body.ToMemory(), cancellationToken)
             .ConfigureAwait(false);
+        _metrics.Record(result.Outcome);
 
         if (result.Outcome == PersistOutcome.Invalid)
         {
@@ -62,6 +69,13 @@ public sealed partial class PersistTick(TickPersistenceHandler persistenceHandle
         }
 
         CloudEvent<PriceTickData> tick = result.Tick!;
+
+        // Not for a duplicate: a message that is delivered again would add the time until its redelivery
+        if (result.Outcome == PersistOutcome.Stored)
+        {
+            _metrics.RecordAge(_timeProvider.GetUtcNow() - tick.Data.EventTimeUtc);
+        }
+
         if (_logger.IsEnabled(LogLevel.Information))
         {
             // Locally the trace id is coloured by its value, the same colour as in the adapter and ingress windows

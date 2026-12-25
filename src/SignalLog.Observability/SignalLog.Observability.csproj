@@ -1,12 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Shared observability for every host (ADR 0007): the OpenTelemetry setup, active only under Aspire (ADR 0028),
-       and the local console helpers. -->
+  <!-- Shared observability for every host (ADR 0007): the OpenTelemetry setup, which exports everything to Aspire in a
+       local run (ADR 0028) and only the metrics to Azure Monitor in Azure, and the local console helpers. -->
 
   <ItemGroup>
     <InternalsVisibleTo Include="SignalLog.Observability.Tests" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="Azure.Monitor.OpenTelemetry.Exporter" />
     <PackageReference Include="Microsoft.Azure.Functions.Worker.OpenTelemetry" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />

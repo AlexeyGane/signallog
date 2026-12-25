@@ -19,10 +19,12 @@ namespace SignalLog.Adapters;
 public sealed partial class ReplayDemo(
     ReplayDemoStep step,
     IOptions<DemoSwitch> demoSwitch,
+    AdapterMetrics metrics,
     ILogger<ReplayDemo> logger)
 {
     private readonly ReplayDemoStep _step = step;
     private readonly DemoSwitch _switch = demoSwitch.Value;
+    private readonly AdapterMetrics _metrics = metrics;
     private readonly ILogger<ReplayDemo> _logger = logger;
 
     /// <summary>
@@ -43,6 +45,8 @@ public sealed partial class ReplayDemo(
             LogStopped(_logger, message.MessageId);
             return;
         }
+
+        _metrics.RecordPublished(result.Published);
 
         // Locally the trace id is coloured by its value, the same colour as in the ingress window
         string traceId = LocalConsole.Highlight(result.TraceId);

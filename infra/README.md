@@ -131,7 +131,45 @@ The script prints the client ID that `prod.bicepparam` names in `queryClientId`.
 | `GET {queryUrl}/instruments/{instrumentId}/bars?interval=1m&limit=120` | OHLC bars of the last trades of one instrument (`contracts/schemas/query/bars/v1.json`): `interval` is `1m`, `5m` or `15m`, `limit` from 1 to 500. The newest intervals that have ticks, oldest first, so the chart keeps its last bars when the adapters stop. An unknown instrument has no bars. A parameter that breaks `contracts/openapi/query-v1.json` gets HTTP 400 from the gateway, which imports the API from that document, before the app is called |
 | `GET {queryUrl}/bars?instrumentIds={instrumentId},{instrumentId}&interval=1m&limit=120&since=2026-12-17T09:15:00.000Z` | The same bars for 1 to 4 instruments in one answer, one series each, in the order of the request (`contracts/schemas/query/bar-series/v1.json`); `limit` counts the bars of each instrument. With `since`, optional, a series has only the bar that contains this time, whole, and newer bars, so a client that polls reads only what is new. `isComplete` is false when older bars may be missing |
 
-A request for bars reads the month partition of the newest price first and older months only while bars are missing, and stops at `Query__MaxTicksPerRequest` ticks (default 10,000). Several instruments of one request share this number equally. With `since`, the older ticks are neither read nor charged, and an instrument without a newer price costs one point read. Each call logs the request units it used (`Read … for … RU`), so the cost of a read shows in Application Insights.
+A request for bars reads the month partition of the newest price first and older months only while bars are missing, and stops at `Query__MaxTicksPerRequest` ticks (default 10,000). Several instruments of one request share this number equally. With `since`, the older ticks are neither read nor charged, and an instrument without a newer price costs one point read. Each call logs the request units it used (`Read … for … RU`), so the cost of a read shows in Application Insights. In Azure only the reads of bars write this record, not the poll of the latest prices ([Telemetry](#telemetry)).
+
+### Telemetry
+
+The function apps write warnings, errors and exceptions, a sample of their requests, and metrics; a tick writes no record of its own ([ADR 0007, revision 1](../docs/adr/0007-observability.md#telemetry-in-prod-revision-1)). The settings are in `modules/function-app.bicep`. The metrics are in the table `customMetrics`:
+
+| Metric | Tag | Values |
+|---|---|---|
+| `signallog.adapter.ticks` | none | Ticks published |
+| `signallog.ingress.ticks` | `outcome` | `Accepted`, `Invalid`, `UnsupportedMediaType` |
+| `signallog.ingestion.ticks` | `outcome` | `Stored`, `Duplicate`, `Invalid` (dead-lettered) |
+| `signallog.tick.age_seconds` | `target` | `2s`, `10s`, `over` |
+
+Ticks per minute at each hop:
+
+```kusto
+customMetrics
+| where name endswith ".ticks" and name startswith "signallog."
+| summarize ticks = sum(valueSum) by bin(timestamp, 1m), name, outcome = tostring(customDimensions.outcome)
+```
+
+Share of ticks per target ([NFR-PERF-02](../docs/requirements/nfr.md#nfr-perf-02)):
+
+```kusto
+customMetrics
+| where name == "signallog.tick.age_seconds"
+| extend target = tostring(customDimensions.target)
+| summarize ticks = sum(valueCount), in2s = sumif(valueCount, target == "2s"), in10s = sumif(valueCount, target != "over")
+| extend percentIn2s = round(100.0 * in2s / ticks, 1), percentIn10s = round(100.0 * in10s / ticks, 1)
+```
+
+Size of the telemetry per day in MB, against the limit of 100 MB (`logDailyCapGb` in `prod.bicepparam`):
+
+```kusto
+union requests, traces, exceptions, customMetrics, performanceCounters, dependencies
+| summarize megabytes = round(sum(_BilledSize) / 1000000.0, 1) by bin(timestamp, 1d), itemType
+```
+
+To see every log record of one function for a while, add two app settings to its app in the portal, for example for `PersistTick`: `Logging__LogLevel__SignalLog.Ingestion` and `AzureFunctionsJobHost__logging__logLevel__Function.PersistTick.User`, both `Information`. Each change restarts the app. The next deployment of the infrastructure removes them.
 
 ### Live demo
 
@@ -162,7 +200,7 @@ pwsh -File eng/azure/Initialize-IngestionApi.ps1
 
 The script prints the client ID that `prod.bicepparam` names in `ingestionApiClientId`. After the deployment, run it again: it then gives the role to the identity of the adapter function app, which exists only from then on.
 
-To check the whole path, send one tick through the gateway with your own token and follow it into Cosmos DB through Application Insights. The script also checks that the ingress refuses a direct call, that the gateway refuses a call without a token and a tick that doesn't match the schema, and that the request of the ingress is in the trace of the tick:
+To check the whole path, send one tick through the gateway with your own token and follow it into Cosmos DB through Application Insights. The script also checks that the ingress refuses a direct call, that the gateway refuses a call without a token and a tick that doesn't match the schema, and that the requests of the ingress and the ingestion are in the trace of the tick. Run it while the live demo is off, because then no request is left out by the sampling:
 
 ```powershell
 pwsh -File eng/azure/Send-TestTick.ps1

@@ -1,3 +1,7 @@
+using Azure.Core;
+using Azure.Identity;
+using Azure.Monitor.OpenTelemetry.Exporter;
+
 using Microsoft.Azure.Functions.Worker.OpenTelemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -5,18 +9,20 @@ using Microsoft.Extensions.Logging;
 
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
 namespace SignalLog.Observability;
 
 /// <summary>
-/// The OpenTelemetry setup that every function app shares (ADR 0007, ADR 0028): traces, metrics and logs of the worker
-/// process over OTLP.
+/// The OpenTelemetry setup that every function app shares: traces, metrics and logs of the worker process over OTLP to
+/// Aspire (ADR 0028), or only its metrics to Azure Monitor (ADR 0007).
 /// </summary>
 public static class OpenTelemetryExtensions
 {
     /// <summary>
-    /// The activity sources of SignalLog, such as <c>SignalLog.Adapters</c>; the asterisk matches any ending.
+    /// The activity sources and meters of SignalLog, such as <c>SignalLog.Adapters</c>; the asterisk matches any
+    /// ending.
     /// </summary>
     private const string SignalLogSources = "SignalLog.*";
 
@@ -34,22 +40,41 @@ public static class OpenTelemetryExtensions
 
     /// <summary>
     /// Exports the telemetry of the worker over OTLP when <see cref="EnvironmentVariables.OtlpEndpoint"/> is set, which
-    /// is the case only under Aspire. Without it nothing is registered, so in Azure the app and its telemetry stay as
-    /// they are (ADR 0028).
+    /// is the case only under Aspire; otherwise the metrics of SignalLog to Azure Monitor when
+    /// <see cref="EnvironmentVariables.ApplicationInsightsConnection"/> is set, which is the case only in Azure. With
+    /// neither, as under <c>func start</c>, nothing is registered.
     /// </summary>
-    /// <remarks>
-    /// The requests are left to the Functions host, which reports each invocation itself; ASP.NET Core instrumentation
-    /// in the worker would report every HTTP request twice [ms-functions-opentelemetry].
-    /// </remarks>
     public static IHostApplicationBuilder AddObservability(this IHostApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        if (string.IsNullOrWhiteSpace(builder.Configuration[EnvironmentVariables.OtlpEndpoint]))
+        string? connectionString = builder.Configuration[EnvironmentVariables.ApplicationInsightsConnection];
+
+        if (!string.IsNullOrWhiteSpace(builder.Configuration[EnvironmentVariables.OtlpEndpoint]))
         {
-            return builder;
+            ExportToAspire(builder);
+        }
+        else if (!string.IsNullOrWhiteSpace(connectionString))
+        {
+            ExportMetricsToAzureMonitor(builder, connectionString);
         }
 
+        return builder;
+    }
+
+    /// <summary>
+    /// False for the connection of the worker to its own Functions host. It is not a step of a tick, and would appear
+    /// in the dashboard as a trace of its own.
+    /// </summary>
+    internal static bool IsApplicationRequest(Uri? address)
+    {
+        return address?.AbsolutePath.StartsWith(FunctionsHostService, StringComparison.Ordinal) != true;
+    }
+
+    // The requests are left to the Functions host, which reports each invocation itself; ASP.NET Core instrumentation
+    // in the worker would report every HTTP request twice [ms-functions-opentelemetry]
+    private static void ExportToAspire(IHostApplicationBuilder builder)
+    {
         _ = builder.Logging.AddOpenTelemetry(static logging =>
         {
             logging.IncludeFormattedMessage = true;
@@ -64,19 +89,32 @@ public static class OpenTelemetryExtensions
                 .AddHttpClientInstrumentation(static http =>
                     http.FilterHttpRequestMessage = static request => IsApplicationRequest(request.RequestUri)))
             .WithMetrics(static metrics => metrics
+                .AddMeter(SignalLogSources)
                 .AddHttpClientInstrumentation()
                 .AddRuntimeInstrumentation())
             .UseOtlpExporter();
-
-        return builder;
     }
 
-    /// <summary>
-    /// False for the connection of the worker to its own Functions host. It is not a step of a tick, and would appear
-    /// in the dashboard as a trace of its own.
-    /// </summary>
-    internal static bool IsApplicationRequest(Uri? address)
+    // Metrics only. UseFunctionsWorkerDefaults is left out on purpose: it tells the host to stop sending telemetry on
+    // behalf of the worker, and in Azure the host is what sends the exceptions and warnings of the functions (ADR 0007)
+    private static void ExportMetricsToAzureMonitor(IHostApplicationBuilder builder, string connectionString)
     {
-        return address?.AbsolutePath.StartsWith(FunctionsHostService, StringComparison.Ordinal) != true;
+        // Becomes the cloud role name, so the metrics stand under the same name as the records of the host
+        string appName = builder.Configuration[EnvironmentVariables.SiteName] ?? builder.Environment.ApplicationName;
+
+        // Application Insights takes telemetry only with the identity of the app, which has the role Monitoring Metrics
+        // Publisher (ADR 0005)
+        TokenCredential credential = new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned);
+
+        _ = builder.Services
+            .AddOpenTelemetry()
+            .ConfigureResource(resource => resource.AddService(appName))
+            .WithMetrics(metrics => metrics
+                .AddMeter(SignalLogSources)
+                .AddAzureMonitorMetricExporter(options =>
+                {
+                    options.ConnectionString = connectionString;
+                    options.Credential = credential;
+                }));
     }
 }

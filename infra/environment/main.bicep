@@ -196,9 +196,6 @@ module ingestion 'modules/function-app.bicep' = {
       serviceBusNamespaceSetting
       { name: 'Cosmos__AccountEndpoint', value: database.outputs.endpoint }
       { name: 'Cosmos__DatabaseName', value: database.outputs.databaseName }
-      // Every completed message logs two HTTP calls at Information; in Azure they would fill the daily cap of Log
-      // Analytics (ADR 0007). Locally local.settings.json does the same
-      { name: 'Logging__LogLevel__System.Net.Http.HttpClient', value: 'Warning' }
     ]
     serviceBusNamespaceName: messaging.outputs.name
     serviceBusReceiverSubscription: '${messaging.outputs.topicName}/persist'
@@ -234,8 +231,6 @@ module adapters 'modules/function-app.bicep' = {
       serviceBusNamespaceSetting
       // The kill switch of the live demo; Set-LiveDemo.ps1 turns it off and on (ADR 0024)
       demoEnabledSetting
-      // Every request to the gateway logs about a dozen lines at Information, as the ingestion does (ADR 0007)
-      { name: 'Logging__LogLevel__System.Net.Http.HttpClient', value: 'Warning' }
     ]
     cosmosAccountName: database.outputs.name
     cosmosDatabaseName: database.outputs.databaseName
@@ -279,7 +274,11 @@ module api 'modules/function-app.bicep' = {
     appSettings: [
       { name: 'Cosmos__AccountEndpoint', value: database.outputs.endpoint }
       { name: 'Cosmos__DatabaseName', value: database.outputs.databaseName }
-      { name: 'Logging__LogLevel__System.Net.Http.HttpClient', value: 'Warning' }
+      // The request units of each read of bars stay in the logs: a page reads bars once a minute (ADR 0007). The app
+      // writes the record, then the host lets it through under the category of the function
+      { name: 'Logging__LogLevel__SignalLog.Api', value: 'Information' }
+      { name: 'AzureFunctionsJobHost__logging__logLevel__Function.GetBars.User', value: 'Information' }
+      { name: 'AzureFunctionsJobHost__logging__logLevel__Function.GetBarSeries.User', value: 'Information' }
       serviceBusNamespaceSetting
       demoEnabledSetting
       // The quotas of the live demo in minutes per UTC day (ADR 0024); the owner may change them without a deployment

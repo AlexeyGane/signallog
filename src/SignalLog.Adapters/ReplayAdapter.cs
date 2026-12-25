@@ -17,8 +17,10 @@ public sealed partial class ReplayAdapter(
     ReplaySource source,
     ITickPublisher publisher,
     TimeProvider timeProvider,
+    AdapterMetrics metrics,
     ILogger<ReplayAdapter> logger)
 {
+    private readonly AdapterMetrics _metrics = metrics;
     private readonly ILogger<ReplayAdapter> _logger = logger;
     private readonly AdapterRunner _runner = new(source, publisher, timeProvider);
 
@@ -35,6 +37,8 @@ public sealed partial class ReplayAdapter(
         ArgumentNullException.ThrowIfNull(timer);
 
         AdapterRunResult result = await _runner.RunAsync(cancellationToken).ConfigureAwait(false);
+        _metrics.RecordPublished(result.Published);
+
         // Locally the trace id is coloured by its value, the same colour as in the ingress window
         string traceId = LocalConsole.Highlight(result.TraceId);
         LogRun(_logger, result.Published, traceId);

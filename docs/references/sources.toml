@@ -2995,6 +2995,61 @@ tier      = 1
 stability = "living"
 
 [[source]]
+id        = "ms-functions-configure-monitoring"
+type      = "webpage"
+title     = "How to configure monitoring for Azure Functions"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/configure-monitoring"
+accessed  = "2026-12-25"
+tier      = 1
+stability = "living"
+note      = "Host.Results writes the requests and Host.Aggregator the counts per function, both at Information; exceptions are errors"
+
+[[source]]
+id        = "ms-functions-host-json"
+type      = "webpage"
+title     = "host.json reference for Azure Functions 2.x and later"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/functions-host-json"
+accessed  = "2026-12-25"
+tier      = 1
+stability = "living"
+note      = "samplingSettings with includedTypes; an app setting AzureFunctionsJobHost__<path> overrides a value"
+
+[[source]]
+id        = "gh-functions-worker-opentelemetry"
+type      = "webpage"
+title     = "ConfigureFunctionsOpenTelemetry.cs"
+publisher = "Azure Functions .NET worker (GitHub)"
+url       = "https://github.com/Azure/azure-functions-dotnet-worker/blob/main/src/DotNetWorker.OpenTelemetry/ConfigureFunctionsOpenTelemetry.cs"
+accessed  = "2026-12-25"
+tier      = 1
+stability = "living"
+note      = "UseFunctionsWorkerDefaults sets a capability that tells the host to no longer emit telemetry on behalf of the worker"
+
+[[source]]
+id        = "ms-appinsights-otel-add-modify"
+type      = "webpage"
+title     = "Add and modify OpenTelemetry for .NET, Java, Node.js, and Python applications"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-monitor/app/opentelemetry-add-modify"
+accessed  = "2026-12-25"
+tier      = 1
+stability = "living"
+note      = "a histogram is reduced to minimum, maximum, average, sum and count; support for percentiles is underway"
+
+[[source]]
+id        = "ms-functions-monitoring-reference"
+type      = "webpage"
+title     = "Azure Functions monitoring data reference"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/monitor-functions-reference"
+accessed  = "2026-12-25"
+tier      = 1
+stability = "living"
+note      = "the metric Memory working set of Flex Consumption"
+
+[[source]]
 id        = "ms-appinsights-otel-sampling"
 type      = "webpage"
 title     = "Sampling in Azure Monitor Application Insights with OpenTelemetry"
