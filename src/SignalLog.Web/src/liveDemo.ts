@@ -9,15 +9,15 @@ import { DemoApiError } from './demoApi';
 export const heartbeatIntervalMilliseconds = 60 * 1000;
 
 /**
- * How often the page reads the prices while the demo runs and the tab is visible: every 5 seconds. This is the one
- * setting of how often the table and the chart update. The replay adapter sends ticks every 10 seconds, so a price
- * waits 2.5 seconds on average for the next read. When the demo does not run, the page does not poll (ADR 0024).
+ * How often the page reads the prices while the demo runs and the tab is visible: every 2 seconds. This is the one
+ * setting of how often the table and the chart update. The replay adapter sends several ticks a second, so a price
+ * waits 1 second on average for the next read. When the demo does not run, the page does not poll (ADR 0024).
  */
-export const pricePollMilliseconds = 5 * 1000;
+export const pricePollMilliseconds = 2 * 1000;
 
 /**
- * How long after the end of the demo the page reads the prices for the last time: 10 seconds, one slot of the replay
- * adapter, so the ticks of the last slot have arrived.
+ * How long after the end of the demo the page reads the prices for the last time: 10 seconds. The replay adapter sends
+ * no tick after the end, so the last ones have been stored by then.
  */
 export const lastReadDelayMilliseconds = 10 * 1000;
 

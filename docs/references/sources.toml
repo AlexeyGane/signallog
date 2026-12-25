@@ -53,6 +53,18 @@ tier            = 1
 stability       = "pinned"
 
 [[source]]
+id        = "benzaquen-2016"
+type      = "report"
+title     = "Unravelling the trading invariance hypothesis"
+author    = ["Michael Benzaquen", "Jonathan Donier", "Jean-Philippe Bouchaud"]
+issued    = "2016-02"
+url       = "https://arxiv.org/abs/1602.03011"
+accessed  = "2026-12-25"
+tier      = 1
+stability = "pinned"
+note      = "arXiv preprint 1602.03011"
+
+[[source]]
 id              = "perlin-1985"
 type            = "article-journal"
 title           = "An Image Synthesizer"

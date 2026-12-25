@@ -296,7 +296,7 @@ describe('App with the live demo', () => {
     ),
   });
 
-  it('reads the prices at once and every 5 seconds while the demo runs, with a heartbeat every minute', async () => {
+  it('reads the prices at once and every 2 seconds while the demo runs, with a heartbeat every minute', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const api = fakeApi();
     const demoApi = runningDemoApi();
@@ -306,11 +306,11 @@ describe('App with the live demo', () => {
     await startDemo();
     expect(api.getLatestPrices).toHaveBeenCalledTimes(2);
 
-    await vi.advanceTimersByTimeAsync(5 * 1000);
+    await vi.advanceTimersByTimeAsync(2 * 1000);
     expect(api.getLatestPrices).toHaveBeenCalledTimes(3);
     expect(demoApi.heartbeat).not.toHaveBeenCalled();
 
-    await vi.advanceTimersByTimeAsync(55 * 1000);
+    await vi.advanceTimersByTimeAsync(58 * 1000);
     await vi.waitFor(() => {
       expect(demoApi.heartbeat).toHaveBeenCalledOnce();
     });
@@ -335,7 +335,7 @@ describe('App with the live demo', () => {
     expect(api.getLatestPrices).toHaveBeenCalledTimes(2);
 
     answer(latestPricesSample);
-    await vi.advanceTimersByTimeAsync(5 * 1000);
+    await vi.advanceTimersByTimeAsync(2 * 1000);
     expect(api.getLatestPrices).toHaveBeenCalledTimes(3);
   });
 
@@ -349,12 +349,12 @@ describe('App with the live demo', () => {
     await startDemo();
 
     api.getLatestPrices.mockResolvedValue(pricesAt(38.5, '2026-12-17T09:15:40.000Z'));
-    await vi.advanceTimersByTimeAsync(5 * 1000);
+    await vi.advanceTimersByTimeAsync(2 * 1000);
     expect(await screen.findByText('Close of the chart 38.5')).toBeDefined();
     expect(api.getBars).toHaveBeenCalledOnce();
 
     api.getLatestPrices.mockResolvedValue(pricesAt(38.6, '2026-12-17T09:16:10.000Z'));
-    await vi.advanceTimersByTimeAsync(5 * 1000);
+    await vi.advanceTimersByTimeAsync(2 * 1000);
     expect(await screen.findByText('Chart of 3 bars')).toBeDefined();
     expect(screen.getByText('Close of the chart 38.6')).toBeDefined();
     expect(api.getBars).toHaveBeenCalledTimes(2);
@@ -371,12 +371,12 @@ describe('App with the live demo', () => {
     const reads = api.getBarSeries.mock.calls.length;
 
     api.getLatestPrices.mockResolvedValue(pricesAt(38.5, '2026-12-17T09:15:40.000Z'));
-    await vi.advanceTimersByTimeAsync(5 * 1000);
+    await vi.advanceTimersByTimeAsync(2 * 1000);
     expect(await screen.findByText(`Line ${ttf} #257de0: 2 bars to 38.5`)).toBeDefined();
     expect(api.getBarSeries).toHaveBeenCalledTimes(reads);
 
     api.getLatestPrices.mockResolvedValue(pricesAt(38.6, '2026-12-17T09:16:10.000Z'));
-    await vi.advanceTimersByTimeAsync(5 * 1000);
+    await vi.advanceTimersByTimeAsync(2 * 1000);
     expect(await screen.findByText(`Line ${ttf} #257de0: 3 bars to 38.6`)).toBeDefined();
     expect(api.getBarSeries).toHaveBeenCalledTimes(reads + 1);
     // One bar before the newest one read, 09:15
@@ -397,24 +397,24 @@ describe('App with the live demo', () => {
     await startDemo();
 
     api.getLatestPrices.mockRejectedValueOnce(new QueryApiError('/prices/latest', 503));
-    await vi.advanceTimersByTimeAsync(5 * 1000);
+    await vi.advanceTimersByTimeAsync(2 * 1000);
     expect((await screen.findByRole('alert')).textContent).toBe('The Query API answered HTTP 503 to /prices/latest.');
     expect(screen.getByRole('button', { name: 'NDEX.TFM.2027-02' })).toBeDefined();
     expect(screen.getByText('Chart of 2 bars')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     expect(api.getBars).toHaveBeenCalledOnce();
 
-    await vi.advanceTimersByTimeAsync(5 * 1000);
+    await vi.advanceTimersByTimeAsync(2 * 1000);
     expect(screen.queryByRole('alert')).toBeNull();
 
     // A failed read of the bars at the start of a new bar: the chart stays, and the next poll makes the read again
     api.getLatestPrices.mockResolvedValue(pricesAt(38.6, '2026-12-17T09:16:10.000Z'));
     api.getBars.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    await vi.advanceTimersByTimeAsync(5 * 1000);
+    await vi.advanceTimersByTimeAsync(2 * 1000);
     expect((await screen.findByRole('alert')).textContent).toBe('The Query API could not be reached.');
     expect(screen.getByText('Chart of 3 bars')).toBeDefined();
 
-    await vi.advanceTimersByTimeAsync(5 * 1000);
+    await vi.advanceTimersByTimeAsync(2 * 1000);
     await vi.waitFor(() => {
       expect(screen.queryByRole('alert')).toBeNull();
     });
@@ -428,7 +428,7 @@ describe('App with the live demo', () => {
     render(<App api={api} demoApi={runningDemoApi()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'NDEX.TFM.2027-02' }));
     await screen.findByRole('alert');
-    // The retry takes longer than the timer of 5 seconds
+    // The retry takes longer than the timer of 2 seconds
     api.getBars.mockImplementation(
       () =>
         new Promise((resolve) => {

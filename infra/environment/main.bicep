@@ -234,6 +234,8 @@ module adapters 'modules/function-app.bicep' = {
       serviceBusNamespaceSetting
       // The kill switch of the live demo; Set-LiveDemo.ps1 turns it off and on (ADR 0024)
       demoEnabledSetting
+      // Ticks per second of the live demo for all instruments together; the code allows at most 10 (ADR 0026)
+      { name: 'Demo__TicksPerSecond', value: '5' }
       // Every request to the gateway logs about a dozen lines at Information, as the ingestion does (ADR 0007)
       { name: 'Logging__LogLevel__System.Net.Http.HttpClient', value: 'Warning' }
     ]

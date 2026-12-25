@@ -20,4 +20,11 @@ public sealed record ReplayInstrument
 
     /// <summary>Half-width of the band as a fraction of <see cref="BasePrice"/>; 0.05 means ±5 %.</summary>
     public required double Range { get; init; }
+
+    /// <summary>
+    /// Strength of the fast noise as a multiple of its default (no unit): 1 is the default, 0 leaves only the hourly
+    /// and the daily layer.
+    /// </summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#fast-layers"/>
+    public double FastNoise { get; init; } = 1.0;
 }

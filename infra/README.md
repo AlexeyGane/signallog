@@ -135,7 +135,7 @@ A request for bars reads the month partition of the newest price first and older
 
 ### Live demo
 
-"Start live demo" on the web UI runs the replay adapter for everyone with the link, within a quota ([ADR 0024, revision 1](../docs/adr/0024-public-demo-and-cost-guard.md)). The function app of the API keeps the lease in the container `demo` (one document, Cosmos DB Built-in Data Contributor on that container only) and schedules the next slot of 10 seconds on the Service Bus queue `replay-demo`. The function `ReplayDemo` of the adapters runs the replay once per message and, while the lease lasts, schedules the next one; the message ID names the slot, so duplicate detection keeps one message per slot. The adapters read the container `demo` and receive and send on the queue, nothing more. Visitors call the API through API Management, under `demo/v1`, as they call the Query API under `query/v1`; the output `demoUrl` of the stack holds its base URL, which `web.yml` builds into the site.
+"Start live demo" on the web UI runs the replay adapter for everyone with the link, within a quota ([ADR 0024, revision 1](../docs/adr/0024-public-demo-and-cost-guard.md)). The function app of the API keeps the lease in the container `demo` (one document, Cosmos DB Built-in Data Contributor on that container only) and schedules the next slot of 10 seconds on the Service Bus queue `replay-demo`. The function `ReplayDemo` of the adapters runs once per message for the whole slot, sends each tick at the time of its event and, while the lease lasts, schedules the next slot; the message ID names the slot, so duplicate detection keeps one message per slot. The adapters read the container `demo` and receive and send on the queue, nothing more. Visitors call the API through API Management, under `demo/v1`, as they call the Query API under `query/v1`; the output `demoUrl` of the stack holds its base URL, which `web.yml` builds into the site.
 
 | Operation | What it does |
 |---|---|
@@ -143,7 +143,7 @@ A request for bars reads the month partition of the newest price first and older
 | `POST {demoUrl}/start` | Starts the demo, or joins the one that runs. HTTP 403 with the same body when the quota is spent or the demo is turned off |
 | `POST {demoUrl}/heartbeat` | Keeps the running demo running for 3 more minutes. HTTP 409 when no demo runs |
 
-The numbers are app settings of the API, which you may change without a deployment; each change restarts the app: `Demo__LinkMinutesPerDay` (30), `Demo__GlobalMinutesPerDay` (60) and `Demo__IdleMinutes` (5, the minutes without activity after which the web UI stops its heartbeats; the status tells the web UI) in `main.bicep`, and `Demo__HeartbeatWindow` (00:03:00) and `Demo__LeaseLength` (01:00:00) by default in the code. To turn the demo off at once, and on again:
+The numbers are app settings of the API, which you may change without a deployment; each change restarts the app: `Demo__LinkMinutesPerDay` (30), `Demo__GlobalMinutesPerDay` (60) and `Demo__IdleMinutes` (5, the minutes without activity after which the web UI stops its heartbeats; the status tells the web UI) in `main.bicep`, and `Demo__HeartbeatWindow` (00:03:00) and `Demo__LeaseLength` (01:00:00) by default in the code. The rate is a setting of the adapters: `Demo__TicksPerSecond` (5 for all instruments together, at most 10) in `main.bicep`, and `Demo__MaxInFlight` (4 ticks that wait for their answer at once) by default in the code. To turn the demo off at once, and on again:
 
 ```powershell
 pwsh -File eng/azure/Set-LiveDemo.ps1 -State Off

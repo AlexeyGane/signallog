@@ -11,8 +11,8 @@ namespace SignalLog.Contracts;
 public static class ReplayDemoSlots
 {
     /// <summary>
-    /// One run of the replay adapter per slot: 10 seconds, the schedule of the timer ReplayAdapter (six ticks a minute,
-    /// ADR 0010).
+    /// One run of the replay adapter per slot: 10 seconds. The run lasts for the whole slot and sends each of its ticks
+    /// at the time of its event.
     /// </summary>
     public static readonly TimeSpan SlotLength = TimeSpan.FromSeconds(10);
 

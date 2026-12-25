@@ -49,6 +49,8 @@ Tier 1 is a primary source, tier 2 vendor technical documentation, tier 3 news u
   `acer-2025-01-31-mcm` · tier 1 · pinned · cited in [Market data sources](../domain/market-data-sources.md)
 - <a id="beck-1997"></a>Kent Beck. *Smalltalk Best Practice Patterns*. Prentice Hall, 1997. ISBN 978-0-13-476904-2.  
   `beck-1997` · tier 1 · pinned · cited in [C# coding standard](../standards/coding.md)
+- <a id="benzaquen-2016"></a>Michael Benzaquen, Jonathan Donier, Jean-Philippe Bouchaud. *Unravelling the trading invariance hypothesis*. 2016-02. [https://arxiv.org/abs/1602.03011](https://arxiv.org/abs/1602.03011)  
+  `benzaquen-2016` · tier 1 · pinned · checked 2026-12-25 · arXiv preprint 1602.03011 · cited in [Replay price generator](../domain/replay-price-generator.md)
 - <a id="chapekis-2024"></a>Athena Chapekis, Samuel Bestvater, Emma Remy, Gonzalo Rivero. *When Online Content Disappears*. Pew Research Center, 2024-05-17. [https://www.pewresearch.org/data-labs/2024/05/17/when-online-content-disappears/](https://www.pewresearch.org/data-labs/2024/05/17/when-online-content-disappears/)  
   `chapekis-2024` · tier 1 · pinned · cited in [0021 — Citation and reference model: one bibliography, shortened footnotes](../adr/0021-citation-and-reference-model.md)
 - <a id="deutsche-boerse-2017-10-05-interfaces"></a>*Recent developments in market and reference data interfaces*. Deutsche Börse, 2017-10-05. [https://www.mds.deutsche-boerse.com/resource/blob/1336012/5cca065c005cdb086eef8773f201a8b5/data/Recent%20developments%20in%20market%20and%20reference%20data%20interfaces.pdf](https://www.mds.deutsche-boerse.com/resource/blob/1336012/5cca065c005cdb086eef8773f201a8b5/data/Recent%20developments%20in%20market%20and%20reference%20data%20interfaces.pdf)  

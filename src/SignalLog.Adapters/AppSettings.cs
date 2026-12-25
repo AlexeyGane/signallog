@@ -34,7 +34,8 @@ public static class AppSettings
 
     /// <summary>
     /// The kill switch of the live demo, bound to <see cref="DemoSwitch"/>: <c>Demo__Enabled</c>, the same setting as
-    /// on the API, set by eng/azure/Set-LiveDemo.ps1.
+    /// on the API, set by eng/azure/Set-LiveDemo.ps1. The rate of the demo, <c>Demo__TicksPerSecond</c>, is bound to
+    /// <see cref="Core.ReplayDemoOptions"/>.
     /// </summary>
     public const string Demo = "Demo";
 }

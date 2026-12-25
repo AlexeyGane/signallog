@@ -247,9 +247,9 @@ from <n> documents in <n> partitions for <n> RU`.
 
 The live demo runs locally too: `POST http://localhost:7074/v1/demo/start` takes the lease in the container `demo` and
 schedules the first slot on the queue `replay-demo` of the emulator, and the function `ReplayDemo` of the adapter
-publishes once per slot until the lease ends 3 minutes after the last start or heartbeat. The timer of the replay
-adapter runs locally as well, so the demo adds a second tick per slot while it runs. `GET
-http://localhost:7074/v1/demo/status` shows the lease and the quota left today. Locally the page stops its heartbeats
+publishes 5 ticks per second (`Demo__TicksPerSecond` of the adapter, at most 10) until the lease ends 3 minutes after
+the last start or heartbeat. The timer of the replay adapter runs locally as well and adds 2 ticks every 10 seconds.
+`GET http://localhost:7074/v1/demo/status` shows the lease and the quota left today. Locally the page stops its heartbeats
 after 1 minute without activity (`Demo__IdleMinutes` in `local.settings.example.json`; 5 in Azure), so the end of an
 unattended demo shows within minutes.
 

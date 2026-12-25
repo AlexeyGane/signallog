@@ -17,8 +17,9 @@ namespace SignalLog.Adapters.Core;
 /// </para>
 /// <para>
 /// The price is a pure function of seed, instrument and time, because a timer function keeps no state between runs:
-/// two noise layers (hourly and daily knots) with cosine interpolation between them, so the price moves smoothly from
-/// minute to minute and wanders within ±<see cref="ReplayInstrument.Range"/> of the base price. The random numbers
+/// two slow noise layers (hourly and daily knots) and three fast ones (<see cref="ReplayFastNoise"/>, seconds and a
+/// minute) with cosine interpolation between the knots, so the price ticks up and down within seconds and wanders
+/// within ±<see cref="ReplayInstrument.Range"/> of the base price. The random numbers
 /// come from SplitMix64 over a FNV-1a hash of the instrument id, not from <see cref="Random"/> or
 /// <see cref="string.GetHashCode()"/>: the sequence of <see cref="Random"/> for a seed and string hash codes are not
 /// guaranteed to stay the same across .NET versions and processes. The price depends on the instrument id, so the
@@ -98,6 +99,8 @@ public sealed class ReplaySource : IMarketDataSource
     /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#uniform"/>
     private const double UnitIntervalStep = 1.0 / (1UL << SignificandBits);
 
+    private const int SecondsPerMinute = 60;
+
     /// <summary>The start of replay time, 2026-01-01 00:00 UTC: knots are counted from it.</summary>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#knots"/>
     private static readonly DateTimeOffset Epoch = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -132,21 +135,26 @@ public sealed class ReplaySource : IMarketDataSource
         List<PriceTickData> ticks = new(_options.Products.Count);
         foreach (ReplayProduct product in _options.Products)
         {
-            ReplayInstrument instrument =
-                await GetFrontMonthAsync(product, eventTime, cancellationToken).ConfigureAwait(false);
-            ticks.Add(new PriceTickData
-            {
-                InstrumentId = instrument.InstrumentId,
-                Price = PriceAt(instrument, _options.Seed, eventTime),
-                Currency = instrument.Currency,
-                Unit = instrument.Unit,
-                PriceType = PriceType.Last,
-                EventTimeUtc = eventTime,
-                SourceKind = SourceKind.Replay,
-            });
+            ticks.Add(await GetTickAsync(product, eventTime, cancellationToken).ConfigureAwait(false));
         }
 
         return ticks;
+    }
+
+    /// <summary>
+    /// The tick with the number <paramref name="number"/> of a stream that takes the products in turn, at
+    /// <paramref name="eventTime"/>, a whole millisecond (ADR 0017).
+    /// </summary>
+    public ValueTask<PriceTickData> GetTickAsync(
+        long number,
+        DateTimeOffset eventTime,
+        CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(number);
+
+        ReplayProduct product = _options.Products[(int)(number % _options.Products.Count)];
+
+        return GetTickAsync(product, eventTime, cancellationToken);
     }
 
     /// <summary>
@@ -180,9 +188,43 @@ public sealed class ReplaySource : IMarketDataSource
         double hourly = Smooth(key, minutes / TimeSpan.MinutesPerHour);
         double daily = Smooth(key ^ DailySalt, minutes / TimeSpan.MinutesPerDay);
         double noise = (HourlyWeight * hourly) + (DailyWeight * daily);
-        decimal price = instrument.BasePrice * (decimal)(1.0 + (instrument.Range * noise));
+
+        // The slow layers get the band without the reach of the fast ones, so the price never leaves the band
+        double tickSize = (double)instrument.TickSize;
+        double fastReach = ReplayFastNoise.ReachTicks * instrument.FastNoise * tickSize;
+        double slowReach = ((double)instrument.BasePrice * instrument.Range) - fastReach;
+        double fast = 0.0;
+        foreach (ReplayFastNoise layer in ReplayFastNoise.Layers)
+        {
+            // Another salt per layer, so that its knots do not reuse the values of the other layers
+            ulong layerKey = key ^ SplitMix64((ulong)layer.KnotSeconds);
+            fast += layer.AmplitudeTicks * Smooth(layerKey, minutes * SecondsPerMinute / layer.KnotSeconds);
+        }
+
+        double offset = (slowReach * noise) + (fast * instrument.FastNoise * tickSize);
+        decimal price = instrument.BasePrice + (decimal)offset;
 
         return Math.Round(price / instrument.TickSize, MidpointRounding.ToEven) * instrument.TickSize;
+    }
+
+    private async ValueTask<PriceTickData> GetTickAsync(
+        ReplayProduct product,
+        DateTimeOffset eventTime,
+        CancellationToken cancellationToken)
+    {
+        ReplayInstrument instrument =
+            await GetFrontMonthAsync(product, eventTime, cancellationToken).ConfigureAwait(false);
+
+        return new PriceTickData
+        {
+            InstrumentId = instrument.InstrumentId,
+            Price = PriceAt(instrument, _options.Seed, eventTime),
+            Currency = instrument.Currency,
+            Unit = instrument.Unit,
+            PriceType = PriceType.Last,
+            EventTimeUtc = eventTime,
+            SourceKind = SourceKind.Replay,
+        };
     }
 
     // Value noise in [-1, 1]: random values at whole knots, cosine interpolation in between

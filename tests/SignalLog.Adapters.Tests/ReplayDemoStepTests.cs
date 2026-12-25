@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Time.Testing;
-
 using SignalLog.Adapters.Core;
 using SignalLog.Contracts;
 
@@ -11,19 +9,126 @@ public sealed class ReplayDemoStepTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 19, 12, 0, 3, TimeSpan.Zero);
 
-    [Fact]
-    public async Task While_the_lease_lasts_it_schedules_the_next_slot_and_publishes()
-    {
-        RecordingScheduler scheduler = new();
-        RecordingPublisher publisher = new();
+    private static readonly DateTimeOffset SlotStart = new(2026, 12, 19, 12, 0, 0, TimeSpan.Zero);
 
-        AdapterRunResult? result = await NewStep(Now.AddMinutes(2), scheduler, publisher)
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(5)]
+    [InlineData(ReplayDemoOptions.MaxTicksPerSecond)]
+    public async Task While_the_lease_lasts_it_schedules_the_next_slot_and_sends_the_ticks_of_the_slot(int rate)
+    {
+        SkippingTimeProvider time = new(SlotStart);
+        RecordingScheduler scheduler = new();
+        RecordingPublisher publisher = new(time);
+
+        AdapterRunResult? result = await NewStep(SlotStart.AddMinutes(2), scheduler, publisher, time, rate)
             .RunAsync(enabled: true, TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
-        Assert.Equal(2, result.Published);
-        Assert.Equal(2, publisher.Count);
-        Assert.Equal([new DateTimeOffset(2026, 12, 19, 12, 0, 10, TimeSpan.Zero)], scheduler.Slots);
+        Assert.Equal(rate * 10, result.Published);
+        Assert.Equal([SlotStart.AddSeconds(10)], scheduler.Slots);
+
+        // Every tick has its own event time, is sent at that time, and the products take turns
+        Assert.Equal(rate * 10, publisher.Sent.Select(static tick => tick.EventTime).Distinct().Count());
+        Assert.All(publisher.Sent, static tick => Assert.Equal(tick.EventTime, tick.SentAt));
+        Assert.All(publisher.Sent, static tick => Assert.InRange(tick.EventTime, SlotStart, SlotStart.AddSeconds(10)));
+        IEnumerable<KeyValuePair<string, int>> perInstrument =
+            publisher.Sent.CountBy(static tick => tick.InstrumentId);
+        Assert.Equal([rate * 5, rate * 5], perInstrument.Select(static count => count.Value));
+    }
+
+    [Fact]
+    public async Task No_tick_is_sent_after_the_end_of_the_lease()
+    {
+        SkippingTimeProvider time = new(SlotStart);
+        RecordingPublisher publisher = new(time);
+        DateTimeOffset end = SlotStart.AddSeconds(4);
+
+        _ = await NewStep(end, new RecordingScheduler(), publisher, time)
+            .RunAsync(enabled: true, TestContext.Current.CancellationToken);
+
+        Assert.Equal(20, publisher.Count);
+        Assert.All(publisher.Sent, tick => Assert.True(tick.SentAt < end));
+    }
+
+    // The host cancels the step when the app restarts, as the kill switch makes it do
+    [Fact]
+    public async Task A_cancelled_step_stops_between_two_ticks()
+    {
+        SkippingTimeProvider time = new(SlotStart);
+        using CancellationTokenSource restart = new();
+        RecordingPublisher publisher = new(time, count =>
+        {
+            if (count == 7)
+            {
+                restart.Cancel();
+            }
+        });
+
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => NewStep(SlotStart.AddMinutes(2), new RecordingScheduler(), publisher, time)
+                .RunAsync(enabled: true, restart.Token));
+
+        Assert.Equal(7, publisher.Count);
+    }
+
+    [Fact]
+    public async Task A_late_message_leaves_out_the_ticks_that_are_too_old()
+    {
+        SkippingTimeProvider time = new(SlotStart.AddSeconds(6));
+        RecordingPublisher publisher = new(time);
+
+        _ = await NewStep(SlotStart.AddMinutes(2), new RecordingScheduler(), publisher, time)
+            .RunAsync(enabled: true, TestContext.Current.CancellationToken);
+
+        // From second 4 (6 seconds minus the 2 of MaxLateness) to second 10, at 5 ticks per second
+        Assert.Equal(30, publisher.Count);
+    }
+
+    // Messages that waited, or were delivered again, run at the same time as the message of the slot
+    [Fact]
+    public async Task Several_messages_in_one_slot_send_every_tick_once()
+    {
+        SkippingTimeProvider time = new(SlotStart);
+        RecordingPublisher publisher = new(time);
+        ReplayDemoStep step = NewStep(SlotStart.AddMinutes(2), new RecordingScheduler(), publisher, time);
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        _ = await step.RunAsync(enabled: true, cancellationToken);
+        time.Advance(TimeSpan.FromSeconds(-10));
+        AdapterRunResult? again = await step.RunAsync(enabled: true, cancellationToken);
+
+        Assert.Equal(0, again?.Published);
+        Assert.Equal(50, publisher.Count);
+    }
+
+    // The first answers come only when several ticks are on their way: one at a time would never finish
+    [Fact]
+    public async Task A_slow_answer_does_not_hold_up_the_next_tick()
+    {
+        SkippingTimeProvider time = new(SlotStart);
+        const int maxInFlight = ReplayDemoOptions.DefaultMaxInFlight;
+        WaitingPublisher publisher = new(maxInFlight);
+
+        AdapterRunResult? result = await NewStep(
+                SlotStart.AddMinutes(2), new RecordingScheduler(), publisher, time, maxInFlight: maxInFlight)
+            .RunAsync(enabled: true, TestContext.Current.CancellationToken);
+
+        Assert.True(result?.Published >= maxInFlight);
+        Assert.Equal(maxInFlight, publisher.MostInFlight);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(ReplayDemoOptions.MaxTicksPerSecond + 1)]
+    public void A_rate_outside_the_cap_is_refused(int rate)
+    {
+        SkippingTimeProvider time = new(SlotStart);
+
+        Assert.False(new ReplayDemoOptions { TicksPerSecond = rate }.HasValidTicksPerSecond());
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => NewStep(SlotStart.AddMinutes(2), new RecordingScheduler(), new RecordingPublisher(time), time, rate));
     }
 
     [Fact]
@@ -70,13 +175,8 @@ public sealed class ReplayDemoStepTests
     public async Task The_next_slot_is_scheduled_before_the_run_so_a_failed_run_keeps_the_chain()
     {
         RecordingScheduler scheduler = new();
-        FakeTimeProvider time = new(Now);
-        ReplaySource source = new(new ReplayOptions(), FixedCalendarSource.Uk, time);
-        ReplayDemoStep step = new(
-            new FixedLease(Now.AddMinutes(2)),
-            scheduler,
-            new AdapterRunner(source, new FailingPublisher(), time),
-            time);
+        SkippingTimeProvider time = new(Now);
+        ReplayDemoStep step = NewStep(Now.AddMinutes(2), scheduler, new FailingPublisher(), time);
 
         _ = await Assert.ThrowsAsync<HttpRequestException>(
             () => step.RunAsync(enabled: true, TestContext.Current.CancellationToken));
@@ -87,14 +187,16 @@ public sealed class ReplayDemoStepTests
     private static ReplayDemoStep NewStep(
         DateTimeOffset? leaseEnd,
         RecordingScheduler scheduler,
-        RecordingPublisher publisher)
+        ITickPublisher publisher,
+        TimeProvider? timeProvider = null,
+        int ticksPerSecond = ReplayDemoOptions.DefaultTicksPerSecond,
+        int maxInFlight = 1)
     {
-        FakeTimeProvider time = new(Now);
+        TimeProvider time = timeProvider ?? new SkippingTimeProvider(Now);
         ReplaySource source = new(new ReplayOptions(), FixedCalendarSource.Uk, time);
+        ReplayDemoOptions options = new() { TicksPerSecond = ticksPerSecond, MaxInFlight = maxInFlight };
 
-        AdapterRunner runner = new(source, publisher, time);
-
-        return new ReplayDemoStep(new FixedLease(leaseEnd), scheduler, runner, time);
+        return new ReplayDemoStep(new FixedLease(leaseEnd), scheduler, source, publisher, options, time);
     }
 
     private sealed class FixedLease(DateTimeOffset? end) : IDemoLeaseSource
@@ -116,14 +218,51 @@ public sealed class ReplayDemoStepTests
         }
     }
 
-    private sealed class RecordingPublisher : ITickPublisher
+    private sealed record SentTick(string InstrumentId, DateTimeOffset EventTime, DateTimeOffset SentAt);
+
+    private sealed class RecordingPublisher(TimeProvider? time = null, Action<int>? afterTick = null) : ITickPublisher
     {
-        public int Count { get; private set; }
+        public List<SentTick> Sent { get; } = [];
+
+        public int Count => Sent.Count;
 
         public Task PublishAsync(IReadOnlyList<CloudEvent<PriceTickData>> events, CancellationToken cancellationToken)
         {
-            Count += events.Count;
+            DateTimeOffset now = time?.GetUtcNow() ?? Now;
+            Sent.AddRange(events.Select(tick => new SentTick(tick.Data.InstrumentId, tick.Data.EventTimeUtc, now)));
+            afterTick?.Invoke(Count);
+
             return Task.CompletedTask;
+        }
+    }
+
+    // Answers nobody until the given number of ticks wait, and then everybody
+    private sealed class WaitingPublisher(int count) : ITickPublisher
+    {
+        private readonly TaskCompletionSource _enough = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly Lock _lock = new();
+        private int _inFlight;
+
+        public int MostInFlight { get; private set; }
+
+        public async Task PublishAsync(
+            IReadOnlyList<CloudEvent<PriceTickData>> events,
+            CancellationToken cancellationToken)
+        {
+            lock (_lock)
+            {
+                MostInFlight = Math.Max(MostInFlight, ++_inFlight);
+                if (_inFlight == count)
+                {
+                    _ = _enough.TrySetResult();
+                }
+            }
+
+            await _enough.Task.WaitAsync(cancellationToken);
+            lock (_lock)
+            {
+                _inFlight--;
+            }
         }
     }
 

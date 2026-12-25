@@ -1390,6 +1390,7 @@ Describe 'Live demo (AB#97)' {
         $environmentTemplate | Should -Match "var demoEnabledSetting = \{ name: 'Demo__Enabled', value: 'true' \}"
         $apiCall | Should -Match 'demoEnabledSetting'
         $adaptersCall | Should -Match 'demoEnabledSetting'
+        $adaptersCall | Should -Match "\{ name: 'Demo__TicksPerSecond', value: '5' \}"
         $apiCall | Should -Match "\{ name: 'Demo__LinkMinutesPerDay', value: '30' \}"
         $apiCall | Should -Match "\{ name: 'Demo__GlobalMinutesPerDay', value: '60' \}"
         $apiCall | Should -Match "\{ name: 'Demo__IdleMinutes', value: '5' \}"
