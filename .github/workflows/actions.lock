@@ -10,7 +10,7 @@ workflows:
         - 'github/gh-actions-lock@verify/v0.5.1'
     '.github/workflows/codeql.yml':
         - 'actions/checkout@v7.0.1'
-        - 'github/codeql-action@v4.39.6'
+        - 'github/codeql-action@v4.39.7'
     '.github/workflows/deploy.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/docs.yml':
@@ -80,9 +80,9 @@ dependencies:
         commit: 'sha1-bb3e0823fddcb8c7802f28562d613974885851d9'
         owner_id: 6844498
         repo_id: 256014197
-    'github/codeql-action@v4.39.6':
-        ref: 'v4.39.6'
-        commit: 'sha1-819595899d1cfe1cc8699600736abce75d59edb3'
+    'github/codeql-action@v4.39.7':
+        ref: 'v4.39.7'
+        commit: 'sha1-536ab0cf61cdc964bbc218ac93b5274e7c297b2c'
         owner_id: 9919
         repo_id: 259445878
     'github/gh-actions-lock@verify/v0.5.1':
