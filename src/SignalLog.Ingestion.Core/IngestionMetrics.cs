@@ -42,6 +42,13 @@ public sealed class IngestionMetrics
     /// <summary>99 % of ticks are stored within this time, cold starts included (NFR-PERF-02).</summary>
     public static readonly TimeSpan ColdStartTarget = TimeSpan.FromSeconds(10);
 
+    /// <summary>
+    /// Upper bounds of the buckets of the age, in seconds, with both targets among them. The default bounds start with
+    /// 5, made for milliseconds, so the Aspire dashboard would show every age under 5 seconds as 5.
+    /// </summary>
+    private static readonly double[] AgeBounds =
+        [0.05, 0.1, 0.25, 0.5, 1, Target.TotalSeconds, 5, ColdStartTarget.TotalSeconds, 30, 60];
+
     private readonly Counter<long> _ticks;
     private readonly Histogram<double> _tickAge;
 
@@ -52,7 +59,12 @@ public sealed class IngestionMetrics
 
         Meter meter = meterFactory.Create(MeterName);
         _ticks = meter.CreateCounter<long>(TicksName, "{tick}", "Ticks stored, already stored or dead-lettered.");
-        _tickAge = meter.CreateHistogram<double>(TickAgeName, "s", "Age of a tick when it is stored.");
+        _tickAge = meter.CreateHistogram(
+            TickAgeName,
+            "s",
+            "Age of a tick when it is stored.",
+            tags: null,
+            new InstrumentAdvice<double> { HistogramBucketBoundaries = AgeBounds });
     }
 
     /// <summary>Counts one handled message.</summary>

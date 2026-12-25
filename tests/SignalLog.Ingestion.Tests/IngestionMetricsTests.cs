@@ -1,3 +1,5 @@
+using System.Diagnostics.Metrics;
+
 using SignalLog.Ingestion.Core;
 using SignalLog.Testing;
 
@@ -20,6 +22,31 @@ public sealed class IngestionMetricsTests
         Assert.Equal(
             new MetricRecorder.Measured("signallog.ingestion.ticks", 1, tags),
             Assert.Single(recorder.Measurements));
+    }
+
+    // With the default bounds the Aspire dashboard shows every age under 5 seconds as 5
+    [Fact]
+    public void The_buckets_of_the_age_separate_the_targets()
+    {
+        IReadOnlyList<double>? bounds = null;
+        using MetricRecorder recorder = new();
+        using MeterListener listener = new();
+        listener.InstrumentPublished = (instrument, _) =>
+        {
+            if (ReferenceEquals(instrument.Meter.Scope, recorder) && instrument is Histogram<double> age)
+            {
+                bounds = age.Advice?.HistogramBucketBoundaries;
+            }
+        };
+        listener.Start();
+
+        IngestionMetrics metrics = new(recorder);
+        metrics.RecordAge(TimeSpan.Zero);
+
+        Assert.NotNull(bounds);
+        Assert.Contains(IngestionMetrics.Target.TotalSeconds, bounds);
+        Assert.Contains(IngestionMetrics.ColdStartTarget.TotalSeconds, bounds);
+        Assert.True(bounds[0] < 1);
     }
 
     [Theory]
