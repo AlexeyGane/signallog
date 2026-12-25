@@ -105,10 +105,11 @@ var telemetrySettings = [
   { name: 'AzureFunctionsJobHost__logging__logLevel__Host.Aggregator', value: 'Information' }
   // Only requests are sampled, so an exception, a warning or a dead-letter event is never dropped
   { name: '${samplingSettings}__includedTypes', value: 'Request' }
-  // Requests per second that each instance keeps, and how soon it adapts to a new rate of invocations
+  // Requests per second that each instance keeps, and how often it measures the rate of invocations. The setting for
+  // samplingPercentageDecreaseTimeout is left out: its name has 104 characters, and with a name over 100 App Service
+  // refuses every change of the app settings outside a deployment, the switch of the live demo included
   { name: '${samplingSettings}__maxTelemetryItemsPerSecond', value: '0.5' }
   { name: '${samplingSettings}__evaluationInterval', value: '00:00:15' }
-  { name: '${samplingSettings}__samplingPercentageDecreaseTimeout', value: '00:00:15' }
 ]
 
 var receiverParts = split(serviceBusReceiverSubscription, '/')
