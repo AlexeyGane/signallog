@@ -190,15 +190,17 @@ module ingestion 'modules/function-app.bicep' = {
     storageAccountName: storage.outputs.name
     insightsName: monitoring.outputs.insightsName
     maximumInstanceCount: 10
-    // The story 'Ingestion handles a high tick rate' measures it before it gets a smaller instance (ADR 0024)
-    instanceMemoryMB: 2048
+    // Its working set peaked at 581 MB, and the smallest instance offers 784 MB with the share of the platform
+    // (ADR 0026, Cost); 2048 is the way back if 5 ticks per second need more memory or cores
+    instanceMemoryMB: 512
     appSettings: [
       serviceBusNamespaceSetting
       { name: 'Cosmos__AccountEndpoint', value: database.outputs.endpoint }
       { name: 'Cosmos__DatabaseName', value: database.outputs.databaseName }
-      // Every completed message logs two HTTP calls at Information; in Azure they would fill the daily cap of Log
-      // Analytics (ADR 0007). Locally local.settings.json does the same
-      { name: 'Logging__LogLevel__System.Net.Http.HttpClient', value: 'Warning' }
+      // The metric of the age of a tick: the targets of NFR-PERF-02 and the buckets in seconds (ADR 0007)
+      { name: 'TickAge__WarmTarget', value: '00:00:02' }
+      { name: 'TickAge__ColdStartTarget', value: '00:00:10' }
+      { name: 'TickAge__BucketBounds', value: '0.05, 0.1, 0.25, 0.5, 1, 5, 30, 60' }
     ]
     serviceBusNamespaceName: messaging.outputs.name
     serviceBusReceiverSubscription: '${messaging.outputs.topicName}/persist'
@@ -234,10 +236,11 @@ module adapters 'modules/function-app.bicep' = {
       serviceBusNamespaceSetting
       // The kill switch of the live demo; Set-LiveDemo.ps1 turns it off and on (ADR 0024)
       demoEnabledSetting
-      // Ticks per second of the live demo for all instruments together; the code allows at most 10 (ADR 0026)
+      // The live demo: ticks per second for all instruments together, at most 10 (ADR 0026); how many of them may wait
+      // for the answer of the gateway at once; and how late a tick may be sent before it is left out (ADR 0024)
       { name: 'Demo__TicksPerSecond', value: '5' }
-      // Every request to the gateway logs about a dozen lines at Information, as the ingestion does (ADR 0007)
-      { name: 'Logging__LogLevel__System.Net.Http.HttpClient', value: 'Warning' }
+      { name: 'Demo__MaxInFlight', value: '4' }
+      { name: 'Demo__MaxLateness', value: '00:00:02' }
     ]
     cosmosAccountName: database.outputs.name
     cosmosDatabaseName: database.outputs.databaseName
@@ -281,7 +284,11 @@ module api 'modules/function-app.bicep' = {
     appSettings: [
       { name: 'Cosmos__AccountEndpoint', value: database.outputs.endpoint }
       { name: 'Cosmos__DatabaseName', value: database.outputs.databaseName }
-      { name: 'Logging__LogLevel__System.Net.Http.HttpClient', value: 'Warning' }
+      // The request units of each read of bars stay in the logs: a page reads bars once a minute (ADR 0007). The app
+      // writes the record, then the host lets it through under the category of the function
+      { name: 'Logging__LogLevel__SignalLog.Api', value: 'Information' }
+      { name: 'AzureFunctionsJobHost__logging__logLevel__Function.GetBars.User', value: 'Information' }
+      { name: 'AzureFunctionsJobHost__logging__logLevel__Function.GetBarSeries.User', value: 'Information' }
       serviceBusNamespaceSetting
       demoEnabledSetting
       // The quotas of the live demo in minutes per UTC day (ADR 0024); the owner may change them without a deployment

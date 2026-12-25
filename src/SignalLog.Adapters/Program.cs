@@ -19,7 +19,7 @@ FunctionsApplicationBuilder builder = FunctionsApplication.CreateBuilder(args);
 // Local runs only: the host window is titled with the path of dotnet; the project name tells the windows apart
 LocalConsole.SetTitle(typeof(Program).Assembly);
 
-// Under Aspire only: traces, metrics and logs over OTLP; without the endpoint of Aspire nothing is added (ADR 0028)
+// Under Aspire: traces, metrics and logs over OTLP (ADR 0028); in Azure: the metrics to Azure Monitor (ADR 0007)
 builder.AddObservability();
 
 const string ingressBaseAddress = $"{AppSettings.Ingress}__{nameof(IngressOptions.BaseAddress)}";
@@ -32,6 +32,8 @@ const string audienceMessage = $"The app setting {ingressAudience} must be empty
 const string demoRate = $"{AppSettings.Demo}__{nameof(ReplayDemoOptions.TicksPerSecond)}";
 const string demoInFlight = $"{AppSettings.Demo}__{nameof(ReplayDemoOptions.MaxInFlight)}";
 const string demoInFlightMessage = $"The app setting {demoInFlight} must be 1 or more.";
+const string demoLateness = $"{AppSettings.Demo}__{nameof(ReplayDemoOptions.MaxLateness)}";
+const string demoLatenessMessage = $"The app setting {demoLateness} must be a time span, such as 00:00:02.";
 const string refreshMessage = $"The app setting {ingressRefresh} must be a positive time span, such as 00:05:00.";
 
 string demoRateMessage = $"The app setting {demoRate} must be 1 to {ReplayDemoOptions.MaxTicksPerSecond}.";
@@ -47,6 +49,7 @@ builder.Services
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(new ReplayOptions());
+builder.Services.AddSingleton<AdapterMetrics>();
 
 // The business day calendars of the reference data (ADR 0025): one point read per calendar a day, through the Cosmos DB
 // account from its section (AppSettings.Cosmos), the emulator locally and the managed identity in Azure
@@ -94,13 +97,14 @@ builder.Services.AddSingleton<ITickPublisher>(static services =>
 });
 
 // The live demo (ADR 0024): the end of its lease from the container demo, the queue replay-demo for the next slot,
-// the kill switch Demo__Enabled and the rate Demo__TicksPerSecond
+// the kill switch Demo__Enabled, and the rate and limits of the ticks in ReplayDemoOptions
 builder.Services.AddOptions<DemoSwitch>().BindConfiguration(AppSettings.Demo);
 builder.Services
     .AddOptions<ReplayDemoOptions>()
     .BindConfiguration(AppSettings.Demo)
     .Validate(static options => options.HasValidTicksPerSecond(), demoRateMessage)
-    .Validate(static options => options.HasValidMaxInFlight(), demoInFlightMessage);
+    .Validate(static options => options.HasValidMaxInFlight(), demoInFlightMessage)
+    .Validate(static options => options.HasValidMaxLateness(), demoLatenessMessage);
 builder.Services.AddSingleton<IDemoLeaseSource, StoreDemoLeaseSource>();
 
 // The same section as the trigger (AppSettings.ServiceBus): a connection string locally, the namespace and the managed
@@ -113,6 +117,7 @@ builder.Services.AddSingleton(static services => new ReplayDemoStep(
     services.GetRequiredService<ReplaySource>(),
     services.GetRequiredService<ITickPublisher>(),
     services.GetRequiredService<IOptions<ReplayDemoOptions>>().Value,
+    services.GetRequiredService<AdapterMetrics>(),
     services.GetRequiredService<TimeProvider>()));
 
 builder.Build().Run();

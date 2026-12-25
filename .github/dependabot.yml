@@ -16,6 +16,14 @@ updates:
       # 1.21 brings System.Diagnostics.DiagnosticSource 11, which would replace the one of .NET 10 in prod (ADR 0028)
       - dependency-name: "OpenTelemetry*"
         versions: [">=1.21.0"]
+      # The packages released with .NET 11 would replace the ones of .NET 10 in the function apps, one by one. They move
+      # together with the runtime of the apps (function-app.bicep)
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Bcl.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.*"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "chore(deps)"
   - package-ecosystem: "github-actions"

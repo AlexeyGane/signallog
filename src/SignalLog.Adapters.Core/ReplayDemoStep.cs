@@ -16,18 +16,12 @@ namespace SignalLog.Adapters.Core;
 /// </remarks>
 public sealed class ReplayDemoStep
 {
-    /// <summary>
-    /// How late a tick may be sent, 2 seconds, one poll of the web UI: enough for a message that comes a little after
-    /// the start of its slot. An older tick is left out, so after a pause the demo goes on with the current price
-    /// instead of sending a burst of old ones.
-    /// </summary>
-    public static readonly TimeSpan MaxLateness = TimeSpan.FromSeconds(2);
-
     private readonly IDemoLeaseSource _leases;
     private readonly IReplaySlotScheduler _scheduler;
     private readonly ReplaySource _source;
     private readonly AdapterRunner _runner;
     private readonly ReplayDemoOptions _options;
+    private readonly AdapterMetrics _metrics;
     private readonly TimeProvider _timeProvider;
     private long _lastTick = -1;
 
@@ -38,6 +32,7 @@ public sealed class ReplayDemoStep
         ReplaySource source,
         ITickPublisher publisher,
         ReplayDemoOptions options,
+        AdapterMetrics metrics,
         TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(leases);
@@ -45,6 +40,7 @@ public sealed class ReplayDemoStep
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(publisher);
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(metrics);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
         if (!options.HasValidTicksPerSecond())
@@ -58,6 +54,7 @@ public sealed class ReplayDemoStep
         _source = source;
         _runner = new AdapterRunner(source, publisher, timeProvider);
         _options = options;
+        _metrics = metrics;
         _timeProvider = timeProvider;
     }
 
@@ -87,7 +84,10 @@ public sealed class ReplayDemoStep
 
         IAsyncEnumerable<PriceTickData> ticks = GetTicksAsync(nextSlot, end, cancellationToken);
 
-        return await _runner.RunAsync(ticks, _options.MaxInFlight, cancellationToken).ConfigureAwait(false);
+        // Counted one by one: a run that fails or is cancelled in the middle of its slot has sent ticks too
+        return await _runner
+            .RunAsync(ticks, _options.MaxInFlight, () => _metrics.RecordPublished(1), cancellationToken)
+            .ConfigureAwait(false);
     }
 
     // The ticks of the slot before nextSlot, each at the time of its event. A tick has the same number in every step,
@@ -106,7 +106,7 @@ public sealed class ReplayDemoStep
             DateTimeOffset eventTime =
                 DateTimeOffset.FromUnixTimeMilliseconds(number * TimeSpan.MillisecondsPerSecond / rate);
             TimeSpan wait = eventTime - _timeProvider.GetUtcNow();
-            if (wait < -MaxLateness)
+            if (wait < -_options.MaxLateness)
             {
                 continue;
             }

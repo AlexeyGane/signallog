@@ -471,29 +471,32 @@ function Invoke-GraphRequest {
 function Test-TickTelemetry {
     <#
     .SYNOPSIS
-        Tells from the telemetry rows of a test tick whether it was stored in its trace and whether the request of
-        the ingress is in that trace too (Send-TestTick.ps1).
+        Tells from the telemetry rows of a test tick whether the ingestion stored it, whether it dead-lettered it, and
+        whether the request of the ingress is in the trace of the tick too (Send-TestTick.ps1).
     .DESCRIPTION
         Each app sends its telemetry on its own, so the row of the ingestion can come first; an app that has just
         started, after a deployment, sends later. Complete is true only when both rows are there, so the caller
-        keeps asking until then (AB#73).
+        keeps asking until then (AB#73). In Azure the ingestion writes no record per stored tick (ADR 0007): a stored
+        tick is a successful request of the ingestion in the trace, without the warning about a dead-lettered message,
+        whose ID is the ID of the tick. A failed write is a failed request.
     #>
     param(
         [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Rows,
         [Parameter(Mandatory)] [string] $TickId,
         [Parameter(Mandatory)] [string] $TraceId
     )
-    $stored = @($Rows | Where-Object { $_.what -like "Stored tick $TickId*" })
-    $inTrace = @($stored | Where-Object { $_.operation_Id -eq $TraceId })
-    $ingress = @($Rows | Where-Object { $_.itemType -eq 'request' -and $_.role -like '*ingress*' -and
-            $_.operation_Id -eq $TraceId })
+    $deadLettered = @($Rows | Where-Object { $_.what -like "Dead-lettered message $TickId*" })
+    $requests = @($Rows | Where-Object { $_.itemType -eq 'request' -and $_.operation_Id -eq $TraceId -and
+            "$($_.success)" -eq 'True' })
+    $ingestion = @($requests | Where-Object { $_.role -like '*ingestion*' })
+    $ingress = @($requests | Where-Object { $_.role -like '*ingress*' })
+    $isStored = $ingestion.Count -gt 0 -and $deadLettered.Count -eq 0
 
     return [pscustomobject]@{
-        Stored         = $stored.Count -gt 0
-        StoredIn       = if ($stored.Count -gt 0) { $stored[0].operation_Id } else { $null }
-        InTrace        = $inTrace.Count -gt 0
+        Stored         = $isStored
+        DeadLettered   = $deadLettered.Count -gt 0
         IngressRequest = $ingress.Count -gt 0
-        Complete       = $inTrace.Count -gt 0 -and $ingress.Count -gt 0
+        Complete       = $isStored -and $ingress.Count -gt 0
     }
 }
 

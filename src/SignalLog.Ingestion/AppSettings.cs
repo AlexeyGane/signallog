@@ -16,4 +16,9 @@ public static class AppSettings
 
     /// <summary>The Cosmos DB account and database, bound to <see cref="Store.CosmosOptions"/>.</summary>
     public const string Cosmos = "Cosmos";
+
+    /// <summary>
+    /// The targets and the buckets of the metric of the age of a tick, bound to <see cref="Core.TickAgeOptions"/>.
+    /// </summary>
+    public const string TickAge = "TickAge";
 }

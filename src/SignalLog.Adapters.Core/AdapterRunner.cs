@@ -58,13 +58,16 @@ public sealed class AdapterRunner
     /// How many ticks may be on their way at once, so that a slow answer does not hold up the next tick. They can then
     /// arrive out of order, which the store allows: the order key decides which price is the latest (ADR 0008).
     /// </param>
+    /// <param name="onPublished">Called after each published tick, from several threads at once.</param>
     /// <param name="cancellationToken">Cancels the run.</param>
     public async Task<AdapterRunResult> RunAsync(
         IAsyncEnumerable<PriceTickData> ticks,
         int maxInFlight,
+        Action onPublished,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(ticks);
+        ArgumentNullException.ThrowIfNull(onPublished);
 
         using Activity activity = StartRun();
         string traceParent = GetTraceParent(activity);
@@ -77,6 +80,7 @@ public sealed class AdapterRunner
             CloudEvent<PriceTickData> tickEvent = PriceTickEvents.Create(tick, source, traceParent, _timeProvider);
             await _publisher.PublishAsync([tickEvent], cancellation).ConfigureAwait(false);
             _ = Interlocked.Increment(ref published);
+            onPublished();
         }).ConfigureAwait(false);
 
         _ = activity.SetTag("signallog.published", published);

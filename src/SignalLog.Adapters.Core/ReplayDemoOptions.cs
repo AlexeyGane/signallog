@@ -30,6 +30,21 @@ public sealed class ReplayDemoOptions
         return MaxInFlight >= 1;
     }
 
+    /// <summary>The default of <see cref="MaxLateness"/>: 2 seconds, one poll of the web UI.</summary>
+    public static readonly TimeSpan DefaultMaxLateness = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// How late a tick may be sent: long enough for a message that comes a little after the start of its slot. An older
+    /// tick is left out, so after a pause the demo goes on with the current price instead of a burst of old ones.
+    /// </summary>
+    public TimeSpan MaxLateness { get; set; } = DefaultMaxLateness;
+
+    /// <summary>True when <see cref="MaxLateness"/> is zero or more.</summary>
+    public bool HasValidMaxLateness()
+    {
+        return MaxLateness >= TimeSpan.Zero;
+    }
+
     /// <summary>True when <see cref="TicksPerSecond"/> is from 1 to <see cref="MaxTicksPerSecond"/>.</summary>
     public bool HasValidTicksPerSecond()
     {

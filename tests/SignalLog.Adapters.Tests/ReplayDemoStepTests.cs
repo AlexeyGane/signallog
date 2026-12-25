@@ -1,5 +1,8 @@
+using System.Diagnostics.Metrics;
+
 using SignalLog.Adapters.Core;
 using SignalLog.Contracts;
+using SignalLog.Testing;
 
 namespace SignalLog.Adapters.Tests;
 
@@ -58,6 +61,7 @@ public sealed class ReplayDemoStepTests
     {
         SkippingTimeProvider time = new(SlotStart);
         using CancellationTokenSource restart = new();
+        using MetricRecorder recorder = new();
         RecordingPublisher publisher = new(time, count =>
         {
             if (count == 7)
@@ -67,10 +71,12 @@ public sealed class ReplayDemoStepTests
         });
 
         _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => NewStep(SlotStart.AddMinutes(2), new RecordingScheduler(), publisher, time)
+            () => NewStep(SlotStart.AddMinutes(2), new RecordingScheduler(), publisher, time, meters: recorder)
                 .RunAsync(enabled: true, restart.Token));
 
+        // The ticks sent before the restart are counted
         Assert.Equal(7, publisher.Count);
+        Assert.Equal(7, recorder.Measurements.Count);
     }
 
     [Fact]
@@ -82,7 +88,7 @@ public sealed class ReplayDemoStepTests
         _ = await NewStep(SlotStart.AddMinutes(2), new RecordingScheduler(), publisher, time)
             .RunAsync(enabled: true, TestContext.Current.CancellationToken);
 
-        // From second 4 (6 seconds minus the 2 of MaxLateness) to second 10, at 5 ticks per second
+        // From second 4 (6 seconds minus the 2 of DefaultMaxLateness) to second 10, at 5 ticks per second
         Assert.Equal(30, publisher.Count);
     }
 
@@ -190,13 +196,15 @@ public sealed class ReplayDemoStepTests
         ITickPublisher publisher,
         TimeProvider? timeProvider = null,
         int ticksPerSecond = ReplayDemoOptions.DefaultTicksPerSecond,
-        int maxInFlight = 1)
+        int maxInFlight = 1,
+        IMeterFactory? meters = null)
     {
         TimeProvider time = timeProvider ?? new SkippingTimeProvider(Now);
         ReplaySource source = new(new ReplayOptions(), FixedCalendarSource.Uk, time);
+        AdapterMetrics metrics = new(meters ?? new MetricRecorder());
         ReplayDemoOptions options = new() { TicksPerSecond = ticksPerSecond, MaxInFlight = maxInFlight };
 
-        return new ReplayDemoStep(new FixedLease(leaseEnd), scheduler, source, publisher, options, time);
+        return new ReplayDemoStep(new FixedLease(leaseEnd), scheduler, source, publisher, options, metrics, time);
     }
 
     private sealed class FixedLease(DateTimeOffset? end) : IDemoLeaseSource

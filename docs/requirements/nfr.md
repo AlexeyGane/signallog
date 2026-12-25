@@ -60,8 +60,8 @@ The catalogue of quality requirements referenced by the [ADRs](../adr/README.md)
 #### NFR-PERF-02 — Tick-to-store latency
 
 - **Scenario:** an adapter publishes a tick; the ingestion function stores it.
-- **Target:** p95 ≤ 2 s while warm; p99 ≤ 10 s including Flex Consumption cold starts; measured as `signallog.tick.age_seconds` at the moment of storage ([ADR 0007](../adr/0007-observability.md)). **Proposed** — engineering estimate; origin and calibration in [ADR 0018](../adr/0018-latency-and-freshness-targets.md).
-- **Verification:** Application Insights query over a 24-hour replay run; metric alert when p95 over 15 minutes exceeds 5 s.
+- **Target:** p95 ≤ 2 s while warm; p99 ≤ 10 s including Flex Consumption cold starts; measured as `signallog.tick.age_seconds` at the moment of storage ([ADR 0007](../adr/0007-observability.md)): at least 95 % of the ticks carry the tag `target` = `warm`, and at least 99 % carry `warm` or `cold-start`. **Proposed** — engineering estimate; origin and calibration in [ADR 0018](../adr/0018-latency-and-freshness-targets.md).
+- **Verification:** Application Insights query over a 24-hour replay run that divides the counts of the metric by `target`; an alert when fewer than 95 % of the ticks of 15 minutes were stored within 10 s.
 - **Status:** Proposed.
 
 ### Security
