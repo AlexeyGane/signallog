@@ -24,7 +24,7 @@
 
   <ItemGroup Label="Options pattern in the shared libraries (SignalLog.Store registers the Cosmos DB client)">
     <!-- The version the Functions worker already resolves, so the direct reference changes nothing at run time -->
-    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup Label="Azure SDK (ADR 0009: the ingress sends to Service Bus; ADR 0008: Cosmos DB; ADR 0005: managed identity)">
@@ -54,7 +54,7 @@
     <PackageVersion Include="Aspire.Hosting.JavaScript" Version="17.0.2" />
     <!-- Dependencies of Aspire 17.0.2 with a high severity advisory (NFR-SEC-03), raised to the patched versions:
          GHSA-jhxf-6qff-p2jg and GHSA-r5w3-c3gf-w53h. Drop them when Aspire depends on these versions itself -->
-    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
