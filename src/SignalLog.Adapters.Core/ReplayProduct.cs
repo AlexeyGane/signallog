@@ -28,6 +28,7 @@ public sealed record ReplayProduct
     public required decimal BasePrice { get; init; }
 
     /// <summary>Three-letter ISO 4217 currency code [iso-4217], for example EUR.</summary>
+    /// <seealso href="https://www.iso.org/iso-4217-currency-codes.html">[iso-4217]</seealso>
     public required string Currency { get; init; }
 
     /// <summary>Quantity unit, for example MWh or bbl.</summary>

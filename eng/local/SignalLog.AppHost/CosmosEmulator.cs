@@ -10,6 +10,7 @@ internal static class CosmosEmulator
     /// The well-known key of the emulator [ms-cosmos-emulator]: published by Microsoft and valid only on this machine,
     /// so not a secret.
     /// </summary>
+    /// <seealso href="https://learn.microsoft.com/azure/cosmos-db/emulator">[ms-cosmos-emulator]</seealso>
     public const string Key =
         "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==";
 }

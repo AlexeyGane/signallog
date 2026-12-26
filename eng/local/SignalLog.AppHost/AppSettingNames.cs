@@ -5,6 +5,7 @@ namespace SignalLog.AppHost;
 /// read the same names in Azure and from local.settings.json; a variable of the AppHost wins over that file
 /// [ms-functions-aspire].
 /// </summary>
+/// <seealso href="https://learn.microsoft.com/azure/azure-functions/dotnet-aspire-integration">[ms-functions-aspire]</seealso>
 internal static class AppSettingNames
 {
     /// <summary>The connection of the Service Bus triggers of the ingestion and the adapters.</summary>
@@ -38,5 +39,6 @@ internal static class AppSettingNames
     /// Turns on the experimental activity sources of the Azure SDK, in the Functions host and in the worker
     /// [azure-sdk-net-diagnostics].
     /// </summary>
+    /// <seealso href="https://github.com/Azure/azure-sdk-for-net/blob/main/sdk/core/Azure.Core/samples/Diagnostics.md">[azure-sdk-net-diagnostics]</seealso>
     public const string AzureActivitySource = "AZURE_EXPERIMENTAL_ENABLE_ACTIVITY_SOURCE";
 }

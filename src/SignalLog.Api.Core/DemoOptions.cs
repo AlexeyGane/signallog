@@ -1,3 +1,5 @@
+using SignalLog.Contracts;
+
 namespace SignalLog.Api.Core;
 
 /// <summary>
@@ -5,26 +7,32 @@ namespace SignalLog.Api.Core;
 /// [ms-options-pattern], so the owner changes them without a deployment. The defaults are the first values of the ADR:
 /// https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/.
 /// </summary>
+/// <seealso href="https://learn.microsoft.com/dotnet/core/extensions/options">[ms-options-pattern]</seealso>
 public sealed class DemoOptions
 {
     /// <summary>The default of <see cref="HeartbeatWindow"/>: 3 minutes.</summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#lease-limits"/>
     public static readonly TimeSpan DefaultHeartbeatWindow = TimeSpan.FromMinutes(3);
 
     /// <summary>The default of <see cref="LeaseLength"/>: 60 minutes.</summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#lease-limits"/>
     public static readonly TimeSpan DefaultLeaseLength = TimeSpan.FromMinutes(60);
 
     /// <summary>The default of <see cref="LinkMinutesPerDay"/>: 30 minutes, until the invite codes come.</summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#quotas"/>
     public const int DefaultLinkMinutesPerDay = 30;
 
     /// <summary>
     /// The default of <see cref="GlobalMinutesPerDay"/>: 60 minutes, which the budget of USD 20 bounds.
     /// </summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#quotas"/>
     public const int DefaultGlobalMinutesPerDay = 60;
 
     /// <summary>
     /// The default of <see cref="IdleMinutes"/>: 5 minutes, so a tab left open charges at most 5 minutes of idle time
     /// and the heartbeat window after it, and a visitor who only watches the chart still has time to look.
     /// </summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#lease-limits"/>
     public const int DefaultIdleMinutes = 5;
 
     /// <summary>
@@ -56,7 +64,14 @@ public sealed class DemoOptions
     public int IdleMinutes { get; set; } = DefaultIdleMinutes;
 
     /// <summary>
-    /// True when every number is in range: positive times, including the idle time, and quotas of zero minutes or more.
+    /// The length of a slot of the replay adapter; the adapters have the same setting, so both name the same slots.
+    /// </summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#demo-numbers"/>
+    public TimeSpan SlotLength { get; set; } = ReplayDemoSlots.DefaultSlotLength;
+
+    /// <summary>
+    /// True when every number is in range: positive times, including the idle time, quotas of zero minutes or more, and
+    /// a slot that <see cref="ReplayDemoSlots.IsValidSlotLength"/> accepts.
     /// </summary>
     public bool IsValid()
     {
@@ -64,6 +79,7 @@ public sealed class DemoOptions
             && LeaseLength > TimeSpan.Zero
             && IdleMinutes > 0
             && LinkMinutesPerDay >= 0
-            && GlobalMinutesPerDay >= 0;
+            && GlobalMinutesPerDay >= 0
+            && ReplayDemoSlots.IsValidSlotLength(SlotLength);
     }
 }

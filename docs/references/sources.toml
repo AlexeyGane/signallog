@@ -53,6 +53,18 @@ tier            = 1
 stability       = "pinned"
 
 [[source]]
+id        = "benzaquen-2016"
+type      = "report"
+title     = "Unravelling the trading invariance hypothesis"
+author    = ["Michael Benzaquen", "Jonathan Donier", "Jean-Philippe Bouchaud"]
+issued    = "2016-02"
+url       = "https://arxiv.org/abs/1602.03011"
+accessed  = "2026-12-25"
+tier      = 1
+stability = "pinned"
+note      = "arXiv preprint 1602.03011"
+
+[[source]]
 id              = "perlin-1985"
 type            = "article-journal"
 title           = "An Image Synthesizer"
@@ -76,8 +88,11 @@ container-title = "Proceedings of the 2014 ACM International Conference on Objec
 page            = "453–472"
 issued          = "2014-10-15"
 doi             = "10.1145/2660193.2660195"
+url             = "https://gee.cs.oswego.edu/dl/papers/oopsla14.pdf"
+accessed        = "2026-12-26"
 tier            = 1
 stability       = "pinned"
+note            = "the URL is the free copy on the site of Doug Lea, one of the authors"
 
 [[source]]
 id              = "willighagen-2020"
@@ -3592,3 +3607,46 @@ accessed  = "2026-12-23"
 tier      = 1
 stability = "living"
 note      = "depends on System.Diagnostics.DiagnosticSource 11.0.0 also for net10.0; 1.20.1 depends on 10.0.0"
+
+[[source]]
+id        = "ms-interlocked"
+type      = "webpage"
+title     = "Interlocked Class (System.Threading)"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/dotnet/api/system.threading.interlocked"
+accessed  = "2026-12-26"
+tier      = 1
+stability = "living"
+note      = "an increment without it is three steps: load, add, store; CompareExchange compares and stores as one operation"
+
+[[source]]
+id        = "ms-parallel-foreachasync"
+type      = "webpage"
+title     = "Parallel.ForEachAsync Method (System.Threading.Tasks)"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/dotnet/api/system.threading.tasks.parallel.foreachasync"
+accessed  = "2026-12-26"
+tier      = 1
+stability = "living"
+
+[[source]]
+id        = "ms-functions-service-bus-trigger"
+type      = "webpage"
+title     = "Azure Service Bus trigger for Azure Functions"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/functions-bindings-service-bus-trigger"
+accessed  = "2026-12-26"
+tier      = 1
+stability = "living"
+note      = "section PeekLock behavior: the host renews the lock of a message while the function runs"
+
+[[source]]
+id        = "vite-env"
+type      = "webpage"
+title     = "Env Variables and Modes"
+publisher = "Vite"
+url       = "https://vite.dev/guide/env-and-mode"
+accessed  = "2026-12-26"
+tier      = 1
+stability = "living"
+note      = "loads .env in every mode; only names with VITE_ reach the client, as strings, replaced in a build"

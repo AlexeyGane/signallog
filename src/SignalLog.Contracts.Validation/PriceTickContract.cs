@@ -16,6 +16,7 @@ public static class PriceTickContract
     /// goes into an HTTP 400 response and into the dead-letter description of the ingestion, a message property of
     /// at most 32 KB [ms-service-bus-quotas].
     /// </summary>
+    /// <seealso href="https://learn.microsoft.com/azure/service-bus-messaging/service-bus-quotas">[ms-service-bus-quotas]</seealso>
     public const int MaxReportedErrors = 20;
 
     // An applicator that fails only when one of its children fails, and the list format reports that child too, so

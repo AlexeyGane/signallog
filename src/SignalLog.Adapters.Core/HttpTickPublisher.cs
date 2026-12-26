@@ -46,6 +46,8 @@ public sealed class HttpTickPublisher : ITickPublisher
 
             // The trace context of the body [w3c-trace-context]; HttpClient keeps a header that is set already
             // [dotnet-diagnostics-handler]
+            // [w3c-trace-context]: https://www.w3.org/TR/trace-context/
+            // [dotnet-diagnostics-handler]: https://github.com/dotnet/runtime/blob/8b8da032ef874ebf44900a377e1845eb1b049d2c/src/libraries/System.Net.Http/src/System/Net/Http/DiagnosticsHandler.cs
             _ = request.Headers.TryAddWithoutValidation(CloudEventAttributes.TraceParent, tick.TraceParent);
 
             using HttpResponseMessage response = await _httpClient

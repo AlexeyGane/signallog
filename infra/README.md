@@ -113,7 +113,7 @@ The script prints the client ID that `prod.bicepparam` names in `ingressClientId
 
 The adapters read the business day calendars and the state of the live demo with Cosmos DB Built-in Data Reader on the containers `business-calendars` and `demo` only, which their app settings name with the endpoint and the database ([ADR 0025](../docs/adr/0025-reference-data-and-market-calendars.md), [ADR 0024](../docs/adr/0024-public-demo-and-cost-guard.md)).
 
-The instance memory of each app is set in `main.bicep`: 512 MB for the ingress, the adapters and the Query API, 2,048 MB for the ingestion until the story *Ingestion handles a high tick rate* measures it ([ADR 0016, Query API](../docs/adr/0016-environments-and-infrastructure-as-code.md#query-api-revision-7)).
+The instance memory of each app is set in `main.bicep`: 512 MB for all four. The ingestion had 2,048 MB until its working set was measured ([ADR 0026, Cost](../docs/adr/0026-market-activity-model-and-load-targets.md#cost)); if 5 ticks per second need more memory or cores, set it back ([ADR 0016, Query API](../docs/adr/0016-environments-and-infrastructure-as-code.md#query-api-revision-7)).
 
 ### Query API
 
@@ -183,7 +183,7 @@ To see every log record of one function for a while, add two app settings to its
 
 ### Live demo
 
-"Start live demo" on the web UI runs the replay adapter for everyone with the link, within a quota ([ADR 0024, revision 1](../docs/adr/0024-public-demo-and-cost-guard.md)). The function app of the API keeps the lease in the container `demo` (one document, Cosmos DB Built-in Data Contributor on that container only) and schedules the next slot of 10 seconds on the Service Bus queue `replay-demo`. The function `ReplayDemo` of the adapters runs the replay once per message and, while the lease lasts, schedules the next one; the message ID names the slot, so duplicate detection keeps one message per slot. The adapters read the container `demo` and receive and send on the queue, nothing more. Visitors call the API through API Management, under `demo/v1`, as they call the Query API under `query/v1`; the output `demoUrl` of the stack holds its base URL, which `web.yml` builds into the site.
+"Start live demo" on the web UI runs the replay adapter for everyone with the link, within a quota ([ADR 0024, revision 1](../docs/adr/0024-public-demo-and-cost-guard.md)). The function app of the API keeps the lease in the container `demo` (one document, Cosmos DB Built-in Data Contributor on that container only) and schedules the next slot of 10 seconds on the Service Bus queue `replay-demo`. The function `ReplayDemo` of the adapters runs once per message for the whole slot, sends each tick at the time of its event and, while the lease lasts, schedules the next slot; the message ID names the slot, so duplicate detection keeps one message per slot. The adapters read the container `demo` and receive and send on the queue, nothing more. Visitors call the API through API Management, under `demo/v1`, as they call the Query API under `query/v1`; the output `demoUrl` of the stack holds its base URL, which `web.yml` builds into the site.
 
 | Operation | What it does |
 |---|---|
@@ -191,7 +191,7 @@ To see every log record of one function for a while, add two app settings to its
 | `POST {demoUrl}/start` | Starts the demo, or joins the one that runs. HTTP 403 with the same body when the quota is spent or the demo is turned off |
 | `POST {demoUrl}/heartbeat` | Keeps the running demo running for 3 more minutes. HTTP 409 when no demo runs |
 
-The numbers are app settings of the API, which you may change without a deployment; each change restarts the app: `Demo__LinkMinutesPerDay` (30), `Demo__GlobalMinutesPerDay` (60) and `Demo__IdleMinutes` (5, the minutes without activity after which the web UI stops its heartbeats; the status tells the web UI) in `main.bicep`, and `Demo__HeartbeatWindow` (00:03:00) and `Demo__LeaseLength` (01:00:00) by default in the code. To turn the demo off at once, and on again:
+The numbers are app settings of the API, which you may change without a deployment; each change restarts the app: `Demo__LinkMinutesPerDay` (30), `Demo__GlobalMinutesPerDay` (60) and `Demo__IdleMinutes` (5, the minutes without activity after which the web UI stops its heartbeats; the status tells the web UI) in `main.bicep`, and `Demo__HeartbeatWindow` (00:03:00) and `Demo__LeaseLength` (01:00:00) by default in the code. The ticks are settings of the adapters in `main.bicep`: `Demo__TicksPerSecond` (5 for all instruments together, at most 10), `Demo__MaxInFlight` (4 ticks that wait for their answer at once) and `Demo__MaxLateness` (00:00:02, after which a late tick is left out). `Demo__SlotLength` (00:00:10) is on the API and the adapters: change it on both. [ADR 0024](../docs/adr/0024-public-demo-and-cost-guard.md#demo-numbers) says why each number has its value. How often the page reads the prices is in `src/SignalLog.Web/.env`, and a change needs a deployment of the site. To turn the demo off at once, and on again:
 
 ```powershell
 pwsh -File eng/azure/Set-LiveDemo.ps1 -State Off

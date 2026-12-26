@@ -3,6 +3,7 @@ namespace SignalLog.Api.Core;
 /// <summary>
 /// Limits of the Query API; bound to a section of the app settings with the options pattern [ms-options-pattern].
 /// </summary>
+/// <seealso href="https://learn.microsoft.com/dotnet/core/extensions/options">[ms-options-pattern]</seealso>
 public sealed class QueryOptions
 {
     /// <summary>The default of <see cref="MaxTicksPerRequest"/>.</summary>

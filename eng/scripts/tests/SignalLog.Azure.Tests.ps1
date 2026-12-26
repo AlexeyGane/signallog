@@ -867,14 +867,14 @@ Describe 'Query API (AB#80)' {
         $queryCall = Get-ModuleCall 'queryApi' 'query-api.bicep'
     }
 
-    It 'sets the instance memory of each app: 512 MB, apart from the ingestion (ADR 0024)' {
+    It 'sets the instance memory of each app: 512 MB (ADR 0024)' {
         $functionApp | Should -Match '(?s)@allowed\(\[\s+512\s+2048\s+4096\s+\]\)\s+param instanceMemoryMB int'
         $functionApp | Should -Match 'instanceMemoryMB: instanceMemoryMB'
         $functionApp | Should -Not -Match 'instanceMemoryMB: \d'
         foreach ($name in @('ingress', 'adapters')) {
             Get-ModuleCall $name 'function-app.bicep' | Should -Match 'instanceMemoryMB: 512'
         }
-        Get-ModuleCall 'ingestion' 'function-app.bicep' | Should -Match 'instanceMemoryMB: 2048'
+        Get-ModuleCall 'ingestion' 'function-app.bicep' | Should -Match 'instanceMemoryMB: 512'
         $apiCall | Should -Match 'instanceMemoryMB: 512'
     }
 
@@ -1491,6 +1491,13 @@ Describe 'Live demo (AB#97)' {
         $environmentTemplate | Should -Match "var demoEnabledSetting = \{ name: 'Demo__Enabled', value: 'true' \}"
         $apiCall | Should -Match 'demoEnabledSetting'
         $adaptersCall | Should -Match 'demoEnabledSetting'
+        $adaptersCall | Should -Match "\{ name: 'Demo__TicksPerSecond', value: '5' \}"
+        $adaptersCall | Should -Match "\{ name: 'Demo__MaxInFlight', value: '4' \}"
+        $adaptersCall | Should -Match "\{ name: 'Demo__MaxLateness', value: '00:00:02' \}"
+
+        # The API and the adapters name the same slots
+        $adaptersCall | Should -Match 'demoSlotLengthSetting'
+        Get-ModuleCall 'api' 'function-app.bicep' | Should -Match 'demoSlotLengthSetting'
         $apiCall | Should -Match "\{ name: 'Demo__LinkMinutesPerDay', value: '30' \}"
         $apiCall | Should -Match "\{ name: 'Demo__GlobalMinutesPerDay', value: '60' \}"
         $apiCall | Should -Match "\{ name: 'Demo__IdleMinutes', value: '5' \}"

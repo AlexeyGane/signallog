@@ -25,7 +25,7 @@ public sealed class AdapterMetrics
         _ticks = meter.CreateCounter<long>(TicksName, "{tick}", "Ticks that an adapter published.");
     }
 
-    /// <summary>Counts the ticks of one run.</summary>
+    /// <summary>Counts published ticks.</summary>
     public void RecordPublished(int count)
     {
         _ticks.Add(count);

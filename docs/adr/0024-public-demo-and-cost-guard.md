@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-12-16 (revision 4) |
-| Date | 2026-12-16 (revision 1: 2026-12-19 and 2026-12-20; revisions 2 and 3: 2026-12-22; revision 4: 2026-12-23) |
+| Status | Accepted 2026-12-16 (revision 5) |
+| Date | 2026-12-16 (revision 1: 2026-12-19 and 2026-12-20; revisions 2 and 3: 2026-12-22; revision 4: 2026-12-23; revision 5: 2026-12-25) |
 | Deciders | Solution Architect, Key Developer *(both roles held by one person — see README)* |
 | Supersedes | [0005](0005-identity-and-access.md) in part: the human users and the role `SignalLog.Viewer`; [0015](0015-ui-and-real-time-push.md) in part: driver D3 (sign-in with Viewer and Admin) |
 | Related | [0000](0000-cost-optimization-strategy.md), [0006](0006-compute-hosting.md), [0009](0009-event-driven-ingestion.md), [0010](0010-api-management-ingestion-gateway.md), [0013](0013-adapter-control-plane.md), [0016](0016-environments-and-infrastructure-as-code.md), [0018](0018-latency-and-freshness-targets.md), [0026](0026-market-activity-model-and-load-targets.md) |
@@ -16,6 +16,8 @@
 **Revision 3** (2026-12-22, AB#103): the owner chose that a visitor who starts the live demo picks one of two modes, *realistic load* or *peak*. The bullet *Mode* in *Live demo lease* says how; the rates, their caps and their cost are in [0026](0026-market-activity-model-and-load-targets.md#demo-modes). Until a story builds the choice, the demo runs as before.
 
 **Revision 4** (2026-12-23, AB#104): the owner chose that the page compares two to four instruments on one chart, as lines in percent of change, and that the Query API has a third operation for it, the bars of several instruments. The bullet *Polling* in *Platform limits* says when the page reads them.
+
+**Revision 5** (2026-12-25, AB#110): the owner chose that a visitor sees prices that change every few seconds. The demo sends 5 ticks per second, each at the time of its event, from one run that lasts for the whole slot, and the page reads the latest prices every 2 seconds. The ingestion moves to instances of 512 MB. The bullets *Run and stop* and *Ticks of a slot* in *Live demo lease*, *Polling* in *Platform limits* and the section *Cost* say how; [Numbers of the live demo](#demo-numbers) lists every number with its setting and its reason.
 
 ## Context and Problem Statement
 
@@ -55,6 +57,7 @@ The question is: **how can anyone with the link watch live prices and trigger fa
 
 The role `SignalLog.Viewer` is dropped: nothing in SignalLog is for signed-in readers only. Sign-in becomes the owner's tool, so it comes after the stories that a visitor needs.
 
+<a id="lease-limits"></a>
 ### Live demo lease
 
 A lease is a record of the state ([State](#state)) with its source, its start, its expiry and the minutes charged to it. Three limits bound it:
@@ -70,9 +73,11 @@ A lease is a record of the state ([State](#state)) with its source, its start, i
 - **Heartbeat.** Once a minute, and at once when the tab becomes visible again, the web UI sends a heartbeat, but only while the Page Visibility API reports the document as `visible` and the visitor isn't idle. A hidden tab (in the background, in a minimized window, behind a locked screen) sends nothing. A window covered by another window usually still counts as visible; the idle time covers that case. The tabs of one browser share one lease, so a second tab doesn't charge the quota twice. When the page goes away, the UI releases the lease with a beacon; delivery isn't guaranteed, so the heartbeat window remains the rule.
 - **Server checks.** The browser's checks only save money; a script can send heartbeats forever. On every heartbeat the server checks that the lease exists, isn't released and hasn't reached its length, and that neither the quota of its source nor the global cap is spent; it then sets the expiry to the end of the heartbeat window, but not past the length of the lease, and charges the minutes that have passed. The write is conditional on the ETag of the record, so two heartbeats at once charge once.
 - **Run and stop** (revision 1). No timer runs while nobody watches. The replay adapter of the demo is a function on the Service Bus queue `replay-demo`: each message runs it once and, while the lease lasts, schedules the message of the next slot of 10 seconds, the schedule of the replay. The message ID names the slot, and duplicate detection of the queue[^ms-service-bus-duplicate-detection] keeps one message per slot, so the API can schedule the next slot on every start and heartbeat: that starts the chain within seconds and restarts it if it breaks off. When the lease has ended, the next message finds it so and schedules nothing: the chain stops within one slot. Starting the demo writes no app setting, so no anonymous endpoint needs a role on Azure Resource Manager and no app restarts; the timer of the replay adapter stays disabled for the owner's test windows ([0013](0013-adapter-control-plane.md)).
+- **Ticks of a slot** (revision 5). A run lasts for its slot of 10 seconds and sends each tick at the time of its event. The rate is the app setting `Demo__TicksPerSecond` of the function app adapters, 5 for all instruments together; the code refuses more than 10, the limit before packing ([0026](0026-market-activity-model-and-load-targets.md#demo-modes)). Up to 4 ticks may wait for their answer at once (`Demo__MaxInFlight`), so a slow answer of the gateway does not slow the demo down. A run knows the end of the lease and sends nothing after it. The kill switch restarts the app; a run that the host cancels stops between two ticks, and if the platform lets a run finish first, it ends with its slot, at most 10 seconds later. Messages that waited or were delivered again share the ticks of the slot with the run that is under way, so they don't raise the rate, and a tick that is more than 2 seconds late (`Demo__MaxLateness`) is left out. The owner chose this over sending the ticks of a slot at once, which costs a tenth of the time of the adapters but moves the prices only every 10 seconds, and over slots of 2 seconds, which cost the same as this and need five times the messages.
 - **Paid in advance.** A start or a heartbeat moves the end of the lease and charges the time by which it moves it, never more than is left of the quotas. The demo therefore stops when the quota is spent, even if heartbeats go on, and nothing is charged after the last heartbeat.
 - **Kill switch.** The Admin can turn the demo off at once, and so can the budget: a budget at subscription scope can call an action group when a threshold is met[^ms-cost-budgets-tutorial], which calls the same switch. A budget on its own only notifies; it doesn't stop spending[^ms-startup-cost-baseline], so the quotas below, not the budget, keep the cost in bounds. Until the Admin sign-in, the switch is the app setting `Demo__Enabled` of the function apps api and adapters, which `eng/azure/Set-LiveDemo.ps1` sets; the next deployment turns the demo on again (revision 1).
 
+<a id="quotas"></a>
 ### Quotas
 
 Every source of access has its own quota of demo minutes. A source whose quota is spent gets HTTP 403 with the time it is available again; it does **not** fall back to the quota of the bare link, so one busy channel can't use up what is left for everyone else.
@@ -90,6 +95,40 @@ Every source of access has its own quota of demo minutes. A source whose quota i
 - **More time.** A code for one CV whose quota is spent offers a button "I need more time". Each press grants more minutes at once, within limits: 15 minutes per press, at most 2 presses per day and 6 in all per code. Channel codes and the bare link have no such button: many people see them, and an automatic grant would remove their only limit. Every press is recorded with the code and its label; to the owner it means that someone wants to show the demo to others. A holder can't reset a quota: a reset that anyone with the link can repeat makes the quota mean nothing, and a code can travel far beyond its first reader.
 - **Codes.** A code is 128 random bits. Only its hash is stored, next to a label that the owner chooses ("Acme, CV 2026-12", "LinkedIn"), the quota, the expiry and the minutes used. The web UI reads the code from the link once, keeps it in session storage and removes it from the address bar. A code grants nothing but starting the demo; the Admin disables a leaked one. The labels let the owner see which applications led to a visit.
 - **No captcha.** Codes and quotas already bound what a bot can do: without a code it can spend at most the 15 minutes of the bare link per day, never the quota of a code. A captcha would add a third-party dependency for little gain (author's assessment); it is reconsidered if the usage records show abuse.
+
+<a id="demo-numbers"></a>
+### Numbers of the live demo
+
+Every number that shapes the ticks and the reads of the page (revision 5), where it is set and why it has its value. The numbers of the leases and quotas are in the tables above.
+
+| Number | Value | Set by | Why this value |
+|---|---|---|---|
+| Ticks per second, all instruments together | 5 | `Demo__TicksPerSecond`, adapters | The owner's choice: with two instruments each price gets a tick every 0.4 seconds, and the cost stays in the budget (*Cost*) |
+| Highest rate that the setting accepts | 10 | Constant `MaxTicksPerSecond` | Above it the demo doesn't fit the budget until ticks travel packed ([0026](0026-market-activity-model-and-load-targets.md#demo-modes)). It guards the setting, so it isn't one |
+| Slot, the length of one run | 10 seconds | `Demo__SlotLength`, api and adapters, the same value | The schedule of the replay since its first version (`ReplayAdapterSchedule`). Not calculated: a compromise between the three effects below |
+| Longest slot that the setting accepts | 1 minute | Constant `MaxSlotLength` | The lock of a message on the queue. The host renews the lock of a longer run[^ms-functions-service-bus-trigger], but the demo doesn't need to depend on that |
+| Ticks that wait for their answer at once | 4 | `Demo__MaxInFlight`, adapters | At 5 ticks per second a tick starts every 200 ms, so 4 in flight hold the rate while an answer takes up to 800 ms. An assumption: the answers of the gateway in Azure are not measured yet |
+| Lateness after which a tick is left out | 2 seconds | `Demo__MaxLateness`, adapters | The p95 of [NFR-PERF-02](../requirements/nfr.md#nfr-perf-02) for the age of a stored tick: an older one would miss the target before it is sent |
+| Read of the latest prices | every 2 seconds | `VITE_PRICE_POLL_SECONDS`, web UI | The visitor sees a change within seconds. Every read bills at least 1,000 ms (*Cost*), so reading every second would cost twice as much and show little more |
+| Heartbeat | every 60 seconds | `VITE_HEARTBEAT_SECONDS`, web UI | The heartbeat window is 3 minutes, so a lease survives one lost heartbeat |
+| Last read after the end of the demo | after 10 seconds | `VITE_LAST_READ_DELAY_SECONDS`, web UI | No tick is sent after the end of the lease, and a tick is stored within 10 seconds even with cold starts (p99 of [NFR-PERF-02](../requirements/nfr.md#nfr-perf-02)) |
+
+**Slot.** The length of a slot changes neither the ticks nor their prices: a tick has the same number, time and price in a slot of any length. It changes how often the function starts:
+
+| Slot | Messages per hour of the demo, each with a read of the lease | Wait for the first tick after "Start live demo", without the cold start | Longest time that a run goes on after the kill switch, if the platform lets it finish |
+|---|---|---|---|
+| 2 seconds | 1,800 | up to 2 seconds | up to 2 seconds |
+| 5 seconds | 720 | up to 5 seconds | up to 5 seconds |
+| **10 seconds** | **360** | **up to 10 seconds** | **up to 10 seconds** |
+| 60 seconds | 60 | up to 60 seconds | up to 60 seconds |
+
+The wait is there because a start schedules the next slot, not the current one. The cost hardly depends on the slot, because the function runs for the whole demo either way. The slot stays at 10 seconds until the first run on `prod` shows how long a visitor waits.
+
+**Not a setting.** The amplitudes and the knots of the fast noise are constants in the code, because they are part of the algorithm: another value gives other prices for the same seed, instrument and time ([Replay price generator](../domain/replay-price-generator.md#fast-layers)). The slot is a setting, because it doesn't.
+
+The settings of the function apps are in `infra/environment/main.bicep`. A change with the Azure CLI restarts the app and lasts until the next deployment. While `Demo__SlotLength` differs between the two apps, both schedule slots of their own and the queue gets more messages than it needs; the ticks don't double, because each has a number that is sent once. The numbers of the web UI are in `src/SignalLog.Web/.env`: Vite puts them into the code of the site when it builds it[^vite-env], so a change needs a deployment of the site.
+
+Within a run up to `Demo__MaxInFlight` sends go on at once, on threads of the pool[^ms-parallel-foreachasync]. What they share, the count of sent ticks and the number of the last tick, changes only by atomic operations[^ms-interlocked]; a plain `count++` is a load, an addition and a store, and two threads that load the same value lose one tick from the count.
 
 ### Fault scenarios
 
@@ -117,7 +156,7 @@ The catalog starts with:
 
 - **API Management Consumption** has `rate-limit`, `quota` and `limit-concurrency`, but not `rate-limit-by-key` or `quota-by-key`[^ms-apim-policy-reference]. Limits per source of access therefore live in the functions, with the state below; API Management keeps CORS for the origin of the site and `limit-concurrency` on the demo endpoints.
 - **Azure SignalR Service Free** allows 20 concurrent connections and 20,000 messages per unit per day, with no messages beyond that[^ms-azure-service-limits-signalr]. Only outbound messages count, one per receiving client of a broadcast[^ms-signalr-messages-connections]: a tick pushed at once to every open tab would spend the day's messages within an hour. The UI therefore gets one batched snapshot of the changed prices every one to two seconds, at most 3,600 messages per tab and hour, and falls back to polling the Query API when push isn't available.
-- **Polling.** When the demo is off, prices don't change, so the UI loads them once and doesn't poll. While the demo runs, it polls only from a visible tab, every 5 seconds, and it reads the prices once more 10 seconds after the demo has stopped, so the page ends with the last ones (revision 2). Every request is an execution of a function app, so an open tab must not cost anything while nobody looks at it. The poll reads the latest prices only: the page puts the price of the selected instrument into its newest bar and reads the bars again when a new bar starts and for another instrument or bar length, since a read of bars reads ticks from Cosmos DB (revision 1). A comparison follows the same rule for all its lines at once: when a new bar starts, one request reads only the bars since the one before the newest bar read, and the ticks of older bars are not read again (revision 4). After a failed read the page keeps the data that it has: the next poll makes the read again, and while the demo doesn't run, the visitor does so with "Try again" (revision 2).
+- **Polling.** When the demo is off, prices don't change, so the UI loads them once and doesn't poll. While the demo runs, it polls only from a visible tab, every 2 seconds (revision 5; 5 seconds before), and it reads the prices once more 10 seconds after the demo has stopped, so the page ends with the last ones (revision 2). Every request is an execution of a function app, so an open tab must not cost anything while nobody looks at it. The poll reads the latest prices only: the page puts the price of the selected instrument into its newest bar and reads the bars again when a new bar starts and for another instrument or bar length, since a read of bars reads ticks from Cosmos DB (revision 1). A comparison follows the same rule for all its lines at once: when a new bar starts, one request reads only the bars since the one before the newest bar read, and the ticks of older bars are not read again (revision 4). After a failed read the page keeps the data that it has: the next poll makes the read again, and while the demo doesn't run, the visitor does so with "Try again" (revision 2).
 
 ### State
 
@@ -133,11 +172,20 @@ On demand, Flex Consumption bills the memory of an instance while it executes fu
 | 512 MB for adapters and ingress, 2,048 MB for ingestion | 10,800 | 324,000 | about USD 6 |
 | 512 MB for all three | 5,400 | 162,000 | about USD 2 |
 
-The replay adapter publishes 6 ticks a minute ([0010](0010-api-management-ingestion-gateway.md)), so the bound is far above what it uses; it leaves room for the bursts of the scenarios. Even at two ticks per second and three executions per tick, 30 hours make about 650,000 executions, under USD 0.20 after the free grant. Cosmos DB stays in its free tier, and the daily cap of the logs bounds the telemetry ([0007](0007-observability.md)). The base set of the environment costs about USD 10–11 a month ([0000](0000-cost-optimization-strategy.md)), which leaves about USD 9 for the demo:
+The first version of the demo published 12 ticks a minute, so the bound was far above what it used. At 5 ticks per second (revision 5) the bound is what the demo uses: the run of the adapters lasts for the whole slot, and the ingress and the ingestion are busy most of the time. A tab that reads the prices every 2 seconds adds up to 27,000 GB-s in 30 hours, because an execution is billed for at least 1,000 ms: about USD 0.70 a month after the free grant. All functions together then cost about USD 7 a month with 2,048 MB for the ingestion and about USD 3 with 512 MB. At 5 ticks per second and two executions per tick, with the reads of one tab, 30 hours make about 1.15 million executions, about USD 0.36 after the free grant and part of the totals above. Cosmos DB stays in its free tier, and the daily cap of the logs bounds the telemetry ([0007](0007-observability.md)). The base set of the environment costs about USD 10–11 a month ([0000](0000-cost-optimization-strategy.md)), which leaves about USD 9 for the demo:
 
-- **Memory.** The function apps adapters and ingress move to instances of 512 MB with 0.25 cores; the size can be changed at any time[^ms-flex-consumption-plan]. Both do little work per tick. The ingestion keeps 2,048 MB until the story "Ingestion handles a high tick rate" measures it. The template now sets 2,048 MB for every app; the size becomes a parameter per app.
+- **Memory.** The function apps adapters and ingress move to instances of 512 MB with 0.25 cores; the size can be changed at any time[^ms-flex-consumption-plan]. Both do little work per tick. The size is a parameter per app. The ingestion followed with revision 5, after its working set was measured ([0026](0026-market-activity-model-and-load-targets.md#cost)); if the first run at 5 ticks per second shows that it needs more memory or cores, the owner puts it back to 2,048 MB ([Back to 2,048 MB](#ingestion-memory)).
 - **Budget.** The budget stays USD 20. The global cap of 60 minutes per day (at most about 30 hours a month) fits it with the sizes above; a larger cap comes with a larger budget.
 - **Check.** After the first week of the demo, the owner compares the estimate with the meters of the function apps and adjusts the cap.
+
+<a id="ingestion-memory"></a>
+**Back to 2,048 MB.** Nothing switches the memory of the ingestion by itself: Flex Consumption adds and removes instances, but never changes their size. The owner decides from what the first run shows, and switches by hand:
+
+- **When.** Any of these: the working set comes close to the 784 MB that an instance of 512 MB offers with the share of the platform; the log shows out-of-memory errors or restarts; the subscription `persist` keeps growing while the demo runs; or the p95 of the age of a stored tick stays above the 2 seconds of [NFR-PERF-02](../requirements/nfr.md#nfr-perf-02).
+- **For good.** Set `instanceMemoryMB` of the module `ingestion` in `main.bicep` to 2048 and merge the pull request; the deployment changes the size after its approval.
+- **At once.** In the Azure portal, in the function app: **Settings** > **Scale and concurrency** > **Instance memory**; or `az functionapp scale config set --resource-group <group> --name <app> --instance-memory 2048`[^ms-flex-deployment-settings]. The next deployment returns the value of the template, so the pull request has to follow.
+
+The risks of staying at 512 MB: a quarter of a core and less memory can make a write slower or end an instance. No tick is lost by that: a message whose processing fails is delivered again, up to 10 times and then to the dead-letter queue, and the write is idempotent; but prices reach the page later. The risk of 2,048 MB is only the cost: about USD 7 instead of USD 3 a month at the global cap, still inside the budget. The change restarts the app; messages wait in the subscription meanwhile.
 
 ### Consequences
 
@@ -199,6 +247,11 @@ Follow-up work, as stories of the Feature "Public demo", in this order:
 [^ms-azure-service-limits-signalr]: [Microsoft Learn, Azure subscription and service limits, quotas, and constraints](../references/index.md#ms-azure-service-limits-signalr), section Azure SignalR Service limits.
 [^ms-signalr-messages-connections]: [Microsoft Learn, Messages and connections in Azure SignalR Service](../references/index.md#ms-signalr-messages-connections), section How messages are counted for billing.
 [^ms-cosmos-ttl]: [Microsoft Learn, Time to live in Azure Cosmos DB](../references/index.md#ms-cosmos-ttl).
+[^ms-functions-service-bus-trigger]: [Microsoft Learn, Azure Service Bus trigger for Azure Functions](../references/index.md#ms-functions-service-bus-trigger), section PeekLock behavior.
+[^vite-env]: [Vite, Env Variables and Modes](../references/index.md#vite-env).
+[^ms-parallel-foreachasync]: [Microsoft Learn, Parallel.ForEachAsync](../references/index.md#ms-parallel-foreachasync).
+[^ms-interlocked]: [Microsoft Learn, Interlocked Class](../references/index.md#ms-interlocked), section Remarks.
+[^ms-flex-deployment-settings]: [Microsoft Learn, Create and manage function apps in the Flex Consumption plan](../references/index.md#ms-flex-deployment-settings), section Configure instance memory.
 [^ms-flex-consumption-plan]: [Microsoft Learn, Azure Functions Flex Consumption plan hosting](../references/index.md#ms-flex-consumption-plan), sections Instance sizes and Billing.
 [^azure-functions-pricing]: [Microsoft Azure, Azure Functions pricing](../references/index.md#azure-functions-pricing), section Flex Consumption.
 [^ms-functions-consumption-costs]: [Microsoft Learn, Estimating consumption-based costs](../references/index.md#ms-functions-consumption-costs), section Consumption-based costs.

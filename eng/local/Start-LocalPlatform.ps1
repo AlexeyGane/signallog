@@ -146,7 +146,8 @@ else {
 }
 
 Write-Step 'Cosmos DB database and containers (cosmos-config.json)'
-# The well-known key of the emulator, the same on every machine [cosmos-emulator]; the apps never create resources
+# [ms-cosmos-emulator]: https://learn.microsoft.com/azure/cosmos-db/emulator
+# The well-known key of the emulator, the same on every machine [ms-cosmos-emulator]; the apps never create resources
 $cosmosKey = 'C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw=='
 Import-Module -Name (Join-Path -Path $here -ChildPath 'SignalLog.Cosmos.psm1') -Force
 $cosmosConfig = Join-Path -Path $here -ChildPath 'cosmos-config.json'

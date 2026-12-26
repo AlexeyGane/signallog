@@ -11,7 +11,7 @@ using SignalLog.Store;
 
 const string queryLimitMessage = $"Set {AppSettings.Query}__{nameof(QueryOptions.MaxTicksPerRequest)} to 1 or more.";
 const string demoMessage =
-    $"The app settings {AppSettings.Demo}__* need positive times and quotas of 0 minutes or more.";
+    $"The app settings {AppSettings.Demo}__* need positive times, quotas of 0 minutes or more and a valid slot.";
 
 FunctionsApplicationBuilder builder = FunctionsApplication.CreateBuilder(args);
 

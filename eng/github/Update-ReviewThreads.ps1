@@ -45,12 +45,21 @@ $files = foreach ($line in @(Invoke-GhApi @('--paginate', "repos/$Repository/pul
     [pscustomobject]@{ filename = $parts[0]; status = $parts[1]; sha = $parts[2] }
 }
 
-$query = 'query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){' +
-    'reviewThreads(first:100){pageInfo{hasNextPage} nodes{id isResolved path comments(first:100){pageInfo{hasNextPage} nodes{databaseId body}}}}}}}'
-$data = (Invoke-GhApi @('graphql', '-F', "owner=$owner", '-F', "name=$name", '-F', "number=$Number", '-f', "query=$query")) -join "`n" | ConvertFrom-Json
-$connection = $data.data.repository.pullRequest.reviewThreads
-if ($connection.pageInfo.hasNextPage) { throw "PR #$Number has more than 100 review threads; this script reads the first 100 only." }
-$threads = foreach ($node in @($connection.nodes)) {
+# GitHub returns at most 100 threads in one answer, so a large pull request takes several pages
+$query = 'query($owner:String!,$name:String!,$number:Int!,$after:String){repository(owner:$owner,name:$name){pullRequest(number:$number){' +
+    'reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id isResolved path comments(first:100){pageInfo{hasNextPage} nodes{databaseId body}}}}}}}'
+$nodes = [System.Collections.Generic.List[object]]::new()
+$after = $null
+do {
+    $arguments = @('graphql', '-F', "owner=$owner", '-F', "name=$name", '-F', "number=$Number", '-f', "query=$query")
+    if ($after) { $arguments += @('-f', "after=$after") }
+    $data = (Invoke-GhApi $arguments) -join "`n" | ConvertFrom-Json
+    $connection = $data.data.repository.pullRequest.reviewThreads
+    foreach ($node in @($connection.nodes)) { $nodes.Add($node) }
+    $after = $connection.pageInfo.endCursor
+} while ($connection.pageInfo.hasNextPage)
+
+$threads = foreach ($node in $nodes) {
     if ($node.comments.pageInfo.hasNextPage) { throw "A review thread on $($node.path) has more than 100 comments; this script reads the first 100 only." }
     [pscustomobject]@{
         id         = $node.id

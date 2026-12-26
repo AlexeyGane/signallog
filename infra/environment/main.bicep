@@ -128,6 +128,10 @@ var serviceBusNamespaceSetting = { name: 'ServiceBus__fullyQualifiedNamespace', 
 // The kill switch of the live demo on the API and the adapters (ADR 0024): every deployment turns the demo on again
 var demoEnabledSetting = { name: 'Demo__Enabled', value: 'true' }
 
+// The length of a slot of the live demo: the API and the adapters must name the same slots, so both get this value.
+// Every number of the demo is explained in https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#demo-numbers
+var demoSlotLengthSetting = { name: 'Demo__SlotLength', value: '00:00:10' }
+
 // The ingestion gateway (ADR 0010); its API follows the ingress, see ticks-api.bicep
 var tickSchemaName = 'price-tick-v1'
 
@@ -190,8 +194,11 @@ module ingestion 'modules/function-app.bicep' = {
     storageAccountName: storage.outputs.name
     insightsName: monitoring.outputs.insightsName
     maximumInstanceCount: 10
-    // The story 'Ingestion handles a high tick rate' measures it before it gets a smaller instance (ADR 0024)
-    instanceMemoryMB: 2048
+    // Its working set peaked at 581 MB, and the smallest instance offers 784 MB with the share of the platform
+    // (ADR 0026, Cost) [ms-flex-consumption-plan]: https://learn.microsoft.com/azure/azure-functions/flex-consumption-plan
+    // 2048 is the way back if 5 ticks per second need more memory or cores; the owner sets it by hand, see
+    // https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#ingestion-memory
+    instanceMemoryMB: 512
     appSettings: [
       serviceBusNamespaceSetting
       { name: 'Cosmos__AccountEndpoint', value: database.outputs.endpoint }
@@ -235,6 +242,13 @@ module adapters 'modules/function-app.bicep' = {
       serviceBusNamespaceSetting
       // The kill switch of the live demo; Set-LiveDemo.ps1 turns it off and on (ADR 0024)
       demoEnabledSetting
+      // The live demo: ticks per second for all instruments together, at most 10 (ADR 0026); how many of them may wait
+      // for the answer of the gateway at once; and how late a tick may be sent before it is left out. Why these
+      // values: https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#demo-numbers
+      { name: 'Demo__TicksPerSecond', value: '5' }
+      { name: 'Demo__MaxInFlight', value: '4' }
+      { name: 'Demo__MaxLateness', value: '00:00:02' }
+      demoSlotLengthSetting
     ]
     cosmosAccountName: database.outputs.name
     cosmosDatabaseName: database.outputs.databaseName
@@ -290,6 +304,7 @@ module api 'modules/function-app.bicep' = {
       { name: 'Demo__GlobalMinutesPerDay', value: '60' }
       // Minutes without activity after which the web UI stops its heartbeats; the status tells the web UI
       { name: 'Demo__IdleMinutes', value: '5' }
+      demoSlotLengthSetting
     ]
     cosmosAccountName: database.outputs.name
     cosmosDatabaseName: database.outputs.databaseName

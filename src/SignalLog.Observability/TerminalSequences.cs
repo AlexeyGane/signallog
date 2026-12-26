@@ -5,6 +5,7 @@ namespace SignalLog.Observability;
 /// printing. Written to the output, they set the window title or the colour of the text that follows
 /// [ms-console-vt-sequences].
 /// </summary>
+/// <seealso href="https://learn.microsoft.com/windows/console/console-virtual-terminal-sequences">[ms-console-vt-sequences]</seealso>
 public static class TerminalSequences
 {
     /// <summary>ESC (U+001B): every sequence starts with it.</summary>
