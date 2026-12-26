@@ -3650,3 +3650,25 @@ accessed  = "2026-12-26"
 tier      = 1
 stability = "living"
 note      = "loads .env in every mode; only names with VITE_ reach the client, as strings, replaced in a build"
+
+[[source]]
+id        = "ms-functions-event-driven-scaling"
+type      = "webpage"
+title     = "Event-driven scaling in Azure Functions"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/event-driven-scaling"
+accessed  = "2026-12-26"
+tier      = 1
+stability = "living"
+note      = "section Limit scale-out: the lowest maximum instance count of a Flex Consumption app is 1"
+
+[[source]]
+id        = "ms-functions-target-based-scaling"
+type      = "webpage"
+title     = "Target-based scaling"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/functions-target-based-scaling"
+accessed  = "2026-12-26"
+tier      = 1
+stability = "living"
+note      = "Service Bus: maxConcurrentCalls is 16 by default; without Manage rights the scaling is incremental"

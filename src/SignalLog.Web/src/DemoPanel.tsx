@@ -60,8 +60,8 @@ export function DemoPanel({ demo }: { readonly demo: LiveDemo }) {
     return (
       <section className="demo demo-running" aria-label="Live demo">
         <p>
-          <strong>The live demo is running.</strong> The replay adapter sends new prices every 10 seconds, and this page
-          reads them while it is open. {minutesLeft}
+          <strong>The live demo is running.</strong> The replay adapter sends new prices, and they change every few
+          seconds while this page is open. {minutesLeft}
         </p>
       </section>
     );
@@ -82,8 +82,7 @@ export function DemoPanel({ demo }: { readonly demo: LiveDemo }) {
     <section className="demo" aria-label="Live demo">
       {startButton('Start live demo')}{' '}
       <span>
-        Starts the replay adapter, which sends new synthetic prices every 10 seconds while this page is open.{' '}
-        {minutesLeft}
+        Starts the replay adapter: new synthetic prices arrive every few seconds while this page is open. {minutesLeft}
       </span>
     </section>
   );

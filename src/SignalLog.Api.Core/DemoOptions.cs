@@ -18,9 +18,12 @@ public sealed class DemoOptions
     /// <seealso href="https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#lease-limits"/>
     public static readonly TimeSpan DefaultLeaseLength = TimeSpan.FromMinutes(60);
 
-    /// <summary>The default of <see cref="LinkMinutesPerDay"/>: 30 minutes, until the invite codes come.</summary>
+    /// <summary>
+    /// The default of <see cref="LinkMinutesPerDay"/>: 60 minutes, the whole global cap, as the bare link is the only
+    /// source of access.
+    /// </summary>
     /// <seealso href="https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#quotas"/>
-    public const int DefaultLinkMinutesPerDay = 30;
+    public const int DefaultLinkMinutesPerDay = DefaultGlobalMinutesPerDay;
 
     /// <summary>
     /// The default of <see cref="GlobalMinutesPerDay"/>: 60 minutes, which the budget of USD 20 bounds.

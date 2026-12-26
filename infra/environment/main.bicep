@@ -193,10 +193,14 @@ module ingestion 'modules/function-app.bicep' = {
     tags: tags
     storageAccountName: storage.outputs.name
     insightsName: monitoring.outputs.insightsName
-    maximumInstanceCount: 10
-    // Its working set peaked at 581 MB, and the smallest instance offers 784 MB with the share of the platform
-    // (ADR 0026, Cost) [ms-flex-consumption-plan]: https://learn.microsoft.com/azure/azure-functions/flex-consumption-plan
-    // 2048 is the way back if 5 ticks per second need more memory or cores; the owner sets it by hand, see
+    // One instance: it takes up to 16 messages at a time, and 5 ticks per second need less than one. With 10 the app ran
+    // on 2 to 5 instances, each billed, and the start of a new one held prices back. A higher rate needs a new
+    // measurement: https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#ingestion-instances
+    // [ms-functions-event-driven-scaling]: https://learn.microsoft.com/azure/azure-functions/event-driven-scaling
+    maximumInstanceCount: 1
+    // Its working set peaked at 618 MB at 5 ticks per second, and the smallest instance offers 784 MB with the share of
+    // the platform (ADR 0024, First run) [ms-flex-consumption-plan]: https://learn.microsoft.com/azure/azure-functions/flex-consumption-plan
+    // 2048 is the way back if a higher rate needs more memory or cores; the owner sets it by hand, see
     // https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#ingestion-memory
     instanceMemoryMB: 512
     appSettings: [
@@ -300,7 +304,7 @@ module api 'modules/function-app.bicep' = {
       serviceBusNamespaceSetting
       demoEnabledSetting
       // The quotas of the live demo in minutes per UTC day (ADR 0024); the owner may change them without a deployment
-      { name: 'Demo__LinkMinutesPerDay', value: '30' }
+      { name: 'Demo__LinkMinutesPerDay', value: '60' }
       { name: 'Demo__GlobalMinutesPerDay', value: '60' }
       // Minutes without activity after which the web UI stops its heartbeats; the status tells the web UI
       { name: 'Demo__IdleMinutes', value: '5' }
