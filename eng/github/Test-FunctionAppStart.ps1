@@ -39,7 +39,8 @@ try {
             Out-Host
         if ($LASTEXITCODE -ne 0) { throw "Publishing $($app.Project) failed with exit code $LASTEXITCODE" }
 
-        $start = Test-WorkerStart -Folder $folder -Settings $app.Settings -TimeoutSeconds $settings.TimeoutSeconds
+        $limits = @{ TimeoutSeconds = $settings.TimeoutSeconds; PollMilliseconds = $settings.PollMilliseconds }
+        $start = Test-WorkerStart -Folder $folder -Settings $app.Settings @limits
         if (-not $start.Started) {
             Write-Host "::group::Output of $($app.Name)"
             $start.Output | Out-Host

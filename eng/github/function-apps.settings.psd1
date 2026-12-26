@@ -6,13 +6,17 @@
     Worker = @{
         # An assumption: a worker connected within 5 seconds on two cores (AB#111, 2026-12-26); a busy runner gets
         # twelve times as long before its worker counts as stuck
-        TimeoutSeconds = 60
+        TimeoutSeconds   = 60
+
+        # An assumption: how often the check looks for the connection. It only rounds the reported time, and a worker
+        # connects after 300 milliseconds or more
+        PollMilliseconds = 100
 
         # Values for the app settings that main.bicep computes at the deployment. They only need the right form: the
         # worker builds its clients from them at the start and connects to none. The domain .invalid never resolves
         # [rfc-2606] https://www.rfc-editor.org/rfc/rfc2606
         # A new setting with a computed value fails the check until it has a line here
-        StandIns       = @{
+        StandIns         = @{
             'AzureWebJobsStorage__accountName'      = 'storage'
             'APPLICATIONINSIGHTS_CONNECTION_STRING' =
                 'InstrumentationKey=00000000-0000-0000-0000-000000000000;IngestionEndpoint=https://insights.invalid/'

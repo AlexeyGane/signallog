@@ -145,13 +145,16 @@ function Test-WorkerStart {
         The app settings, which the worker reads from its environment as on prod.
     .PARAMETER TimeoutSeconds
         How long the worker may take to connect.
+    .PARAMETER PollMilliseconds
+        How often to look for the connection.
     .OUTPUTS
         Started, Detail (the time, or why it did not start) and Output (what the worker wrote).
     #>
     param(
         [Parameter(Mandatory)] [string] $Folder,
         [Parameter(Mandatory)] [System.Collections.IDictionary] $Settings,
-        [Parameter(Mandatory)] [int] $TimeoutSeconds
+        [Parameter(Mandatory)] [int] $TimeoutSeconds,
+        [Parameter(Mandatory)] [int] $PollMilliseconds
     )
     # The build writes the command of the worker there, and the host starts it from there
     $config = Get-Content -Raw -LiteralPath (Join-Path -Path $Folder -ChildPath 'worker.config.json') |
@@ -183,7 +186,7 @@ function Test-WorkerStart {
         # Read while the process runs: a full pipe would stop it
         $outputs = @($process.StandardOutput.ReadToEndAsync(), $process.StandardError.ReadToEndAsync())
         while (-not $listener.Pending() -and -not $process.HasExited -and
-            $clock.Elapsed.TotalSeconds -lt $TimeoutSeconds) { Start-Sleep -Milliseconds 100 }
+            $clock.Elapsed.TotalSeconds -lt $TimeoutSeconds) { Start-Sleep -Milliseconds $PollMilliseconds }
         $connected = $listener.Pending()
         $seconds = [math]::Round($clock.Elapsed.TotalSeconds, 1)
 

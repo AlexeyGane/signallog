@@ -93,11 +93,12 @@ Describe 'Test-WorkerStart' {
         $connect = '$uri = [uri] $args[$args.IndexOf("--functions-uri") + 1]; ' +
             '[System.Net.Sockets.TcpClient]::new($uri.Host, $uri.Port) | Out-Null; '
         $limit = $settings.Worker.TimeoutSeconds
+        $poll = @{ PollMilliseconds = $settings.Worker.PollMilliseconds }
     }
 
     It 'has started when the worker connects to the host, and ends the worker' {
         $folder = New-Worker ($connect + '$PID | Set-Content pid.txt; Start-Sleep -Seconds 600')
-        $result = Test-WorkerStart -Folder $folder -Settings @{} -TimeoutSeconds $limit
+        $result = Test-WorkerStart -Folder $folder -Settings @{} -TimeoutSeconds $limit @poll
         $result.Started | Should -BeTrue
         $result.Detail | Should -Match 'connected after'
         $id = Get-Content -LiteralPath (Join-Path -Path $folder -ChildPath 'pid.txt') -ErrorAction SilentlyContinue
@@ -108,13 +109,13 @@ Describe 'Test-WorkerStart' {
         $folder = New-Worker (
             '[Console]::Error.WriteLine("Unhandled exception. FileNotFoundException: Some.Assembly");' +
             '[Console]::Error.WriteLine("   at Program.Main()"); exit 134')
-        $result = Test-WorkerStart -Folder $folder -Settings @{} -TimeoutSeconds $limit
+        $result = Test-WorkerStart -Folder $folder -Settings @{} -TimeoutSeconds $limit @poll
         $result.Started | Should -BeFalse
         $result.Detail | Should -Match 'ended after .+Unhandled exception\. FileNotFoundException: Some\.Assembly$'
     }
 
     It 'has not started when the worker hangs' {
-        $result = Test-WorkerStart -Folder (New-Worker 'Start-Sleep -Seconds 600') -Settings @{} -TimeoutSeconds 1
+        $result = Test-WorkerStart -Folder (New-Worker 'Start-Sleep -Seconds 600') -Settings @{} -TimeoutSeconds 1 @poll
         $result.Started | Should -BeFalse
         $result.Detail | Should -Match 'did not connect within 1 seconds'
     }
@@ -123,7 +124,7 @@ Describe 'Test-WorkerStart' {
         $env:OTEL_EXPORTER_OTLP_ENDPOINT = 'http://localhost:4317'
         try {
             $folder = New-Worker '"[$env:Demo__Enabled][$env:OTEL_EXPORTER_OTLP_ENDPOINT]"; exit 1'
-            $result = Test-WorkerStart -Folder $folder -Settings @{ Demo__Enabled = 'true' } -TimeoutSeconds $limit
+            $result = Test-WorkerStart -Folder $folder -Settings @{ Demo__Enabled = 'true' } -TimeoutSeconds $limit @poll
             $result.Detail | Should -Match '\[true\]\[\]$'
         }
         finally { $env:OTEL_EXPORTER_OTLP_ENDPOINT = $null }
