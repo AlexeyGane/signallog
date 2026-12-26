@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using SignalLog.Api.Core;
 using SignalLog.Contracts;
@@ -14,10 +15,12 @@ namespace SignalLog.Api;
 /// <remarks>Created once per process.</remarks>
 public sealed partial class DemoAnswers(
     IReplaySlotScheduler scheduler,
+    IOptions<DemoOptions> options,
     TimeProvider timeProvider,
     ILogger<DemoAnswers> logger)
 {
     private readonly IReplaySlotScheduler _scheduler = scheduler;
+    private readonly TimeSpan _slotLength = options.Value.SlotLength;
     private readonly TimeProvider _timeProvider = timeProvider;
     private readonly ILogger<DemoAnswers> _logger = logger;
 
@@ -34,7 +37,7 @@ public sealed partial class DemoAnswers(
 
         if (result.Outcome == DemoOutcome.Running)
         {
-            DateTimeOffset slot = ReplayDemoSlots.NextSlot(_timeProvider.GetUtcNow());
+            DateTimeOffset slot = ReplayDemoSlots.NextSlot(_timeProvider.GetUtcNow(), _slotLength);
             try
             {
                 await _scheduler.ScheduleAsync(slot, cancellationToken).ConfigureAwait(false);

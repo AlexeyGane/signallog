@@ -5,6 +5,7 @@ namespace SignalLog.Observability;
 /// <summary>
 /// Reads the parts of a W3C <c>traceparent</c> that the functions log (ADR 0007) [w3c-trace-context].
 /// </summary>
+/// <seealso href="https://www.w3.org/TR/trace-context/">[w3c-trace-context]</seealso>
 public static class TraceParents
 {
     /// <summary>

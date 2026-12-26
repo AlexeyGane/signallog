@@ -79,12 +79,13 @@ public sealed class ReplayDemoStep
 
         // The next slot first: if the run fails, the message is delivered again and the slot is already scheduled,
         // so the queue drops the second message and the chain goes on
-        DateTimeOffset nextSlot = ReplayDemoSlots.NextSlot(now);
+        DateTimeOffset nextSlot = ReplayDemoSlots.NextSlot(now, _options.SlotLength);
         await _scheduler.ScheduleAsync(nextSlot, cancellationToken).ConfigureAwait(false);
 
         IAsyncEnumerable<PriceTickData> ticks = GetTicksAsync(nextSlot, end, cancellationToken);
 
-        // Counted one by one: a run that fails or is cancelled in the middle of its slot has sent ticks too
+        // Counted one by one: a run that fails or is cancelled in the middle of its slot has sent ticks too. The
+        // callback runs on several threads at once
         return await _runner
             .RunAsync(ticks, _options.MaxInFlight, () => _metrics.RecordPublished(1), cancellationToken)
             .ConfigureAwait(false);
@@ -99,7 +100,7 @@ public sealed class ReplayDemoStep
     {
         long rate = _options.TicksPerSecond;
         long endNumber = nextSlot.ToUnixTimeSeconds() * rate;
-        long firstNumber = (nextSlot - ReplayDemoSlots.SlotLength).ToUnixTimeSeconds() * rate;
+        long firstNumber = (nextSlot - _options.SlotLength).ToUnixTimeSeconds() * rate;
         for (long number = firstNumber; number < endNumber; number++)
         {
             // Whole milliseconds, as on the wire (ADR 0017); integer division rounds down
@@ -129,7 +130,10 @@ public sealed class ReplayDemoStep
         }
     }
 
-    // True for the one step that may send the tick: numbers only grow, so a tick is taken once
+    // True for the one step that may send the tick. Two messages can run steps of one slot at the same time, and both
+    // reach the tick at its time. CompareExchange compares and stores as one atomic operation [ms-interlocked]: the
+    // first step moves _lastTick to the number, the second finds it changed, sees the same number and leaves the tick
+    // [ms-interlocked]: https://learn.microsoft.com/dotnet/api/system.threading.interlocked
     private bool TryTake(long number)
     {
         long last = Volatile.Read(ref _lastTick);

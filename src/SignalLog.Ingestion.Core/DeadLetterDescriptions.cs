@@ -8,6 +8,7 @@ public static class DeadLetterDescriptions
     /// [ms-service-bus-quotas], and a longer description would make the dead-lettering itself fail. The contract
     /// check lists at most 20 errors already; this bounds what remains, such as very long values in the messages.
     /// </summary>
+    /// <seealso href="https://learn.microsoft.com/azure/service-bus-messaging/service-bus-quotas">[ms-service-bus-quotas]</seealso>
     public const int MaxLength = 4_096;
 
     private const string Separator = "; ";

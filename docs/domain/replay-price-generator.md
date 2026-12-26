@@ -54,14 +54,14 @@ Time becomes a real number of minutes since a fixed epoch, 2026-01-01 00:00 UTC:
 m = (t - 2026-01-01T00:00:00Z) in minutes        about 450,795 at 2026-11-11 09:15
 ```
 
-Each layer divides `m` by its knot spacing and splits the result into a whole part (the knot to the left) and a fraction (the position between two knots):
+Each layer divides `m` by its knot spacing and splits the result into a whole part (the knot to the left) and `mu`, the position between two knots; the name is that of the source of section 5:
 
 ```text
-hourly layer:  x = m / 60      k = floor(x)    f = x - k      (f from 0 to 1)
-daily layer:   x = m / 1440    k = floor(x)    f = x - k
+hourly layer:  x = m / 60      k = floor(x)    mu = x - k      (mu from 0 to 1)
+daily layer:   x = m / 1440    k = floor(x)    mu = x - k
 ```
 
-At 09:15 the hourly layer is a quarter of the way from the 09:00 knot to the 10:00 knot: `f = 0.25`.
+At 09:15 the hourly layer is a quarter of the way from the 09:00 knot to the 10:00 knot: `mu = 0.25`.
 
 ## 4. Random values at the knots
 
@@ -165,16 +165,18 @@ The **seed** (default 20261111) selects a whole family of paths: another seed gi
 <a id="cosine-interpolation"></a>
 ## 5. Cosine interpolation
 
-Between two knots the layer moves from value `a` to value `b`. **Linear interpolation**, `a + (b - a) · f`, joins the knots with straight segments and makes a corner at each knot: the price would change direction exactly on the hour.
+Between two knots the layer moves from the value `y1` to the value `y2`. The names here and in `ReplaySource.Smooth` are those of the article by Paul Bourke:[^bourke-1999] `y1` and `y2` are the values at the two knots, `mu` is the position between them, 0 at `y1` and 1 at `y2`, and `mu2` is that position on the cosine curve. **Linear interpolation**, `y1·(1 - mu) + y2·mu`, joins the knots with straight segments and makes a corner at each knot: the price would change direction exactly on the hour.
 
-**Cosine interpolation** replaces the fraction `f` with a smooth weight:[^bourke-1999]
+**Cosine interpolation** replaces `mu` with the smooth weight `mu2`:
 
 ```text
-w(f) = (1 - cos(π · f)) / 2
-value = a + (b - a) · w(f)
+mu2 = (1 - cos(mu · π)) / 2
+value = y1 · (1 - mu2) + y2 · mu2 = y1 + (y2 - y1) · mu2
 ```
 
-| f | cos(π·f) | w(f) |
+The article writes the first form of the value, the code the second; they are equal.
+
+| mu | cos(mu·π) | mu2 |
 | --- | --- | --- |
 | 0 | 1 | 0 |
 | 0.25 | 0.7071 | 0.1464 |
@@ -182,7 +184,7 @@ value = a + (b - a) · w(f)
 | 0.75 | -0.7071 | 0.8536 |
 | 1 | -1 | 1 |
 
-`w` starts and ends with zero slope, so the curve arrives at a knot and leaves it without a corner. Example at 09:15 with `a = 0.2` at 09:00 and `b = -0.6` at 10:00: `0.2 + (-0.8) · 0.1464 = 0.0829`.
+`mu2` starts and ends with zero slope, so the curve arrives at a knot and leaves it without a corner. Example at 09:15 with `y1 = 0.2` at 09:00 and `y2 = -0.6` at 10:00: `0.2 + (-0.8) · 0.1464 = 0.0829`.
 
 The chart joins the same five knot values (0.2, -0.6, 0.9, 0.1, -0.4) both ways: the grey linear line turns sharply at each knot, the blue cosine line rounds every turn.
 
@@ -221,7 +223,22 @@ The two slow layers alone draw a curve that keeps one direction for most of an h
 | Minute | 60 s | ±6 | ±0.030 EUR/MWh | ±0.06 USD/bbl |
 | **Together** | | **±10** | **±0.050 EUR/MWh** | **±0.10 USD/bbl** |
 
-**The strength is an assumption of the author.** The published fact in it is the minimum price step of each contract. For the fastest layer there is a reason to expect the size: a study of twelve futures contracts, crude oil among them, expects the noise of prices at high frequency to be of the order of the minimum price step.[^benzaquen-2016] The other two layers, 3 and 6 steps, are chosen so that a visitor sees the movement on a chart of minutes. The study supports the order of magnitude only: its shortest interval is one minute, TTF is not among its contracts, and their names don't show whether Brent is. Nothing here is taken or derived from licensed data ([data sources and their terms](../legal/data-sources.md)).
+The layers are the app setting `Replay__FastLayers` of the function app adapters, `2:1, 15:3, 60:6`: for each layer the seconds between two knots, a colon and the reach in price steps. An empty value leaves only the two slow layers. Another value gives other prices for the same seed and time. The replay refuses to run with a text that it can't read or with layers that reach further than the band of a product.
+
+**The strength is an assumption of the author.** The published fact in it is the minimum price step of each contract. For the fastest layer there is a reason to expect the size, in a study of twelve futures contracts, crude oil among them.[^benzaquen-2016] In its symbols, the volatility of a time bin with `N` trades is
+
+```text
+σ = σ₀ · [ a + (N / N₀)^(1/2) + N / N₀ ]^(1/2)
+```
+
+| Symbol | Meaning in the study | What it says about the fastest layer |
+| --- | --- | --- |
+| `s` | The minimum price step of the contract | The unit of our reach: `TickSize` |
+| `σ₀` | The scale of the volatility, fitted for each contract | Of the order of `s`: from about 0.5 to 2.8 steps in table III |
+| `a` | The noise at high frequency, without unit | Of order 1, fixed at 0.5 for all contracts |
+| `N`, `N₀` | The trades in the bin, and the number of trades from which the price moves as a random walk | With `N` far below `N₀` only `a` is left: `σ ≈ σ₀ · √a`, about 0.4 to 2 steps |
+
+One step for the fastest layer lies in that range. The generator doesn't implement the formula: it has no trades to count, and its reach is the most that the layer can move the price, not a standard deviation. The other two layers, 3 and 6 steps, and the times between the knots are chosen so that a visitor sees the movement on a chart of minutes; no source gives them. The study supports the order of magnitude only: its shortest interval is one minute, TTF is not among its contracts, and their names don't show whether Brent is. Nothing here is taken or derived from licensed data ([data sources and their terms](../legal/data-sources.md)).
 
 Each fast layer has a key of its own, the key of the instrument XOR SplitMix64 of its knot spacing in seconds, so its knots do not reuse the values of another layer. The price remains a pure function of the seed, the instrument and the time.
 
@@ -235,10 +252,11 @@ What the layers change, over 6 hours from 2026-11-11 09:15 UTC, at 2.5 ticks per
 
 Most ticks still repeat the last price, as consecutive trades often do. The test `The_fast_noise_makes_the_price_go_up_and_down_within_seconds` computes these numbers.
 
+<a id="band"></a>
 ## 7. From noise to a price
 
 ```text
-fast reach = 10 · tick
+fast reach = 10 · tick                      the sum of the reaches in Replay__FastLayers
 slow reach = base · range - fast reach
 price = base + slow reach · noise + fast    fast: the sum of the fast layers, at most ± fast reach
 final = round(price / tick) · tick          round half to even, in decimal
@@ -300,7 +318,7 @@ The price is a function of the instrument ID (section 4.3), so at a roll the lin
 
 ## 8. How large can one minute's step be
 
-The steepest part of a cosine segment is its middle, where the slope of `w` is π/2 per knot interval. Between knots of -1 and +1 the layer changes by at most
+The steepest part of a cosine segment is its middle, where the slope of `mu2` is π/2 per knot interval. Between knots of -1 and +1 the layer changes by at most
 
 ```text
 (π / 2) · 2 per knot interval
@@ -320,6 +338,7 @@ The fast layers add at most twice their reach, from -10 to +10 ticks. For TTF th
 | Prices stay in the band, on the tick grid, and move between runs | `Prices_stay_in_the_band_on_the_tick_grid_and_move_between_runs` |
 | Consecutive minutes move by small steps | `Consecutive_minutes_move_by_small_steps` |
 | Without the fast layers the slow curve is what it was | `Known_prices_without_the_fast_noise_stay_the_same` |
+| A text of layers is read, or refused | `ReplayFastNoiseTests` |
 | The fast layers change the direction several times a minute | `The_fast_noise_makes_the_price_go_up_and_down_within_seconds` |
 | Ticks are REPLAY LAST prices at the current millisecond | `Ticks_are_replay_last_prices_of_every_instrument_at_the_current_millisecond` |
 | The events of a run validate against the v1 schema | `Publishes_one_event_per_instrument_that_validates_against_the_v1_schema` |
@@ -358,7 +377,7 @@ The next replay stories address these: [reference data](glossary.md#reference-da
 [^jdk8-splittablerandom-double]: [SplittableRandom, JDK 8](../references/index.md#jdk8-splittablerandom): `nextDouble` and `DOUBLE_UNIT = 0x1.0p-53`.
 [^roberts-2018-family]: [Roberts 2018](../references/index.md#roberts-2018): the definitions of φ_d and of the R_d sequence; φ₂ ≈ 1.324717957244746, "often called the plastic constant", φ₃ ≈ 1.22074408460575947536.
 [^bourke-1999]: [Bourke 1999](../references/index.md#bourke-1999), cosine interpolation: `mu2 = (1-cos(mu*PI))/2`.
-[^benzaquen-2016]: [Benzaquen, Donier, Bouchaud 2016](../references/index.md#benzaquen-2016), section Delayed diffusion for large ticks, equation 6 and table I.
+[^benzaquen-2016]: [Benzaquen, Donier, Bouchaud 2016](../references/index.md#benzaquen-2016), section 3, equation 6 and table III. The range in the last row was computed for this page: 0.51 · √0.5 ≈ 0.36 and 2.78 · √0.5 ≈ 1.97.
 [^rfc-9923]: [RFC 9923](../references/index.md#rfc-9923), section 2 (FNV-1a) and section 5, tables 1 and 2 (64-bit FNV prime 0x100000001B3 and offset basis 0xCBF29CE484222325).
 [^ms-dotnet-random]: [Random class](../references/index.md#ms-dotnet-random), the passage on generating the same sequence from a seed.
 [^ms-dotnet-string-gethashcode]: [String.GetHashCode](../references/index.md#ms-dotnet-string-gethashcode), Remarks.

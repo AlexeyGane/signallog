@@ -17,8 +17,8 @@ namespace SignalLog.Adapters.Core;
 /// </para>
 /// <para>
 /// The price is a pure function of seed, instrument and time, because a timer function keeps no state between runs:
-/// two slow noise layers (hourly and daily knots) and three fast ones (<see cref="ReplayFastNoise"/>, seconds and a
-/// minute) with cosine interpolation between the knots, so the price ticks up and down within seconds and wanders
+/// two slow noise layers (hourly and daily knots) and the fast ones of the settings (<see cref="ReplayFastNoise"/>)
+/// with cosine interpolation between the knots, so the price ticks up and down within seconds and wanders
 /// within ±<see cref="ReplayInstrument.Range"/> of the base price. The random numbers
 /// come from SplitMix64 over a FNV-1a hash of the instrument id, not from <see cref="Random"/> or
 /// <see cref="string.GetHashCode()"/>: the sequence of <see cref="Random"/> for a seed and string hash codes are not
@@ -48,6 +48,7 @@ public sealed class ReplaySource : IMarketDataSource
     /// </summary>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#instrument-key"/>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#generalized-golden-ratios"/>
+    /// <seealso href="https://extremelearning.com.au/unreasonable-effectiveness-of-quasirandom-sequences/">[roberts-2018]</seealso>
     private const ulong DailySalt = 0xD1B54A32D192ED03; // 15_111_065_706_836_454_659UL
 
     /// <summary>
@@ -56,26 +57,32 @@ public sealed class ReplaySource : IMarketDataSource
     /// mixing; the generator also multiplies the knot by it, so that neighbouring knots start far apart.
     /// </summary>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#splitmix64"/>
+    /// <seealso href="https://gee.cs.oswego.edu/dl/jsr166/src/jdk8/java/util/SplittableRandom.java">[jdk8-splittablerandom]</seealso>
     private const ulong GoldenGamma = 0x9E3779B97F4A7C15; // 11_400_714_819_323_198_485UL
 
     /// <summary>First multiplier of the Mix13 finalizer, an odd number (no unit) [stafford-2011].</summary>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#mix13"/>
+    /// <seealso href="https://zimbry.blogspot.com/2011/09/better-bit-mixing-improving-on.html">[stafford-2011]</seealso>
     private const ulong MixMultiplier1 = 0xBF58476D1CE4E5B9; // 13_787_848_793_156_543_929UL
 
     /// <summary>Second multiplier of the Mix13 finalizer, an odd number (no unit) [stafford-2011].</summary>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#mix13"/>
+    /// <seealso href="https://zimbry.blogspot.com/2011/09/better-bit-mixing-improving-on.html">[stafford-2011]</seealso>
     private const ulong MixMultiplier2 = 0x94D049BB133111EB; // 10_723_151_780_598_845_931UL
 
     /// <summary>First shift of the Mix13 finalizer, in bits [stafford-2011].</summary>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#mix13"/>
+    /// <seealso href="https://zimbry.blogspot.com/2011/09/better-bit-mixing-improving-on.html">[stafford-2011]</seealso>
     private const int MixShift1 = 30;
 
     /// <summary>Second shift of the Mix13 finalizer, in bits [stafford-2011].</summary>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#mix13"/>
+    /// <seealso href="https://zimbry.blogspot.com/2011/09/better-bit-mixing-improving-on.html">[stafford-2011]</seealso>
     private const int MixShift2 = 27;
 
     /// <summary>Last shift of the Mix13 finalizer, in bits [stafford-2011].</summary>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#mix13"/>
+    /// <seealso href="https://zimbry.blogspot.com/2011/09/better-bit-mixing-improving-on.html">[stafford-2011]</seealso>
     private const int MixShift3 = 31;
 
     /// <summary>
@@ -83,6 +90,7 @@ public sealed class ReplaySource : IMarketDataSource
     /// value in [0, 1) can hold exactly [jdk8-splittablerandom].
     /// </summary>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#uniform"/>
+    /// <seealso href="https://gee.cs.oswego.edu/dl/jsr166/src/jdk8/java/util/SplittableRandom.java">[jdk8-splittablerandom]</seealso>
     private const int SignificandBits = 53;
 
     /// <summary>
@@ -90,6 +98,7 @@ public sealed class ReplaySource : IMarketDataSource
     /// high <see cref="SignificandBits"/> bits [jdk8-splittablerandom].
     /// </summary>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#uniform"/>
+    /// <seealso href="https://gee.cs.oswego.edu/dl/jsr166/src/jdk8/java/util/SplittableRandom.java">[jdk8-splittablerandom]</seealso>
     private const int DiscardedBits = 11;
 
     /// <summary>
@@ -97,15 +106,15 @@ public sealed class ReplaySource : IMarketDataSource
     /// 64-bit value are scaled, so every k / 2^53 is equally likely [jdk8-splittablerandom].
     /// </summary>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#uniform"/>
+    /// <seealso href="https://gee.cs.oswego.edu/dl/jsr166/src/jdk8/java/util/SplittableRandom.java">[jdk8-splittablerandom]</seealso>
     private const double UnitIntervalStep = 1.0 / (1UL << SignificandBits);
-
-    private const int SecondsPerMinute = 60;
 
     /// <summary>The start of replay time, 2026-01-01 00:00 UTC: knots are counted from it.</summary>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#knots"/>
     private static readonly DateTimeOffset Epoch = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private readonly ReplayOptions _options;
+    private readonly IReadOnlyList<ReplayFastNoise> _fastLayers;
     private readonly IBusinessCalendarSource _calendars;
     private readonly TimeProvider _timeProvider;
 
@@ -117,6 +126,8 @@ public sealed class ReplaySource : IMarketDataSource
         ArgumentNullException.ThrowIfNull(timeProvider);
 
         _options = options;
+        _fastLayers = ReplayFastNoise.Parse(options.FastLayers)
+            ?? throw new ArgumentException("The fast noise layers cannot be read.", nameof(options));
         _calendars = calendars;
         _timeProvider = timeProvider;
     }
@@ -179,9 +190,18 @@ public sealed class ReplaySource : IMarketDataSource
     }
 
     /// <summary>The synthetic price of an instrument at a time, rounded to its tick size.</summary>
-    public static decimal PriceAt(ReplayInstrument instrument, long seed, DateTimeOffset time)
+    /// <param name="instrument">The instrument and its band.</param>
+    /// <param name="seed">The seed of the generator.</param>
+    /// <param name="time">The time of the price.</param>
+    /// <param name="fastLayers">The fast noise layers; none leaves the hourly and the daily layer.</param>
+    public static decimal PriceAt(
+        ReplayInstrument instrument,
+        long seed,
+        DateTimeOffset time,
+        IReadOnlyList<ReplayFastNoise> fastLayers)
     {
         ArgumentNullException.ThrowIfNull(instrument);
+        ArgumentNullException.ThrowIfNull(fastLayers);
 
         ulong key = SplitMix64(unchecked((ulong)seed) ^ Fnv1a.Hash64(instrument.InstrumentId));
         double minutes = (time - Epoch).TotalMinutes;
@@ -189,19 +209,23 @@ public sealed class ReplaySource : IMarketDataSource
         double daily = Smooth(key ^ DailySalt, minutes / TimeSpan.MinutesPerDay);
         double noise = (HourlyWeight * hourly) + (DailyWeight * daily);
 
-        // The slow layers get the band without the reach of the fast ones, so the price never leaves the band
-        double tickSize = (double)instrument.TickSize;
-        double fastReach = ReplayFastNoise.ReachTicks * instrument.FastNoise * tickSize;
-        double slowReach = ((double)instrument.BasePrice * instrument.Range) - fastReach;
+        // The fast layers, in price steps (s, the tick size, in [benzaquen-2016]). The noise term a of equation 6 there
+        // is why the default of the fastest layer is one step; the formula itself is not used
+        // [benzaquen-2016]: https://arxiv.org/abs/1602.03011
+        double fastReach = 0.0;
         double fast = 0.0;
-        foreach (ReplayFastNoise layer in ReplayFastNoise.Layers)
+        foreach (ReplayFastNoise layer in fastLayers)
         {
             // Another salt per layer, so that its knots do not reuse the values of the other layers
             ulong layerKey = key ^ SplitMix64((ulong)layer.KnotSeconds);
-            fast += layer.AmplitudeTicks * Smooth(layerKey, minutes * SecondsPerMinute / layer.KnotSeconds);
+            fast += layer.AmplitudeTicks * Smooth(layerKey, (time - Epoch).TotalSeconds / layer.KnotSeconds);
+            fastReach += layer.AmplitudeTicks;
         }
 
-        double offset = (slowReach * noise) + (fast * instrument.FastNoise * tickSize);
+        // The slow layers get the band without the reach of the fast ones, so the price never leaves the band
+        double tickSize = (double)instrument.TickSize;
+        double slowReach = ((double)instrument.BasePrice * instrument.Range) - (fastReach * tickSize);
+        double offset = (slowReach * noise) + (fast * tickSize);
         decimal price = instrument.BasePrice + (decimal)offset;
 
         return Math.Round(price / instrument.TickSize, MidpointRounding.ToEven) * instrument.TickSize;
@@ -218,7 +242,7 @@ public sealed class ReplaySource : IMarketDataSource
         return new PriceTickData
         {
             InstrumentId = instrument.InstrumentId,
-            Price = PriceAt(instrument, _options.Seed, eventTime),
+            Price = PriceAt(instrument, _options.Seed, eventTime, _fastLayers),
             Currency = instrument.Currency,
             Unit = instrument.Unit,
             PriceType = PriceType.Last,
@@ -227,27 +251,31 @@ public sealed class ReplaySource : IMarketDataSource
         };
     }
 
-    // Value noise in [-1, 1]: random values at whole knots, cosine interpolation in between
+    // Value noise in [-1, 1]: random values at whole knots, cosine interpolation in between. The names are those of
+    // [bourke-1999]: y1 and y2 are the values at the knots before and after x, mu is the place between them, 0 at the
+    // first and 1 at the second, and mu2 is mu on the cosine curve
+    // [bourke-1999]: https://paulbourke.net/miscellaneous/interpolation/
     private static double Smooth(ulong key, double x)
     {
         double knot = Math.Floor(x);
-        double fraction = x - knot;
-        long k = (long)knot;
-        double a = Uniform(key, k);
-        double b = Uniform(key, k + 1);
+        double mu = x - knot;
+        double y1 = Uniform(key, (long)knot);
+        double y2 = Uniform(key, (long)knot + 1);
+        double mu2 = CosineWeight(mu);
 
-        return a + ((b - a) * CosineWeight(fraction));
+        return y1 + ((y2 - y1) * mu2);
     }
 
     /// <summary>
-    /// The weight of cosine interpolation, (1 - cos(π · f)) / 2 [bourke-1999]: 0 at f = 0 and 1 at f = 1, with zero
-    /// slope at both ends, so the curve has no corner at a knot. The 1 and the 2 move cos(π · f), which falls from 1
-    /// to -1, into a weight that rises from 0 to 1.
+    /// The weight of cosine interpolation, mu2 = (1 - cos(mu · π)) / 2 [bourke-1999]: 0 at mu = 0 and 1 at mu = 1, with
+    /// zero slope at both ends, so the curve has no corner at a knot. The 1 and the 2 move cos(mu · π), which falls from
+    /// 1 to -1, into a weight that rises from 0 to 1.
     /// </summary>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#cosine-interpolation"/>
-    private static double CosineWeight(double fraction)
+    /// <seealso href="https://paulbourke.net/miscellaneous/interpolation/">[bourke-1999]</seealso>
+    private static double CosineWeight(double mu)
     {
-        return (1.0 - Math.Cos(Math.PI * fraction)) / 2.0;
+        return (1.0 - Math.Cos(mu * Math.PI)) / 2.0;
     }
 
     // A value in [-1, 1) determined by key and knot: the top 53 bits scaled to [0, 1), then stretched to [-1, 1)
@@ -266,6 +294,9 @@ public sealed class ReplaySource : IMarketDataSource
     /// of the output bits.
     /// </summary>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#splitmix64"/>
+    /// <seealso href="https://gee.cs.oswego.edu/dl/papers/oopsla14.pdf">[steele-2014]</seealso>
+    /// <seealso href="https://gee.cs.oswego.edu/dl/jsr166/src/jdk8/java/util/SplittableRandom.java">[jdk8-splittablerandom]</seealso>
+    /// <seealso href="https://zimbry.blogspot.com/2011/09/better-bit-mixing-improving-on.html">[stafford-2011]</seealso>
     private static ulong SplitMix64(ulong value)
     {
         unchecked

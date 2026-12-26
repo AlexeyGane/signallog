@@ -1,6 +1,8 @@
 namespace SignalLog.Adapters.Tests;
 
-/// <summary>A clock that jumps to the end of every wait, so a test of a slot of 10 seconds takes no time.</summary>
+/// <summary>
+/// A clock that jumps to the end of every wait, however long it is, so a test of a whole slot takes no real time.
+/// </summary>
 internal sealed class SkippingTimeProvider(DateTimeOffset start) : TimeProvider
 {
     private readonly Lock _lock = new();

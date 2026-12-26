@@ -34,9 +34,13 @@ const string demoInFlight = $"{AppSettings.Demo}__{nameof(ReplayDemoOptions.MaxI
 const string demoInFlightMessage = $"The app setting {demoInFlight} must be 1 or more.";
 const string demoLateness = $"{AppSettings.Demo}__{nameof(ReplayDemoOptions.MaxLateness)}";
 const string demoLatenessMessage = $"The app setting {demoLateness} must be a time span, such as 00:00:02.";
+const string fastLayers = $"{AppSettings.Replay}__{nameof(ReplayOptions.FastLayers)}";
+const string fastLayersMessage = $"The app setting {fastLayers} must be like 2:1, 15:3 and stay inside the band.";
+const string demoSlot = $"{AppSettings.Demo}__{nameof(ReplayDemoOptions.SlotLength)}";
 const string refreshMessage = $"The app setting {ingressRefresh} must be a positive time span, such as 00:05:00.";
 
 string demoRateMessage = $"The app setting {demoRate} must be 1 to {ReplayDemoOptions.MaxTicksPerSecond}.";
+string demoSlotMessage = $"The app setting {demoSlot} must be whole seconds up to {ReplayDemoSlots.MaxSlotLength}.";
 
 // Checked when the first run needs it, not at start, so the host starts without the setting
 builder.Services
@@ -48,7 +52,11 @@ builder.Services
     .Validate(static options => options.HasValidTokenRefreshBeforeExpiry(), refreshMessage);
 
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton(new ReplayOptions());
+builder.Services
+    .AddOptions<ReplayOptions>()
+    .BindConfiguration(AppSettings.Replay)
+    .Validate(static options => options.HasValidFastLayers(), fastLayersMessage);
+builder.Services.AddSingleton(static services => services.GetRequiredService<IOptions<ReplayOptions>>().Value);
 builder.Services.AddSingleton<AdapterMetrics>();
 
 // The business day calendars of the reference data (ADR 0025): one point read per calendar a day, through the Cosmos DB
@@ -104,7 +112,8 @@ builder.Services
     .BindConfiguration(AppSettings.Demo)
     .Validate(static options => options.HasValidTicksPerSecond(), demoRateMessage)
     .Validate(static options => options.HasValidMaxInFlight(), demoInFlightMessage)
-    .Validate(static options => options.HasValidMaxLateness(), demoLatenessMessage);
+    .Validate(static options => options.HasValidMaxLateness(), demoLatenessMessage)
+    .Validate(static options => options.HasValidSlotLength(), demoSlotMessage);
 builder.Services.AddSingleton<IDemoLeaseSource, StoreDemoLeaseSource>();
 
 // The same section as the trigger (AppSettings.ServiceBus): a connection string locally, the namespace and the managed

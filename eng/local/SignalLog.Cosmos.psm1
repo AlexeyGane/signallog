@@ -21,7 +21,8 @@ $script:ApiVersion = '2018-12-31'
 function Get-CosmosAuthorization {
     <#
     .SYNOPSIS
-        The Authorization header value of a request signed with a master key [cosmos-rest-auth].
+        The Authorization header value of a request signed with a master key [ms-cosmos-rest-auth]:
+        https://learn.microsoft.com/rest/api/cosmos-db/access-control-on-cosmosdb-resources
     .PARAMETER ResourceLink
         The link of the resource, case as it is: "" for the list of databases, "dbs/signallog" for its containers.
     .PARAMETER Date
@@ -53,8 +54,9 @@ function Send-CosmosRequest {
     .SYNOPSIS
         Sends one request signed with the master key or with a Microsoft Entra token; returns the response.
     .DESCRIPTION
-        A Microsoft Entra token goes in the Authorization header as type=aad [cosmos-rest-auth]; it needs a
+        A Microsoft Entra token goes in the Authorization header as type=aad [ms-cosmos-rest-auth]; it needs a
         data-plane role of the identity on the resource. The caller decides which status codes are errors.
+        [ms-cosmos-rest-auth]: https://learn.microsoft.com/rest/api/cosmos-db/access-control-on-cosmosdb-resources
     #>
     param(
         [Parameter(Mandatory)] [Uri] $Endpoint,

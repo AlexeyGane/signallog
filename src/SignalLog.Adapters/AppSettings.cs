@@ -5,6 +5,7 @@ namespace SignalLog.Adapters;
 /// colon (<c>Ingress:BaseAddress</c>); as app settings and environment variables they use a double underscore
 /// (<c>Ingress__BaseAddress</c>) [ms-configuration-providers]. Set by IaC, locally in local.settings.json.
 /// </summary>
+/// <seealso href="https://learn.microsoft.com/dotnet/core/extensions/configuration-providers">[ms-configuration-providers]</seealso>
 public static class AppSettings
 {
     /// <summary>The section bound to <see cref="IngressOptions"/>: where the adapters send their ticks.</summary>
@@ -38,4 +39,7 @@ public static class AppSettings
     /// <see cref="Core.ReplayDemoOptions"/>.
     /// </summary>
     public const string Demo = "Demo";
+
+    /// <summary>The generator of the replay prices, bound to <see cref="Core.ReplayOptions"/>.</summary>
+    public const string Replay = "Replay";
 }

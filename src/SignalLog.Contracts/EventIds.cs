@@ -7,12 +7,14 @@ public static class EventIds
 {
     /// <summary>Length of a UUID, in bytes: 128 bits [rfc-9562] (section 4).</summary>
     /// <seealso href="https://alexeygane.github.io/signallog/adr/0012-message-contract-and-versioning/#event-id"/>
+    /// <seealso href="https://www.rfc-editor.org/rfc/rfc9562">[rfc-9562]</seealso>
     private const int UuidLength = 16;
 
     /// <summary>
     /// The version of a time-ordered UUID (no unit): the 4-bit field ver is 0b0111 [rfc-9562] (section 5.7).
     /// </summary>
     /// <seealso href="https://alexeygane.github.io/signallog/adr/0012-message-contract-and-versioning/#event-id"/>
+    /// <seealso href="https://www.rfc-editor.org/rfc/rfc9562">[rfc-9562]</seealso>
     private const int TimeOrderedVersion = 7;
 
     /// <summary>
@@ -20,6 +22,7 @@ public static class EventIds
     /// milliseconds since the Unix epoch [rfc-9562] (section 5.7).
     /// </summary>
     /// <seealso href="https://alexeygane.github.io/signallog/adr/0012-message-contract-and-versioning/#event-id"/>
+    /// <seealso href="https://www.rfc-editor.org/rfc/rfc9562">[rfc-9562]</seealso>
     private const int TimestampLength = 6;
 
     /// <summary>Creates a time-ordered event id from the given clock.</summary>
@@ -36,6 +39,7 @@ public static class EventIds
     }
 
     /// <summary>Reads the Unix-millisecond timestamp from the first 48 bits in RFC 9562 byte order [rfc-9562].</summary>
+    /// <seealso href="https://www.rfc-editor.org/rfc/rfc9562">[rfc-9562]</seealso>
     public static DateTimeOffset GetTimestamp(Guid id)
     {
         if (id.Version != TimeOrderedVersion)

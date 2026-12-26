@@ -15,6 +15,10 @@ public sealed class ReplaySourceTests
     private static readonly DateTimeOffset Now = new(2026, 11, 11, 9, 15, 2, 123, TimeSpan.Zero);
     private static readonly ReplayOptions Options = new();
 
+    // The layers of the default options, which main.bicep sets on prod too
+    private static readonly IReadOnlyList<ReplayFastNoise> FastLayers =
+        ReplayFastNoise.Parse(ReplayOptions.DefaultFastLayers)!;
+
     // The front months on 11 November 2026, the instruments the known prices were computed for
     private static readonly ReplayInstrument[] Instruments =
     [
@@ -43,9 +47,9 @@ public sealed class ReplaySourceTests
     [InlineData(1, 2, "88.58")]
     public void Known_prices_without_the_fast_noise_stay_the_same(int instrument, int days, string expected)
     {
-        ReplayInstrument replayInstrument = Instruments[instrument] with { FastNoise = 0 };
+        ReplayInstrument replayInstrument = Instruments[instrument];
 
-        decimal price = ReplaySource.PriceAt(replayInstrument, Options.Seed, Now.AddDays(days));
+        decimal price = ReplaySource.PriceAt(replayInstrument, Options.Seed, Now.AddDays(days), []);
 
         Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), price);
     }
@@ -57,8 +61,8 @@ public sealed class ReplaySourceTests
     {
         foreach (ReplayInstrument instrument in Instruments)
         {
-            Movement before = Measure(instrument with { FastNoise = 0 });
-            Movement after = Measure(instrument);
+            Movement before = Measure(instrument, []);
+            Movement after = Measure(instrument, FastLayers);
             string text = $"{instrument.InstrumentId}: before {before}, after {after}";
             TestContext.Current.SendDiagnosticMessage(text);
             TestContext.Current.TestOutputHelper?.WriteLine(text);
@@ -78,7 +82,7 @@ public sealed class ReplaySourceTests
         for (int minute = 0; minute < 60; minute++)
         {
             DateTimeOffset time = Now.AddMinutes(minute);
-            if (ReplaySource.PriceAt(ttf, 1, time) != ReplaySource.PriceAt(ttf, 2, time))
+            if (ReplaySource.PriceAt(ttf, 1, time, FastLayers) != ReplaySource.PriceAt(ttf, 2, time, FastLayers))
             {
                 differences++;
             }
@@ -98,7 +102,7 @@ public sealed class ReplaySourceTests
             // three days, one run per minute
             for (int minute = 0; minute < 3 * 24 * 60; minute++)
             {
-                decimal price = ReplaySource.PriceAt(instrument, Options.Seed, Now.AddMinutes(minute));
+                decimal price = ReplaySource.PriceAt(instrument, Options.Seed, Now.AddMinutes(minute), FastLayers);
                 Assert.InRange(price, low - instrument.TickSize, high + instrument.TickSize);
                 Assert.Equal(0m, price % instrument.TickSize);
                 _ = distinct.Add(price);
@@ -116,7 +120,7 @@ public sealed class ReplaySourceTests
             decimal limit = instrument.BasePrice * (decimal)instrument.Range * 0.1m;
             for (int minute = 0; minute < 24 * 60; minute++)
             {
-                decimal step = Math.Abs(ReplaySource.PriceAt(instrument, Options.Seed, Now.AddMinutes(minute + 1)) - ReplaySource.PriceAt(instrument, Options.Seed, Now.AddMinutes(minute)));
+                decimal step = Math.Abs(ReplaySource.PriceAt(instrument, Options.Seed, Now.AddMinutes(minute + 1), FastLayers) - ReplaySource.PriceAt(instrument, Options.Seed, Now.AddMinutes(minute), FastLayers));
                 Assert.True(step <= limit, $"{instrument.InstrumentId}: a step of {step} within one minute");
             }
         }
@@ -201,14 +205,14 @@ public sealed class ReplaySourceTests
     }
 
     // The movement over 6 hours, from 09:15 UTC: long enough to see both directions of the hourly layer
-    private static Movement Measure(ReplayInstrument instrument)
+    private static Movement Measure(ReplayInstrument instrument, IReadOnlyList<ReplayFastNoise> layers)
     {
         const int hours = 6;
         const int ticksPerPoll = 5;
         TimeSpan step = TimeSpan.FromMilliseconds(400);
         int count = (int)(TimeSpan.FromHours(hours) / step);
         decimal[] prices = [.. Enumerable.Range(0, count)
-            .Select(i => ReplaySource.PriceAt(instrument, Options.Seed, Now + (i * step)))];
+            .Select(i => ReplaySource.PriceAt(instrument, Options.Seed, Now + (i * step), layers))];
 
         int[] moves = [.. prices.Zip(prices.Skip(1), static (a, b) => Math.Sign(b - a)).Where(static m => m != 0)];
         decimal[] polls = [.. prices.Where(static (_, i) => i % ticksPerPoll == 0)];

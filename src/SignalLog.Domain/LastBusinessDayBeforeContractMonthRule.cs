@@ -7,6 +7,7 @@ namespace SignalLog.Domain;
 /// January [ice-brn].
 /// </summary>
 /// <seealso href="https://alexeygane.github.io/signallog/domain/market-conventions/#last-trading-day-rules"/>
+/// <seealso href="https://www.ice.com/products/219/Brent-Crude-Futures">[ice-brn]</seealso>
 public sealed class LastBusinessDayBeforeContractMonthRule : ILastTradingDayRule
 {
     /// <summary>The month of Christmas Day and of the eve of New Year's Day, December.</summary>
@@ -14,6 +15,7 @@ public sealed class LastBusinessDayBeforeContractMonthRule : ILastTradingDayRule
 
     /// <summary>The day of the month of Christmas Day, 25 December [ice-brn].</summary>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/market-conventions/#last-trading-day-rules"/>
+    /// <seealso href="https://www.ice.com/products/219/Brent-Crude-Futures">[ice-brn]</seealso>
     private const int ChristmasDay = 25;
 
     /// <summary>Creates the rule.</summary>

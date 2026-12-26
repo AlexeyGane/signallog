@@ -13,9 +13,11 @@ param cosmosAccountName string
 param serviceBusNamespaceName string
 
 // Cosmos DB Built-in Data Reader: read metadata and items, query, read the change feed [ms-cosmos-data-plane-roles]
+// [ms-cosmos-data-plane-roles]: https://learn.microsoft.com/azure/cosmos-db/reference-data-plane-security
 var cosmosDataReaderRoleId = '00000000-0000-0000-0000-000000000001'
 
 // Azure Service Bus Data Receiver: receive operations, peek and purge included [ms-service-bus-explorer]
+// [ms-service-bus-explorer]: https://learn.microsoft.com/azure/service-bus-messaging/explorer
 var serviceBusDataReceiverRoleId = '4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0'
 
 resource cosmosAccount 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' existing = {

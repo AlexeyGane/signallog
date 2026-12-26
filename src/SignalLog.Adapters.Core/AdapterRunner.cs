@@ -79,6 +79,12 @@ public sealed class AdapterRunner
         {
             CloudEvent<PriceTickData> tickEvent = PriceTickEvents.Create(tick, source, traceParent, _timeProvider);
             await _publisher.PublishAsync([tickEvent], cancellation).ConfigureAwait(false);
+
+            // Up to maxInFlight bodies run at once, on different threads of the pool [ms-parallel-foreachasync].
+            // published++ would be three steps: load, add, store. Two bodies that both load 7 would both store 8, and
+            // one tick would be missing from the count; Increment is one atomic operation [ms-interlocked]
+            // [ms-parallel-foreachasync]: https://learn.microsoft.com/dotnet/api/system.threading.tasks.parallel.foreachasync
+            // [ms-interlocked]: https://learn.microsoft.com/dotnet/api/system.threading.interlocked
             _ = Interlocked.Increment(ref published);
             onPublished();
         }).ConfigureAwait(false);

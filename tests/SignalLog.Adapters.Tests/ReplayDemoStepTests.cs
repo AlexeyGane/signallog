@@ -14,10 +14,14 @@ public sealed class ReplayDemoStepTests
 
     private static readonly DateTimeOffset SlotStart = new(2026, 12, 19, 12, 0, 0, TimeSpan.Zero);
 
+    // The values of prod: main.bicep sets the defaults of the options
+    private const int Rate = ReplayDemoOptions.DefaultTicksPerSecond;
+    private static readonly TimeSpan Slot = ReplayDemoSlots.DefaultSlotLength;
+    private static readonly int SlotSeconds = (int)Slot.TotalSeconds;
+
     [Theory]
     [InlineData(1)]
-    [InlineData(3)]
-    [InlineData(5)]
+    [InlineData(ReplayDemoOptions.DefaultTicksPerSecond)]
     [InlineData(ReplayDemoOptions.MaxTicksPerSecond)]
     public async Task While_the_lease_lasts_it_schedules_the_next_slot_and_sends_the_ticks_of_the_slot(int rate)
     {
@@ -29,16 +33,17 @@ public sealed class ReplayDemoStepTests
             .RunAsync(enabled: true, TestContext.Current.CancellationToken);
 
         Assert.NotNull(result);
-        Assert.Equal(rate * 10, result.Published);
-        Assert.Equal([SlotStart.AddSeconds(10)], scheduler.Slots);
+        Assert.Equal(rate * SlotSeconds, result.Published);
+        Assert.Equal([SlotStart + Slot], scheduler.Slots);
 
         // Every tick has its own event time, is sent at that time, and the products take turns
-        Assert.Equal(rate * 10, publisher.Sent.Select(static tick => tick.EventTime).Distinct().Count());
+        Assert.Equal(rate * SlotSeconds, publisher.Sent.Select(static tick => tick.EventTime).Distinct().Count());
         Assert.All(publisher.Sent, static tick => Assert.Equal(tick.EventTime, tick.SentAt));
-        Assert.All(publisher.Sent, static tick => Assert.InRange(tick.EventTime, SlotStart, SlotStart.AddSeconds(10)));
+        Assert.All(publisher.Sent, static tick => Assert.InRange(tick.EventTime, SlotStart, SlotStart + Slot));
         IEnumerable<KeyValuePair<string, int>> perInstrument =
             publisher.Sent.CountBy(static tick => tick.InstrumentId);
-        Assert.Equal([rate * 5, rate * 5], perInstrument.Select(static count => count.Value));
+        int half = rate * SlotSeconds / 2;
+        Assert.Equal([half, half], perInstrument.Select(static count => count.Value));
     }
 
     [Fact]
@@ -46,12 +51,13 @@ public sealed class ReplayDemoStepTests
     {
         SkippingTimeProvider time = new(SlotStart);
         RecordingPublisher publisher = new(time);
-        DateTimeOffset end = SlotStart.AddSeconds(4);
+        const int leaseSeconds = 4;
+        DateTimeOffset end = SlotStart.AddSeconds(leaseSeconds);
 
         _ = await NewStep(end, new RecordingScheduler(), publisher, time)
             .RunAsync(enabled: true, TestContext.Current.CancellationToken);
 
-        Assert.Equal(20, publisher.Count);
+        Assert.Equal(leaseSeconds * Rate, publisher.Count);
         Assert.All(publisher.Sent, tick => Assert.True(tick.SentAt < end));
     }
 
@@ -59,12 +65,13 @@ public sealed class ReplayDemoStepTests
     [Fact]
     public async Task A_cancelled_step_stops_between_two_ticks()
     {
+        const int ticksBeforeRestart = 7;
         SkippingTimeProvider time = new(SlotStart);
         using CancellationTokenSource restart = new();
         using MetricRecorder recorder = new();
         RecordingPublisher publisher = new(time, count =>
         {
-            if (count == 7)
+            if (count == ticksBeforeRestart)
             {
                 restart.Cancel();
             }
@@ -75,21 +82,23 @@ public sealed class ReplayDemoStepTests
                 .RunAsync(enabled: true, restart.Token));
 
         // The ticks sent before the restart are counted
-        Assert.Equal(7, publisher.Count);
-        Assert.Equal(7, recorder.Measurements.Count);
+        Assert.Equal(ticksBeforeRestart, publisher.Count);
+        Assert.Equal(ticksBeforeRestart, recorder.Measurements.Count);
     }
 
     [Fact]
     public async Task A_late_message_leaves_out_the_ticks_that_are_too_old()
     {
-        SkippingTimeProvider time = new(SlotStart.AddSeconds(6));
+        TimeSpan delay = TimeSpan.FromSeconds(6);
+        SkippingTimeProvider time = new(SlotStart + delay);
         RecordingPublisher publisher = new(time);
 
         _ = await NewStep(SlotStart.AddMinutes(2), new RecordingScheduler(), publisher, time)
             .RunAsync(enabled: true, TestContext.Current.CancellationToken);
 
-        // From second 4 (6 seconds minus the 2 of DefaultMaxLateness) to second 10, at 5 ticks per second
-        Assert.Equal(30, publisher.Count);
+        // The slot without its first seconds: the delay of the message less the lateness that a tick may have
+        TimeSpan sent = Slot - (delay - ReplayDemoOptions.DefaultMaxLateness);
+        Assert.Equal((int)sent.TotalSeconds * Rate, publisher.Count);
     }
 
     // Messages that waited, or were delivered again, run at the same time as the message of the slot
@@ -102,11 +111,11 @@ public sealed class ReplayDemoStepTests
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
 
         _ = await step.RunAsync(enabled: true, cancellationToken);
-        time.Advance(TimeSpan.FromSeconds(-10));
+        time.Advance(-Slot);
         AdapterRunResult? again = await step.RunAsync(enabled: true, cancellationToken);
 
         Assert.Equal(0, again?.Published);
-        Assert.Equal(50, publisher.Count);
+        Assert.Equal(SlotSeconds * Rate, publisher.Count);
     }
 
     // The first answers come only when several ticks are on their way: one at a time would never finish
@@ -195,7 +204,7 @@ public sealed class ReplayDemoStepTests
         RecordingScheduler scheduler,
         ITickPublisher publisher,
         TimeProvider? timeProvider = null,
-        int ticksPerSecond = ReplayDemoOptions.DefaultTicksPerSecond,
+        int ticksPerSecond = Rate,
         int maxInFlight = 1,
         IMeterFactory? meters = null)
     {

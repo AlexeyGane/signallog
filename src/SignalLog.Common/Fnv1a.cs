@@ -6,6 +6,7 @@ namespace SignalLog.Common;
 /// gives the same value in every process and every .NET version. For keys and spreading values, not for security.
 /// </summary>
 /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#instrument-key"/>
+/// <seealso href="https://www.rfc-editor.org/rfc/rfc9923">[rfc-9923]</seealso>
 public static class Fnv1a
 {
     /// <summary>
@@ -14,6 +15,7 @@ public static class Fnv1a
     /// table 2).
     /// </summary>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#fnv-constants"/>
+    /// <seealso href="https://www.rfc-editor.org/rfc/rfc9923">[rfc-9923]</seealso>
     public const ulong OffsetBasis = 0xCBF29CE484222325; // 14_695_981_039_346_656_037UL
 
     /// <summary>
@@ -21,6 +23,7 @@ public static class Fnv1a
     /// FNV rules give for 64 bits [rfc-9923] (section 2.1, table 1).
     /// </summary>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#fnv-constants"/>
+    /// <seealso href="https://www.rfc-editor.org/rfc/rfc9923">[rfc-9923]</seealso>
     public const ulong Prime = 0x100000001B3; // 1_099_511_628_211UL
 
     /// <summary>The hash of <paramref name="text"/>; the empty string hashes to <see cref="OffsetBasis"/>.</summary>

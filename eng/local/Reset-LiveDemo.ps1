@@ -22,7 +22,8 @@ if (-not $Endpoint.IsLoopback) {
     throw "Reset-LiveDemo.ps1 resets the emulator on this machine only, not $Endpoint."
 }
 
-# The well-known key of the emulator, the same on every machine [cosmos-emulator]
+# [ms-cosmos-emulator]: https://learn.microsoft.com/azure/cosmos-db/emulator
+# The well-known key of the emulator, the same on every machine [ms-cosmos-emulator]
 $cosmosKey = 'C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw=='
 Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath 'SignalLog.Cosmos.psm1') -Force
 

@@ -25,6 +25,7 @@ IResourceBuilder<AzureServiceBusResource> serviceBus = builder
 
 // The Cosmos DB emulator for Windows, outside Aspire: with the Linux emulator, the .NET SDK has no bulk mode and there
 // are no composite indexes [ms-cosmos-emulator-linux]
+// [ms-cosmos-emulator-linux]: https://learn.microsoft.com/azure/cosmos-db/emulator-linux
 IResourceBuilder<ConnectionStringResource> cosmos = builder.AddConnectionString(
     "cosmosdb",
     ReferenceExpression.Create($"AccountEndpoint={CosmosEmulator.Endpoint};AccountKey={CosmosEmulator.Key};"));

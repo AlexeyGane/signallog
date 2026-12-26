@@ -5,6 +5,7 @@ namespace SignalLog.Api;
 /// (<c>Cosmos:DatabaseName</c>); as app settings and environment variables they use a double underscore
 /// (<c>Cosmos__DatabaseName</c>) [ms-configuration-providers].
 /// </summary>
+/// <seealso href="https://learn.microsoft.com/dotnet/core/extensions/configuration-providers">[ms-configuration-providers]</seealso>
 public static class AppSettings
 {
     /// <summary>The Cosmos DB account and database, bound to <see cref="Store.CosmosOptions"/>.</summary>

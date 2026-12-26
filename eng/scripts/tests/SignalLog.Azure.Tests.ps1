@@ -1494,6 +1494,11 @@ Describe 'Live demo (AB#97)' {
         $adaptersCall | Should -Match "\{ name: 'Demo__TicksPerSecond', value: '5' \}"
         $adaptersCall | Should -Match "\{ name: 'Demo__MaxInFlight', value: '4' \}"
         $adaptersCall | Should -Match "\{ name: 'Demo__MaxLateness', value: '00:00:02' \}"
+        $adaptersCall | Should -Match "\{ name: 'Replay__FastLayers', value: '2:1, 15:3, 60:6' \}"
+
+        # The API and the adapters name the same slots
+        $adaptersCall | Should -Match 'demoSlotLengthSetting'
+        Get-ModuleCall 'api' 'function-app.bicep' | Should -Match 'demoSlotLengthSetting'
         $apiCall | Should -Match "\{ name: 'Demo__LinkMinutesPerDay', value: '30' \}"
         $apiCall | Should -Match "\{ name: 'Demo__GlobalMinutesPerDay', value: '60' \}"
         $apiCall | Should -Match "\{ name: 'Demo__IdleMinutes', value: '5' \}"
