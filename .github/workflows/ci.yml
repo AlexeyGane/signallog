@@ -67,6 +67,12 @@ jobs:
       - name: Test
         run: dotnet test --solution SignalLog.slnx --no-build --configuration Release
 
+      # ADR 0023 revision 3: a package can build, pass the tests and still not start, when an assembly is missing from
+      # the published files. No secret: the check also runs for a pull request of Dependabot
+      - name: The published function apps start
+        shell: pwsh
+        run: ./eng/github/Test-FunctionAppStart.ps1
+
       - name: Format
         run: dotnet format SignalLog.slnx --verify-no-changes --no-restore
 

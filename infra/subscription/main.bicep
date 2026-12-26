@@ -79,13 +79,18 @@ resource stackWhatIfRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = 
 // The code of the function apps reaches an environment apart from its resources (ADR 0023), as a third identity that
 // may change no resource: it reads the stack for the names of the apps, publishes a package to the deployment endpoint
 // of an app (the Kudu publish API, which needs Microsoft.Web/sites/publish/Action) and lists the functions of the app
-// to check it. It may not read host keys or app settings: the Azure CLI command config-zip reads the master key of
-// the host after a Flex Consumption deployment, so the workflow calls the publish API itself
+// and the state of its host to check it (revision 3). hostruntime/host/read reads and changes nothing: the keys of the
+// host and every operation have actions of their own, and the host refuses its keys to this one
+// [ms-permissions-web] https://learn.microsoft.com/azure/role-based-access-control/permissions/web-and-mobile
+// [azure-functions-host-arm-filter]
+// https://github.com/Azure/azure-functions-host/blob/a737c7f/src/WebJobs.Script.WebHost/Filters/ArmExtensionResourceFilter.cs
+// It may not read app settings either. The Azure CLI command config-zip reads the master key of the host after a Flex
+// Consumption deployment, so the workflow calls the publish API itself
 resource functionCodePublisherRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
   name: guid(subscription().id, 'signallog-function-code-publisher')
   properties: {
     roleName: 'SignalLog function code publisher'
-    description: 'Read the function apps and the deployment stack, publish code to the apps and list their functions.'
+    description: 'Read the function apps, their hosts and the deployment stack, publish code and list the functions.'
     type: 'CustomRole'
     permissions: [
       {
@@ -95,6 +100,7 @@ resource functionCodePublisherRole 'Microsoft.Authorization/roleDefinitions@2022
           'Microsoft.Web/sites/read'
           'Microsoft.Web/sites/publish/Action'
           'Microsoft.Web/sites/functions/read'
+          'Microsoft.Web/sites/hostruntime/host/read'
         ]
         notActions: []
       }
