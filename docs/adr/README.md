@@ -52,7 +52,7 @@ Tables written before 2026-11-04 (ADR 0001, 0003, 0008) carry a note that they p
 | [0020](0020-documentation-site.md) | Documentation site: Zensical on GitHub Pages | Accepted | new (supersedes 0001) |
 | [0021](0021-citation-and-reference-model.md) | Citation and reference model: one bibliography, shortened footnotes | Accepted | new |
 | [0022](0022-web-ui-framework.md) | Web UI framework: React with TypeScript | Accepted | new (supersedes 0015 in part) |
-| [0023](0023-deployment-pipelines.md) | Deployment pipelines: the infrastructure and the code of each part apart | Accepted (revision 2) | new |
+| [0023](0023-deployment-pipelines.md) | Deployment pipelines: the infrastructure and the code of each part apart | Accepted (revision 3) | new |
 | [0024](0024-public-demo-and-cost-guard.md) | Public demo, fault injection and cost guard | Accepted (revision 4) | new (supersedes 0005 and 0015 in part) |
 | [0025](0025-reference-data-and-market-calendars.md) | Reference data store and market calendars | Accepted (revision 1) | new |
 | [0026](0026-market-activity-model-and-load-targets.md) | Market activity model and load targets | Accepted | new |

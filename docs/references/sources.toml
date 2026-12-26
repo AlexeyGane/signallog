@@ -2462,10 +2462,10 @@ type      = "webpage"
 title     = "Azure Functions Flex Consumption plan hosting"
 publisher = "Microsoft Learn"
 url       = "https://learn.microsoft.com/azure/azure-functions/flex-consumption-plan"
-accessed  = "2026-12-16"
+accessed  = "2026-12-26"
 tier      = 1
 stability = "living"
-note      = "instance sizes 512 MB (0.25 cores), 2048 MB (1 core, the default) and 4096 MB (2 cores), changeable at any time; on demand bills memory while an instance executes, minus a free grant; minimum billable execution period 1,000 ms"
+note      = "instance sizes 512 MB (0.25 cores), 2048 MB (1 core, the default) and 4096 MB (2 cores), changeable at any time; on demand bills memory while an instance executes, minus a free grant; minimum billable execution period 1,000 ms; a new package is started on a temporary instance first, and if that fails, is skipped or times out, Azure can still deploy it; the start of an app times out after 30 seconds"
 
 [[source]]
 id        = "ms-functions-consumption-costs"
@@ -3592,3 +3592,71 @@ accessed  = "2026-12-23"
 tier      = 1
 stability = "living"
 note      = "depends on System.Diagnostics.DiagnosticSource 11.0.0 also for net10.0; 1.20.1 depends on 10.0.0"
+
+[[source]]
+id        = "ms-functions-site-updates"
+type      = "webpage"
+title     = "Site update strategies in Flex Consumption"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/flex-consumption-site-updates"
+accessed  = "2026-12-26"
+tier      = 1
+stability = "living"
+note      = "Recreate, the default, restarts all running instances after an update; there is no signal that an update is complete"
+
+[[source]]
+id        = "ms-role-definitions"
+type      = "webpage"
+title     = "Understand Azure role definitions"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/role-based-access-control/role-definitions"
+accessed  = "2026-12-26"
+tier      = 1
+stability = "living"
+note      = "read enables GET, write PUT or PATCH, action POST, delete DELETE"
+
+[[source]]
+id        = "azure-functions-host-arm-filter"
+type      = "software"
+title     = "ArmExtensionResourceFilter.cs at a737c7f"
+publisher = "Azure/azure-functions-host on GitHub"
+url       = "https://github.com/Azure/azure-functions-host/blob/a737c7f/src/WebJobs.Script.WebHost/Filters/ArmExtensionResourceFilter.cs"
+accessed  = "2026-12-26"
+tier      = 1
+stability = "pinned"
+note      = "a GET request through Azure Resource Manager for a resource that contains secrets, such as admin/host/keys, gets HTTP 401"
+
+[[source]]
+id        = "azure-functions-host-dispatcher"
+type      = "software"
+title     = "RpcFunctionInvocationDispatcher.cs at a737c7f"
+publisher = "Azure/azure-functions-host on GitHub"
+url       = "https://github.com/Azure/azure-functions-host/blob/a737c7f/src/Functions.Rpc.Server/Rpc/FunctionRegistration/RpcFunctionInvocationDispatcher.cs"
+accessed  = "2026-12-26"
+tier      = 1
+stability = "pinned"
+note      = "the host stops after three errors of its worker process; the threshold is 3 for each process"
+
+[[source]]
+id        = "azure-functions-host-worker-context"
+type      = "software"
+title     = "RpcWorkerContext.cs at a737c7f"
+publisher = "Azure/azure-functions-host on GitHub"
+url       = "https://github.com/Azure/azure-functions-host/blob/a737c7f/src/Functions.Rpc.Server/Rpc/RpcWorkerContext.cs"
+accessed  = "2026-12-26"
+tier      = 1
+stability = "pinned"
+note      = "the arguments that the host starts a worker with"
+
+[[source]]
+id        = "rfc-2606"
+type      = "standard"
+title     = "Reserved Top Level DNS Names"
+author    = ["D. Eastlake", "A. Panitz"]
+publisher = "IETF"
+number    = "RFC 2606"
+issued    = "1999-06"
+url       = "https://www.rfc-editor.org/rfc/rfc2606"
+tier      = 1
+stability = "pinned"
+note      = "names under .invalid are sure to be invalid"

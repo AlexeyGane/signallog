@@ -410,7 +410,7 @@ Describe 'Function code identity (ADR 0023)' {
             "assignmentName: 'github-function-code-\$\{environment\}'\s+roleId: functionCodePublisherRole.name")
     }
 
-    It 'may read the apps and the stack, publish code and list functions, and nothing else' {
+    It 'may read the apps, their hosts and the stack, publish code and list functions, and nothing else' {
         $pattern = '(?s)resource functionCodePublisherRole .+?actions: \[(.+?)\]'
         $role = [regex]::Match($template, $pattern).Groups[1].Value
         $actions = @([regex]::Matches($role, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value })
@@ -420,8 +420,10 @@ Describe 'Function code identity (ADR 0023)' {
             'Microsoft.Web/sites/read'
             'Microsoft.Web/sites/publish/Action'
             'Microsoft.Web/sites/functions/read'
+            'Microsoft.Web/sites/hostruntime/host/read'
         )
-        $role | Should -Not -Match 'listkeys|config|write|\*'
+        # The keys of the host and its operations (invoke, delete, sync) have actions of their own
+        $role | Should -Not -Match 'listkeys|config|write|_master|/keys/|host/action|\*'
     }
 
     It 'keeps the deploying identities first, where pipelineDelegation finds them by index' {
@@ -457,6 +459,19 @@ Describe 'Workflow functions.yml (ADR 0023)' {
     It 'checks after the deployment that each app lists the functions of its package' {
         $functions | Should -Match 'functions.metadata'
         $functions | Should -Match 'az functionapp function list'
+    }
+
+    It 'checks after the list of functions that the host of each app stays up, also when it rolls back (revision 3)' {
+        $functions | Should -Match ('(?s)Check that each app lists the functions of its package.+' +
+            'Check that each app runs with its package.+Wait-FunctionAppStart\.ps1 .+-CheckKeysRefused')
+        # The commit that a rollback deploys may be older than the script, so the script has a checkout of its own
+        $functions | Should -Match '(?s)ref: \$\{\{ github\.sha \}\}\s+path: \.workflow\s+sparse-checkout: eng/github'
+        $functions | Should -Match '\./\.workflow/eng/github/Wait-FunctionAppStart\.ps1'
+    }
+
+    It 'keeps the deployment log of each app, which Azure drops with the instance' {
+        $functions | Should -Match 'publish/\$name\.log\.json'
+        $functions | Should -Match '-LogFolder publish'
     }
 
     It 'runs bash with pipefail' {

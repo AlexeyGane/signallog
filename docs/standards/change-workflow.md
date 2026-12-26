@@ -51,6 +51,7 @@ A red check sends the work back to the same branch; the evidence is updated with
 One workflow, `deploy.yml`, deploys the parts of SignalLog to `prod` in a fixed order ([ADR 0023](../adr/0023-deployment-pipelines.md#one-run-in-order-revision-2)): first the resources and app settings (`iac.yml`, after a what-if and the owner's approval), then the code of the function apps (`functions.yml`), then the web UI (`web.yml`). It deploys only the parts that changed since their last deployment, and the summary of the run says which and why. The documentation site has its own workflow, `docs.yml`. Step 7 waits for the run of `deploy.yml`, and for `docs.yml` when the change touches the documentation.
 
 - **Infrastructure and code go in one pull request.** The pipeline keeps the order: code that needs a new resource, a role, an app setting or an output of the stack is deployed only after the infrastructure has been approved and deployed. If the infrastructure fails or is rejected, the code waits as well.
+- **A green run means that the function apps run.** `ci.yml` starts the worker of each published app before the merge, and `functions.yml` waits until the host of each app stays up after the deployment ([ADR 0023](../adr/0023-deployment-pipelines.md#start-check-revision-3)). If the second check fails, the broken package is already on `prod`: roll back as below. A new app setting whose value is computed in `main.bicep` needs a stand-in in `eng/github/function-apps.settings.psd1`, or `ci.yml` fails and says so.
 - **Approve or reject soon.** A run that waits for the approval holds up every later deployment, also one of code alone.
 - **A schema change reaches the parts one after another.** `contracts/schemas/**` belongs to all three parts. The old and the new code read the same messages for a while, so a schema only gains fields within a version ([ADR 0012](../adr/0012-message-contract-and-versioning.md)).
 - **A change of `deploy.yml`, `functions.yml` or `web.yml` alone deploys nothing.** Try it out with a manual run.
@@ -216,6 +217,7 @@ Personal VS Code settings, such as the default Azure Functions project (`azureFu
 | No evidence comment before the pull request | A pull request with nothing checkable behind it | Write the comment first |
 | GitHub does not show a commit of the agent as **Verified** | Commits without a verifiable author | Find out why the signature is missing before the review |
 | Red CI check | Merging something broken | Fix in the same branch |
+| A function app does not start after a deployment | A green deployment of an app that is down | Roll back with a manual run of `deploy.yml` ([section 1](#deployment-order)), then fix |
 | A review thread still open | Merging a file nobody read | Read the file and resolve its thread; a push that changes a reviewed file opens a new one |
 | Result check fails after deployment | "Merged" taken for "works" | Wait for the Pages CDN and check by hand; the work item stays open |
 

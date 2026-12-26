@@ -12,8 +12,8 @@
     which is Contributor on rg-signallog-<env> and may assign there the roles of the function apps, and the identity
     id-signallog-github-<env>-plan, which the jobs of <env>-plan sign in with and which may only read there and write
     the what-if results of stacks, and the identity id-signallog-github-<env>-code, which the jobs of <env>-code sign
-    in with and which may only publish the code of the function apps there and list their functions, and the identity
-    id-signallog-github-<env>-web, which the jobs of <env>-web sign in with and which may only read the Static Web App
+    in with and which may only publish the code of the function apps there, list their functions and read the state of
+    their hosts, and the identity id-signallog-github-<env>-web, which the jobs of <env>-web sign in with and which may only read the Static Web App
     there and its deployment token; then it writes AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID to each
     GitHub Environment as secrets (ADR 0004, ADR 0005, ADR 0016 revisions 2 and 3, ADR 0023).
     The GitHub Environments must exist first: eng/github/Initialize-GitHubSettings.ps1 creates them. The script
