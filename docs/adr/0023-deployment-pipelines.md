@@ -155,7 +155,7 @@ The page of an environment on GitHub therefore shows two deployments for each ru
 - Bad, because a rollback lasts only until the next push that deploys: the plan then finds the difference between the earlier commit and `main` and deploys `main`. Merge the revert or the fix first (revision 2).
 - Bad, because a manual run that starts while a push waits cancels that push, and the parts that it doesn't deploy wait for the next push or for a manual run with `all` (revision 2).
 - Good, because a green run now means that the four apps run ([revision 3](#start-check-revision-3)).
-- Bad, because `ci.yml` takes about a minute longer, and `functions.yml` about half a minute when the apps start and up to 3 minutes when one does not (revision 3).
+- Bad, because `functions.yml` takes about half a minute longer when the apps start and up to 3 minutes when one does not (an estimate until the first deployment). `ci.yml` takes 16 seconds longer (**observed** in pull request #141, revision 3).
 - Bad, because the workflow calls the publish API itself instead of a command that Microsoft maintains; if the API changes, the workflow fails and must follow it.
 - Bad, because the upload of the web UI runs a container image under a tag that can change, and the job holds a deployment token for the length of the run ([revision 1](#web-ui-revision-1)).
 
