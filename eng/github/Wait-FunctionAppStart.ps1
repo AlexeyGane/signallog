@@ -84,4 +84,5 @@ if ($CheckKeysRefused) {
         else { Write-Host "::warning::Whether the keys of $($app.Name) stay closed is unknown: HTTP $code" }
     }
 }
-if (-not $ok) { exit 1 }
+# Not exit 1: the step that calls the script would go on, and only $LASTEXITCODE would tell
+if (-not $ok) { throw 'The check of the function apps failed; the errors above say why' }

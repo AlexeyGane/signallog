@@ -277,6 +277,30 @@ Describe 'Wait-FunctionAppStart.ps1' {
         $module | Should -Not -Match 'PostAsync|PutAsync|DeleteAsync|SendAsync|Invoke-RestMethod|Invoke-WebRequest'
     }
 
+    It 'fails the step that calls it when an app does not start' {
+        # Azure CLI and Azure Resource Manager do not answer here, so no app can start
+        $copy = Join-Path -Path $TestDrive -ChildPath 'github'
+        New-Item -ItemType Directory -Path $copy | Out-Null
+        Copy-Item -Path (Join-Path -Path $scripts -ChildPath '*.ps*1') -Destination $copy
+        $module = Join-Path -Path $copy -ChildPath 'SignalLog.FunctionApps.psm1'
+        # Port 1 of the own machine: nothing listens there, and nothing leaves the machine
+        (Get-Content -Raw -LiteralPath $module).Replace('https://management.azure.com', 'http://127.0.0.1:1') |
+            Set-Content -LiteralPath $module
+        $numbers = Join-Path -Path $copy -ChildPath 'function-apps.settings.psd1'
+        (Get-Content -Raw -LiteralPath $numbers) -replace '(TimeoutSeconds +=) 180', '$1 0' |
+            Set-Content -LiteralPath $numbers
+        function global:az { $global:LASTEXITCODE = 0; 'value' }
+        try {
+            $script = Join-Path -Path $copy -ChildPath 'Wait-FunctionAppStart.ps1'
+            { & $script -Name 'app' -ResourceGroup 'rg' 6>$null } |
+                Should -Throw '*check of the function apps failed*'
+        }
+        finally {
+            Remove-Item -Path function:global:az
+            Import-Module (Join-Path -Path $scripts -ChildPath 'SignalLog.FunctionApps.psm1') -Force
+        }
+    }
+
     It 'checks the keys by the status code alone, and only when the workflow asks for it' {
         $script | Should -Match '(?s)if \(\$CheckKeysRefused\).+admin/host/keys'
         $script | Should -Match '\(Get-HostAnswer -Uri \$uris @request\)\[\$app\.Name\]\.Code'

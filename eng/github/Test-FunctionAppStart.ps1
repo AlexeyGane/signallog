@@ -51,4 +51,7 @@ try {
 finally {
     if (Test-Path -LiteralPath $output) { Remove-Item -LiteralPath $output -Recurse -Force }
 }
-if (-not (Write-StartResult -Title 'Function apps start from their published files' -Result $results)) { exit 1 }
+# Not exit 1: the step that calls the script would go on, and only $LASTEXITCODE would tell
+if (-not (Write-StartResult -Title 'Function apps start from their published files' -Result $results)) {
+    throw 'Not every function app starts; the errors above say why'
+}
