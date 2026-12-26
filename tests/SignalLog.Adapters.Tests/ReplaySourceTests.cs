@@ -15,9 +15,7 @@ public sealed class ReplaySourceTests
     private static readonly DateTimeOffset Now = new(2026, 11, 11, 9, 15, 2, 123, TimeSpan.Zero);
     private static readonly ReplayOptions Options = new();
 
-    // The layers of the default options, which main.bicep sets on prod too
-    private static readonly IReadOnlyList<ReplayFastNoise> FastLayers =
-        ReplayFastNoise.Parse(ReplayOptions.DefaultFastLayers)!;
+    private static readonly IReadOnlyList<ReplayFastNoise> FastLayers = ReplayFastNoise.Layers;
 
     // The front months on 11 November 2026, the instruments the known prices were computed for
     private static readonly ReplayInstrument[] Instruments =
@@ -108,7 +106,8 @@ public sealed class ReplaySourceTests
                 _ = distinct.Add(price);
             }
 
-            Assert.True(distinct.Count > 200, $"{instrument.InstrumentId}: only {distinct.Count} distinct prices in three days");
+            string text = $"{instrument.InstrumentId}: only {distinct.Count} distinct prices in three days";
+            Assert.True(distinct.Count > 200, text);
         }
     }
 
@@ -120,7 +119,10 @@ public sealed class ReplaySourceTests
             decimal limit = instrument.BasePrice * (decimal)instrument.Range * 0.1m;
             for (int minute = 0; minute < 24 * 60; minute++)
             {
-                decimal step = Math.Abs(ReplaySource.PriceAt(instrument, Options.Seed, Now.AddMinutes(minute + 1), FastLayers) - ReplaySource.PriceAt(instrument, Options.Seed, Now.AddMinutes(minute), FastLayers));
+                DateTimeOffset time = Now.AddMinutes(minute);
+                decimal price = ReplaySource.PriceAt(instrument, Options.Seed, time, FastLayers);
+                decimal next = ReplaySource.PriceAt(instrument, Options.Seed, time.AddMinutes(1), FastLayers);
+                decimal step = Math.Abs(next - price);
                 Assert.True(step <= limit, $"{instrument.InstrumentId}: a step of {step} within one minute");
             }
         }

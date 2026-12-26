@@ -105,14 +105,26 @@ Every number that shapes the ticks and the reads of the page (revision 5), where
 |---|---|---|---|
 | Ticks per second, all instruments together | 5 | `Demo__TicksPerSecond`, adapters | The owner's choice: with two instruments each price gets a tick every 0.4 seconds, and the cost stays in the budget (*Cost*) |
 | Highest rate that the setting accepts | 10 | Constant `MaxTicksPerSecond` | Above it the demo doesn't fit the budget until ticks travel packed ([0026](0026-market-activity-model-and-load-targets.md#demo-modes)). It guards the setting, so it isn't one |
-| Slot, the length of one run | 10 seconds | `Demo__SlotLength`, api and adapters, the same value | The schedule of the replay since its first version (`ReplayAdapterSchedule`). A slot bounds how long a run can go on after the kill switch, and each slot costs one message and one read of the lease: 2 seconds would need five times as many, 60 seconds would let a run go on for a minute |
+| Slot, the length of one run | 10 seconds | `Demo__SlotLength`, api and adapters, the same value | The schedule of the replay since its first version (`ReplayAdapterSchedule`). Not calculated: a compromise between the three effects below |
 | Longest slot that the setting accepts | 1 minute | Constant `MaxSlotLength` | The lock of a message on the queue. The host renews the lock of a longer run[^ms-functions-service-bus-trigger], but the demo doesn't need to depend on that |
 | Ticks that wait for their answer at once | 4 | `Demo__MaxInFlight`, adapters | At 5 ticks per second a tick starts every 200 ms, so 4 in flight hold the rate while an answer takes up to 800 ms. An assumption: the answers of the gateway in Azure are not measured yet |
 | Lateness after which a tick is left out | 2 seconds | `Demo__MaxLateness`, adapters | The p95 of [NFR-PERF-02](../requirements/nfr.md#nfr-perf-02) for the age of a stored tick: an older one would miss the target before it is sent |
 | Read of the latest prices | every 2 seconds | `VITE_PRICE_POLL_SECONDS`, web UI | The visitor sees a change within seconds. Every read bills at least 1,000 ms (*Cost*), so reading every second would cost twice as much and show little more |
 | Heartbeat | every 60 seconds | `VITE_HEARTBEAT_SECONDS`, web UI | The heartbeat window is 3 minutes, so a lease survives one lost heartbeat |
 | Last read after the end of the demo | after 10 seconds | `VITE_LAST_READ_DELAY_SECONDS`, web UI | No tick is sent after the end of the lease, and a tick is stored within 10 seconds even with cold starts (p99 of [NFR-PERF-02](../requirements/nfr.md#nfr-perf-02)) |
-| Fast noise of the prices | 1, 3 and 6 price steps | `Replay__FastLayers`, adapters | [Replay price generator](../domain/replay-price-generator.md#fast-layers) |
+
+**Slot.** The length of a slot changes neither the ticks nor their prices: a tick has the same number, time and price in a slot of any length. It changes how often the function starts:
+
+| Slot | Messages per hour of the demo, each with a read of the lease | Wait for the first tick after "Start live demo", without the cold start | Longest time that a run goes on after the kill switch, if the platform lets it finish |
+|---|---|---|---|
+| 2 seconds | 1,800 | up to 2 seconds | up to 2 seconds |
+| 5 seconds | 720 | up to 5 seconds | up to 5 seconds |
+| **10 seconds** | **360** | **up to 10 seconds** | **up to 10 seconds** |
+| 60 seconds | 60 | up to 60 seconds | up to 60 seconds |
+
+The wait is there because a start schedules the next slot, not the current one. The cost hardly depends on the slot, because the function runs for the whole demo either way. The slot stays at 10 seconds until the first run on `prod` shows how long a visitor waits.
+
+**Not a setting.** The amplitudes and the knots of the fast noise are constants in the code, because they are part of the algorithm: another value gives other prices for the same seed, instrument and time ([Replay price generator](../domain/replay-price-generator.md#fast-layers)). The slot is a setting, because it doesn't.
 
 The settings of the function apps are in `infra/environment/main.bicep`. A change with the Azure CLI restarts the app and lasts until the next deployment. While `Demo__SlotLength` differs between the two apps, both schedule slots of their own and the queue gets more messages than it needs; the ticks don't double, because each has a number that is sent once. The numbers of the web UI are in `src/SignalLog.Web/.env`: Vite puts them into the code of the site when it builds it[^vite-env], so a change needs a deployment of the site.
 

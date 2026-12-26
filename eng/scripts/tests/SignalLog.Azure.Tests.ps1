@@ -1494,7 +1494,6 @@ Describe 'Live demo (AB#97)' {
         $adaptersCall | Should -Match "\{ name: 'Demo__TicksPerSecond', value: '5' \}"
         $adaptersCall | Should -Match "\{ name: 'Demo__MaxInFlight', value: '4' \}"
         $adaptersCall | Should -Match "\{ name: 'Demo__MaxLateness', value: '00:00:02' \}"
-        $adaptersCall | Should -Match "\{ name: 'Replay__FastLayers', value: '2:1, 15:3, 60:6' \}"
 
         # The API and the adapters name the same slots
         $adaptersCall | Should -Match 'demoSlotLengthSetting'

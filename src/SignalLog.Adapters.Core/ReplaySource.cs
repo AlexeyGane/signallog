@@ -17,7 +17,7 @@ namespace SignalLog.Adapters.Core;
 /// </para>
 /// <para>
 /// The price is a pure function of seed, instrument and time, because a timer function keeps no state between runs:
-/// two slow noise layers (hourly and daily knots) and the fast ones of the settings (<see cref="ReplayFastNoise"/>)
+/// two slow noise layers (hourly and daily knots) and three fast ones (<see cref="ReplayFastNoise.Layers"/>)
 /// with cosine interpolation between the knots, so the price ticks up and down within seconds and wanders
 /// within ±<see cref="ReplayInstrument.Range"/> of the base price. The random numbers
 /// come from SplitMix64 over a FNV-1a hash of the instrument id, not from <see cref="Random"/> or
@@ -114,7 +114,6 @@ public sealed class ReplaySource : IMarketDataSource
     private static readonly DateTimeOffset Epoch = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private readonly ReplayOptions _options;
-    private readonly IReadOnlyList<ReplayFastNoise> _fastLayers;
     private readonly IBusinessCalendarSource _calendars;
     private readonly TimeProvider _timeProvider;
 
@@ -126,8 +125,6 @@ public sealed class ReplaySource : IMarketDataSource
         ArgumentNullException.ThrowIfNull(timeProvider);
 
         _options = options;
-        _fastLayers = ReplayFastNoise.Parse(options.FastLayers)
-            ?? throw new ArgumentException("The fast noise layers cannot be read.", nameof(options));
         _calendars = calendars;
         _timeProvider = timeProvider;
     }
@@ -210,7 +207,7 @@ public sealed class ReplaySource : IMarketDataSource
         double noise = (HourlyWeight * hourly) + (DailyWeight * daily);
 
         // The fast layers, in price steps (s, the tick size, in [benzaquen-2016]). The noise term a of equation 6 there
-        // is why the default of the fastest layer is one step; the formula itself is not used
+        // is why the fastest layer has one step; the formula itself is not used
         // [benzaquen-2016]: https://arxiv.org/abs/1602.03011
         double fastReach = 0.0;
         double fast = 0.0;
@@ -242,7 +239,7 @@ public sealed class ReplaySource : IMarketDataSource
         return new PriceTickData
         {
             InstrumentId = instrument.InstrumentId,
-            Price = PriceAt(instrument, _options.Seed, eventTime, _fastLayers),
+            Price = PriceAt(instrument, _options.Seed, eventTime, ReplayFastNoise.Layers),
             Currency = instrument.Currency,
             Unit = instrument.Unit,
             PriceType = PriceType.Last,

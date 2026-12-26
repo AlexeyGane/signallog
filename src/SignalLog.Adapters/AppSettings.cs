@@ -39,7 +39,4 @@ public static class AppSettings
     /// <see cref="Core.ReplayDemoOptions"/>.
     /// </summary>
     public const string Demo = "Demo";
-
-    /// <summary>The generator of the replay prices, bound to <see cref="Core.ReplayOptions"/>.</summary>
-    public const string Replay = "Replay";
 }

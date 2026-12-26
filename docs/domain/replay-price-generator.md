@@ -223,7 +223,7 @@ The two slow layers alone draw a curve that keeps one direction for most of an h
 | Minute | 60 s | ±6 | ±0.030 EUR/MWh | ±0.06 USD/bbl |
 | **Together** | | **±10** | **±0.050 EUR/MWh** | **±0.10 USD/bbl** |
 
-The layers are the app setting `Replay__FastLayers` of the function app adapters, `2:1, 15:3, 60:6`: for each layer the seconds between two knots, a colon and the reach in price steps. An empty value leaves only the two slow layers. Another value gives other prices for the same seed and time. The replay refuses to run with a text that it can't read or with layers that reach further than the band of a product.
+The layers are constants (`ReplayFastNoise`), not settings, as the weights of the two slow layers are. They are part of the function `f` of section 1: another amplitude or another time between knots gives other prices for the same seed, instrument and time. As a setting they would be a hidden fourth argument, and the same code could give other prices on `prod` than on a developer machine.
 
 **The strength is an assumption of the author.** The published fact in it is the minimum price step of each contract. For the fastest layer there is a reason to expect the size, in a study of twelve futures contracts, crude oil among them.[^benzaquen-2016] In its symbols, the volatility of a time bin with `N` trades is
 
@@ -256,7 +256,7 @@ Most ticks still repeat the last price, as consecutive trades often do. The test
 ## 7. From noise to a price
 
 ```text
-fast reach = 10 · tick                      the sum of the reaches in Replay__FastLayers
+fast reach = 10 · tick                      the sum of the reaches of section 6.1
 slow reach = base · range - fast reach
 price = base + slow reach · noise + fast    fast: the sum of the fast layers, at most ± fast reach
 final = round(price / tick) · tick          round half to even, in decimal
@@ -338,7 +338,7 @@ The fast layers add at most twice their reach, from -10 to +10 ticks. For TTF th
 | Prices stay in the band, on the tick grid, and move between runs | `Prices_stay_in_the_band_on_the_tick_grid_and_move_between_runs` |
 | Consecutive minutes move by small steps | `Consecutive_minutes_move_by_small_steps` |
 | Without the fast layers the slow curve is what it was | `Known_prices_without_the_fast_noise_stay_the_same` |
-| A text of layers is read, or refused | `ReplayFastNoiseTests` |
+| The fast layers reach no further than the band of any product | `The_fast_layers_stay_inside_the_band_of_every_product` |
 | The fast layers change the direction several times a minute | `The_fast_noise_makes_the_price_go_up_and_down_within_seconds` |
 | Ticks are REPLAY LAST prices at the current millisecond | `Ticks_are_replay_last_prices_of_every_instrument_at_the_current_millisecond` |
 | The events of a run validate against the v1 schema | `Publishes_one_event_per_instrument_that_validates_against_the_v1_schema` |

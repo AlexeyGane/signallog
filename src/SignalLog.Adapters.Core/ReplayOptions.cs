@@ -2,7 +2,7 @@ using SignalLog.Domain;
 
 namespace SignalLog.Adapters.Core;
 
-/// <summary>Settings of the replay source (ADR 0011), bound to the section <c>Replay</c> of the app settings.</summary>
+/// <summary>Settings of the replay source (ADR 0011).</summary>
 public sealed class ReplayOptions
 {
     /// <summary>
@@ -35,15 +35,6 @@ public sealed class ReplayOptions
     public static readonly TimeSpan DefaultCalendarCacheDuration = TimeSpan.FromDays(1);
 
     /// <summary>
-    /// The default of <see cref="FastLayers"/>: 1 price step with knots every 2 seconds, 3 steps every 15 seconds and
-    /// 6 steps every 60 seconds. Assumptions of the author, not measurements of a market; for the 1 step of the fastest
-    /// layer, [benzaquen-2016] (equation 6, table III) finds noise of the order of the price step.
-    /// </summary>
-    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#fast-layers"/>
-    /// <seealso href="https://arxiv.org/abs/1602.03011">[benzaquen-2016]</seealso>
-    public const string DefaultFastLayers = "2:1, 15:3, 60:6";
-
-    /// <summary>
     /// The default of <see cref="Seed"/> (no unit), the date on which the generator was written, 2026-11-11: any number
     /// would do, and it must not change, because another one gives other prices.
     /// </summary>
@@ -55,13 +46,6 @@ public sealed class ReplayOptions
 
     /// <summary>How long a business day calendar is kept before it is read again.</summary>
     public TimeSpan CalendarCacheDuration { get; init; } = DefaultCalendarCacheDuration;
-
-    /// <summary>
-    /// The fast noise layers: for each the seconds between two knots, a colon and the most that it moves the price, in
-    /// minimum price steps, with a comma between layers. Empty for none. One text and not a list, so it is one app
-    /// setting. Another value gives other prices for the same seed and time.
-    /// </summary>
-    public string FastLayers { get; init; } = DefaultFastLayers;
 
     /// <summary>
     /// Products to replay, each priced in its front month. Until the products are reference data in the store
@@ -97,20 +81,4 @@ public sealed class ReplayOptions
             Range = 0.06,
         },
     ];
-
-    /// <summary>
-    /// True when <see cref="FastLayers"/> can be read and together the layers stay inside the band of every product.
-    /// </summary>
-    public bool HasValidFastLayers()
-    {
-        if (ReplayFastNoise.Parse(FastLayers) is not { } layers)
-        {
-            return false;
-        }
-
-        double reachTicks = layers.Sum(static layer => layer.AmplitudeTicks);
-
-        return Products.All(product =>
-            reachTicks * (double)product.TickSize <= (double)product.BasePrice * product.Range);
-    }
 }

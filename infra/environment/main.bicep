@@ -249,9 +249,6 @@ module adapters 'modules/function-app.bicep' = {
       { name: 'Demo__MaxInFlight', value: '4' }
       { name: 'Demo__MaxLateness', value: '00:00:02' }
       demoSlotLengthSetting
-      // The fast noise of the replay prices: seconds between two knots, a colon, and the reach in price steps. Why
-      // these values: https://alexeygane.github.io/signallog/domain/replay-price-generator/#fast-layers
-      { name: 'Replay__FastLayers', value: '2:1, 15:3, 60:6' }
     ]
     cosmosAccountName: database.outputs.name
     cosmosDatabaseName: database.outputs.databaseName
