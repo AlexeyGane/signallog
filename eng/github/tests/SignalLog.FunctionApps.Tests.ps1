@@ -125,7 +125,8 @@ Describe 'Test-WorkerStart' {
         $env:OTEL_EXPORTER_OTLP_ENDPOINT = 'http://localhost:4317'
         try {
             $folder = New-Worker '"[$env:Demo__Enabled][$env:OTEL_EXPORTER_OTLP_ENDPOINT]"; exit 1'
-            $result = Test-WorkerStart -Folder $folder -Settings @{ Demo__Enabled = 'true' } -TimeoutSeconds $limit @poll
+            $app = @{ Folder = $folder; Settings = @{ Demo__Enabled = 'true' } }
+            $result = Test-WorkerStart @app -TimeoutSeconds $limit @poll
             $result.Detail | Should -Match '\[true\]\[\]$'
         }
         finally { $env:OTEL_EXPORTER_OTLP_ENDPOINT = $null }
