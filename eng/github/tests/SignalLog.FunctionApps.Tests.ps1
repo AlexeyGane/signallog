@@ -115,7 +115,8 @@ Describe 'Test-WorkerStart' {
     }
 
     It 'has not started when the worker hangs' {
-        $result = Test-WorkerStart -Folder (New-Worker 'Start-Sleep -Seconds 600') -Settings @{} -TimeoutSeconds 1 @poll
+        $folder = New-Worker 'Start-Sleep -Seconds 600'
+        $result = Test-WorkerStart -Folder $folder -Settings @{} -TimeoutSeconds 1 @poll
         $result.Started | Should -BeFalse
         $result.Detail | Should -Match 'did not connect within 1 seconds'
     }
