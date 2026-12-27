@@ -3322,6 +3322,17 @@ stability = "living"
 note      = "post-checkout runs after git checkout and git switch, also after git clone and git worktree add with the null ref as the previous HEAD; post-merge runs after git merge and git pull; core.hooksPath changes the directory"
 
 [[source]]
+id        = "git-gitattributes"
+type      = "webpage"
+title     = "gitattributes"
+publisher = "Git"
+url       = "https://git-scm.com/docs/gitattributes"
+accessed  = "2026-12-27"
+tier      = 1
+stability = "living"
+note      = "conflict-marker-size: the markers that a conflicted merge leaves in a file are 7 characters long by default"
+
+[[source]]
 id        = "ms-vs-git-worktrees"
 type      = "webpage"
 title     = "Manage Git repositories in Visual Studio"

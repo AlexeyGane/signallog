@@ -180,7 +180,7 @@ Limits:
 
 ### Merging main into a branch
 
-When `main` has moved on, the agent merges `origin/main` into the branch of its story and pushes; the checks run again. It resolves a conflict itself only when there is one right answer that needs no judgement: a generated file is generated again, or both new rows of a list are kept. A conflict that changes the meaning of code or text goes to the owner, with step-by-step instructions that name the branch, the files and the lines to choose.
+When `main` has moved on, the agent merges `origin/main` into the branch of its story and pushes; the checks run again. It resolves a conflict itself only when there is one right answer that needs no judgement: a generated file is generated again, or both new rows of a list are kept. A conflict that changes the meaning of code or text goes to the owner, with step-by-step instructions that name the branch, the files and the lines to choose. The job `build` of `ci.yml` fails while a file still holds a conflict marker of Git.[^git-gitattributes]
 
 Two open stories should not change the same file. When they must, the second one merges `origin/main` after the first is merged.
 
@@ -234,3 +234,4 @@ Two rules hold by the split of roles rather than by a check:
 [^ms-functions-debug-powershell]: [Microsoft Learn, Debug PowerShell Azure Functions locally](../references/index.md#ms-functions-debug-powershell), section "Set the attach point".
 [^git-switch]: [Git, git-switch](../references/index.md#git-switch), section Description.
 [^git-githooks]: [Git, githooks](../references/index.md#git-githooks), sections post-checkout and post-merge.
+[^git-gitattributes]: [Git, gitattributes](../references/index.md#git-gitattributes), section conflict-marker-size.
