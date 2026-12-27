@@ -109,7 +109,7 @@ Desktop tools of the community were rejected: a third-party program with access 
 - Integration test: the same message delivered twice results in one stored tick.
 - Unit tests: an envelope with a bad tick stores the others; a message that the store refuses does not bring back the others of its run; the same envelope twice, or its ticks in another envelope, are stored once.
 - Pester tests: the limits of one run end before the lock of the subscription; the script reads a kept sample with a compressed envelope, a bad tick and damaged bodies.
-- After the deployment: the three alert rules exist, and a mail arrives. The messages that still lie in `live-push` raise two of them until the owner deletes the subscription.
+- After the deployment: the three alert rules exist, and the test mail of the action group arrives. Until the owner deletes `live-push`, its messages can raise two of the alerts whenever the topic is in use.
 - Chaos test: ingestion function stopped for 30 minutes, restarted, no ticks lost.
 
 ## Pros and Cons of the Options
