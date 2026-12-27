@@ -1,9 +1,10 @@
 # ADR 0023 — the code of the function apps reaches prod apart from its resources. deploy.yml calls this workflow when
 # a function app, or what builds it, changed: it builds each app, publishes its package and checks that the app lists
-# the functions of the package. The job signs in with OpenID Connect and no secret as id-signallog-github-prod-code,
-# from the GitHub Environment prod-code, which admits only main and asks no one: the identity may only read the apps
-# and the stack, publish code and list functions (ADR 0005). The resources and app settings come from iac.yml, which
-# deploy.yml runs first. Job names are unique across workflows.
+# the functions of the package and that its host stays up (revision 3). The job signs in with OpenID Connect and no
+# secret as id-signallog-github-prod-code, from the GitHub Environment prod-code, which admits only main and asks no
+# one: the identity may only read the apps, the state of their hosts and the stack, publish code and list functions
+# (ADR 0005). The resources and app settings come from iac.yml, which deploy.yml runs first. Job names are unique
+# across workflows.
 name: functions
 
 on:
@@ -48,6 +49,15 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ inputs.ref }}
+
+      # The check after the publish comes from the commit of this workflow: a rollback deploys a commit that may be
+      # older than the check
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .workflow
+          sparse-checkout: eng/github
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@v6.1.0
         with:
@@ -114,8 +124,9 @@ jobs:
             status=0
             for attempt in $(seq 1 120); do
               sleep 5
-              status="$(curl --silent --header "Authorization: Bearer $token" \
-                "https://$scm/api/deployments/latest" | jq -r '.status // 0')"
+              deployment="$(curl --silent --header "Authorization: Bearer $token" \
+                "https://$scm/api/deployments/latest")"
+              status="$(jq -r '.status // 0' <<< "$deployment")"
               if [[ "$status" =~ ^(4|3|-1|5|6)$ ]]; then
                 break
               fi
@@ -124,6 +135,15 @@ jobs:
               echo "::error::The deployment of $name ended with status $status after $attempt checks"
               exit 1
             fi
+            # The log is gone once Azure recycles the instance that deployed. It is kept for the check of the start:
+            # Azure publishes a package that did not start on its test instance all the same, and only the log says so
+            # [ms-flex-consumption-plan] https://learn.microsoft.com/azure/azure-functions/flex-consumption-plan
+            id="$(jq -r '.id // empty' <<< "$deployment")"
+            curl --silent --header "Authorization: Bearer $token" --output "publish/$name.log.json" \
+              "https://$scm/api/deployments/$id/log" || echo "::notice::The deployment log of $name cannot be read"
+            echo "::group::Deployment log of $name"
+            jq -r '.[]? | "\(.log_time) \(.message)"' "publish/$name.log.json" || true
+            echo "::endgroup::"
             echo "- \`$name\` from \`$project\`" >> "$GITHUB_STEP_SUMMARY"
           done
 
@@ -148,3 +168,12 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Check that each app runs with its package
+        # The list of functions above comes from the package and is right even if the worker cannot start. The host of
+        # each app must stay up; asking for its state invokes no function (ADR 0023 revision 3)
+        shell: pwsh
+        run: |
+          $names = Get-Content -LiteralPath apps.tsv | ForEach-Object { ($_ -split "`t")[0] }
+          ./.workflow/eng/github/Wait-FunctionAppStart.ps1 -Name $names -ResourceGroup $env:RESOURCE_GROUP `
+            -LogFolder publish -CheckKeysRefused

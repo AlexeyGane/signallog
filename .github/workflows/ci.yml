@@ -48,6 +48,23 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
+      # A merge can be committed with its conflict still in a file that nothing compiles, such as a page of the
+      # documentation. Git writes markers of 7 characters by default. The line of 7 "=" is not searched for: Markdown
+      # allows it under a heading, and it never stands without the other two
+      # [git-gitattributes] https://git-scm.com/docs/gitattributes
+      - name: No conflict markers
+        run: |
+          status=0
+          found=$(git grep --line-number --extended-regexp '^(<{7}|>{7}) ') || status=$?
+          # git grep: 0 is a match, 1 is none, more is an error of git itself
+          if [[ $status -eq 0 ]]; then
+            echo "$found"
+            echo "::error::A merge conflict was committed: resolve the lines listed above"
+            exit 1
+          elif [[ $status -gt 1 ]]; then
+            exit "$status"
+          fi
+
       # ADR 0004: every action of every workflow has its commit in .github/workflows/actions.lock, and every locked
       # commit still verifies in the action's own repository. The step downloads gh-actions-lock and checks the
       # binary against the checksums recorded in the action; a stale or incomplete lockfile fails the build.
@@ -66,6 +83,12 @@ jobs:
 
       - name: Test
         run: dotnet test --solution SignalLog.slnx --no-build --configuration Release
+
+      # ADR 0023 revision 3: a package can build, pass the tests and still not start, when an assembly is missing from
+      # the published files. No secret: the check also runs for a pull request of Dependabot
+      - name: The published function apps start
+        shell: pwsh
+        run: ./eng/github/Test-FunctionAppStart.ps1
 
       - name: Format
         run: dotnet format SignalLog.slnx --verify-no-changes --no-restore
