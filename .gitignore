@@ -315,6 +315,9 @@ src/SignalLog.Web/dist/
 # Local settings of the web UI, such as another VITE_QUERY_URL (src/SignalLog.Web/.env.development)
 src/SignalLog.Web/.env*.local
 
+# The numbers of the live demo on the page are configuration, not secrets, so this file is in the repository
+!src/SignalLog.Web/.env
+
 # Visual Studio 6 build log
 *.plg
 

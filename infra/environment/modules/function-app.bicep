@@ -95,12 +95,14 @@ var deploymentContainerName = 'deploy-${name}'
 // What reaches Application Insights (ADR 0007 revision 1). App settings, not host.json: a local run under Aspire keeps
 // all its telemetry (ADR 0028), and the owner can change one for a while without a deployment. A setting
 // AzureFunctionsJobHost__<path> overrides the value of that path in host.json [ms-functions-host-json]
+// [ms-functions-host-json]: https://learn.microsoft.com/azure/azure-functions/functions-host-json
 var telemetrySettings = [
   // The code of the app and the host log warnings and errors; exceptions are errors
   { name: 'Logging__LogLevel__Default', value: 'Warning' }
   { name: 'AzureFunctionsJobHost__logging__logLevel__default', value: 'Warning' }
   // The host writes the request of each invocation and the counts per function at Information
   // [ms-functions-configure-monitoring]
+  // [ms-functions-configure-monitoring]: https://learn.microsoft.com/azure/azure-functions/configure-monitoring
   { name: 'AzureFunctionsJobHost__logging__logLevel__Host.Results', value: 'Information' }
   { name: 'AzureFunctionsJobHost__logging__logLevel__Host.Aggregator', value: 'Information' }
   // Only requests are sampled, so an exception, a warning or a dead-letter event is never dropped
@@ -351,6 +353,7 @@ resource cosmosAccount 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' existi
 
 // A data-plane role of Cosmos DB, not an Azure role: it belongs to the account and is scoped to the database
 // [ms-cosmos-rbac]
+// [ms-cosmos-rbac]: https://learn.microsoft.com/azure/cosmos-db/how-to-connect-role-based-access-control
 resource cosmosData 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2025-04-15' = if (!empty(
   cosmosAccountName
 ) && empty(cosmosContainerNames)) {

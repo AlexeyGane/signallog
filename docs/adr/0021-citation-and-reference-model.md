@@ -2,12 +2,14 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-11-19 |
-| Date | 2026-11-19 |
+| Status | Accepted 2026-11-19 (revision 1) |
+| Date | 2026-11-19 (revision 1: 2026-12-26) |
 | Deciders | Solution Architect, Key Developer *(both roles held by one person — see README)* |
 | Supersedes | — |
 | Related | [0001](0001-documentation-platform.md), [0004](0004-ci-cd-platform.md), [0020](0020-documentation-site.md) |
 | Traces to | [NFR-DOC-01](../requirements/nfr.md#nfr-doc-01); Azure Boards Feature #42 "Citations and references" |
+
+**Revision 1** (2026-12-26, AB#110): the owner chose that code links its external sources directly: next to the key of a source stands its URL, so the reader reaches the article from the code in one click. For a scientific paper the URL is a copy that anyone can read, a preprint where there is one. Before, the path was code, documentation, source, and code held no external URLs. The row *Code* in *The model* says how; the bibliography stays the one place that describes and checks a source, and `check_references.py` compares the URL in the code with it.
 
 ## Context and Problem Statement
 
@@ -72,7 +74,7 @@ Sensitivity: Option 4 meets every scored driver, so no weighting changes the ord
 | Terms and concepts | The [glossary](../domain/glossary.md) (domain terms) and the [concepts register](../standards/concepts-and-sources.md) (engineering concepts) are linked at the first use on a page. The register lists the sources of a concept by role |
 | Roles of sources | Origin, definition, evidence, method or data, further reading, disputes. They follow the IETF split into normative and informative references[^iesg-2006-04-19-references] and the citation types of CiTO[^dcmi-cito][^willighagen-2020] |
 | Dates | The date a source was checked lives only in the bibliography. The date on which a fact holds stays in the text when it is part of the claim |
-| Code | Decisions and requirements by identifier (`ADR 0012`, `NFR-SEC-03`); principles by `<seealso href>` to an explicit anchor of the site; sources by key in brackets (`[steele-2014]`); no external URLs |
+| Code | Decisions and requirements by identifier (`ADR 0012`, `NFR-SEC-03`); principles by `<seealso href>` to an explicit anchor of the site; sources by key in brackets (`[steele-2014]`) with the URL of the bibliography entry in the same comment (revision 1; no external URLs before) |
 | Anchors | `<a id="…"></a>` for anything linked from outside a page: GitHub shows the `{#id}` syntax as text |
 | Checks | Strict build; `eng/docs/check_references.py` in the `docs` workflow; a weekly external link check |
 | Procedure | [References standard](../standards/references.md) |

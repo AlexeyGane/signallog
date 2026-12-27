@@ -7,6 +7,7 @@
     "Cosmos__DatabaseName": "signallog",
     "ServiceBus__ConnectionString": "Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;",
     "Demo__IdleMinutes": "1",
+    "Demo__SlotLength": "00:00:10",
     "Logging__LogLevel__SignalLog.Api": "Information",
     "Logging__LogLevel__Microsoft.AspNetCore": "Warning",
     "Logging__LogLevel__Azure.Messaging.ServiceBus": "Warning",

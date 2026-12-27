@@ -5,6 +5,7 @@ namespace SignalLog.Store;
 /// [ms-options-pattern] by <see cref="CosmosServiceCollectionExtensions.AddCosmosClient"/>. Either
 /// <see cref="ConnectionString"/> or <see cref="AccountEndpoint"/> is set, not both.
 /// </summary>
+/// <seealso href="https://learn.microsoft.com/dotnet/core/extensions/options">[ms-options-pattern]</seealso>
 public sealed class CosmosOptions
 {
     /// <summary>
@@ -26,6 +27,7 @@ public sealed class CosmosOptions
     /// Whether the client creates an OpenTelemetry span for each operation, with its request units. Off by default, as
     /// in the SDK [ms-cosmos-sdk-observability]; the AppHost turns it on for local runs (ADR 0028).
     /// </summary>
+    /// <seealso href="https://learn.microsoft.com/azure/cosmos-db/sdk-observability">[ms-cosmos-sdk-observability]</seealso>
     public bool DistributedTracing { get; set; }
 
     /// <summary>True when exactly one way to connect is set and the endpoint, if it is the one, is absolute.</summary>

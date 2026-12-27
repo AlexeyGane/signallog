@@ -194,6 +194,30 @@ class CodeTests(RepositoryFixture):
         self.assertEqual([], self.code("// ADR 0099\n", "src/App/bin/Debug/Generated.cs"))
 
 
+class CodeSourceTests(RepositoryFixture):
+    """A key in code stands with the URL of its source (ADR 0021, revision 1)."""
+
+    DOI = "https://doi.org/10.1145/2660193.2660195"
+
+    def setUp(self):
+        super().setUp()
+        self.write("docs/references/sources.toml", SOURCES + f'doi = "{self.DOI[16:]}"\n')
+
+    def findings(self):
+        return [f for f in cr.check(self.root) if f.kind == "code-source"]
+
+    def test_a_key_without_its_url_is_an_error_with_the_url(self):
+        self.write("src/A.cs", "/// <summary>\n/// Mixes bits [steele-2014].\n/// </summary>\nint a;\n")
+        self.assertEqual([("src/A.cs", 1, "error")], [(f.path, f.line, f.level) for f in self.findings()])
+        self.assertIn(self.DOI, self.findings()[0].message)
+
+    def test_the_url_in_the_same_comment_passes_and_in_another_one_does_not(self):
+        self.write("src/A.cs", f"// Mixes bits [steele-2014]\n// {self.DOI}\nint a;\n")
+        self.write("src/b.ts", f"/**\n * Mixes bits [steele-2014], {self.DOI}.\n */\n")
+        self.write("src/c.ts", f"/** Mixes bits [steele-2014]. */\nconst a = 1;\n// {self.DOI}\n")
+        self.assertEqual(["src/c.ts"], [f.path for f in self.findings()])
+
+
 class RepositoryTests(unittest.TestCase):
     def test_the_repository_has_no_errors(self):
         errors = [str(f) for f in cr.check(cr.ROOT) if not f.legacy]

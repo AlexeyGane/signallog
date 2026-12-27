@@ -19,6 +19,7 @@ public static class CosmosClients
     /// The client that <paramref name="options"/> describe: the emulator locally, the system-assigned managed identity
     /// in Azure (ADR 0005). One per process, as the Cosmos DB SDK recommends [ms-cosmos-dotnet-best-practices].
     /// </summary>
+    /// <seealso href="https://learn.microsoft.com/azure/cosmos-db/best-practice-dotnet">[ms-cosmos-dotnet-best-practices]</seealso>
     public static CosmosClient Create(CosmosOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

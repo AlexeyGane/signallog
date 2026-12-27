@@ -5,6 +5,7 @@ namespace SignalLog.Ingestion;
 /// colon (<c>Cosmos:ConnectionString</c>); as app settings and environment variables they use a double underscore
 /// (<c>Cosmos__ConnectionString</c>) [ms-configuration-providers].
 /// </summary>
+/// <seealso href="https://learn.microsoft.com/dotnet/core/extensions/configuration-providers">[ms-configuration-providers]</seealso>
 public static class AppSettings
 {
     /// <summary>

@@ -1,13 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import type { SignallogDemoStatusV1 } from './contracts/demo-status-v1';
 import { DemoApiError } from './demoApi';
-import { describeDemoFailure, isIdle, isRunning, wholeMinutes } from './liveDemo';
+import { describeDemoFailure, isIdle, isRunning, readSeconds, wholeMinutes } from './liveDemo';
 
 const now = new Date('2026-12-19T15:00:00.000Z');
 
 function status(running: boolean, endsUtc: string | null): SignallogDemoStatusV1 {
   return { enabled: true, running, endsUtc, secondsLeftToday: 600, availableAgainUtc: null, idleAfterSeconds: 300 };
 }
+
+describe('readSeconds', () => {
+  it('gives the setting in milliseconds', () => {
+    expect(readSeconds('VITE_ANY', '1.5')).toBe(1500);
+  });
+
+  it.each(['', '0', '-1', 'two', 'Infinity'])('refuses %j', (value) => {
+    expect(() => readSeconds('VITE_ANY', value)).toThrow('VITE_ANY must be a positive number of seconds');
+  });
+});
 
 describe('isRunning', () => {
   it('is true while the server says so and the lease has not ended', () => {

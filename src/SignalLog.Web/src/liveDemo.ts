@@ -1,25 +1,43 @@
 import type { SignallogDemoStatusV1 } from './contracts/demo-status-v1';
 import { DemoApiError } from './demoApi';
 
-/**
- * How often a visible tab whose visitor is active sends a heartbeat: once a minute (ADR 0024), well inside the
- * heartbeat window of 3 minutes after which the server ends the lease.
- * See https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/.
- */
-export const heartbeatIntervalMilliseconds = 60 * 1000;
+const millisecondsPerSecond = 1000;
+
+/** The milliseconds of a setting in seconds; a value that is not a positive number stops the page at once. */
+export function readSeconds(name: string, value: string): number {
+  const seconds = Number(value);
+  if (!(seconds > 0 && Number.isFinite(seconds))) {
+    throw new Error(`${name} must be a positive number of seconds, but it is '${value}'.`);
+  }
+
+  return seconds * millisecondsPerSecond;
+}
 
 /**
- * How often the page reads the prices while the demo runs and the tab is visible: every 5 seconds. This is the one
- * setting of how often the table and the chart update. The replay adapter sends ticks every 10 seconds, so a price
- * waits 2.5 seconds on average for the next read. When the demo does not run, the page does not poll (ADR 0024).
+ * How often a visible tab whose visitor is active sends a heartbeat: VITE_HEARTBEAT_SECONDS in .env.
+ * See https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#demo-numbers.
  */
-export const pricePollMilliseconds = 5 * 1000;
+export const heartbeatIntervalMilliseconds = readSeconds(
+  'VITE_HEARTBEAT_SECONDS',
+  import.meta.env.VITE_HEARTBEAT_SECONDS,
+);
 
 /**
- * How long after the end of the demo the page reads the prices for the last time: 10 seconds, one slot of the replay
- * adapter, so the ticks of the last slot have arrived.
+ * How often the page reads the prices while the demo runs and the tab is visible: VITE_PRICE_POLL_SECONDS in .env. This
+ * is the one setting of how often the table and the chart update. When the demo does not run, the page does not poll.
+ * See https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#demo-numbers.
  */
-export const lastReadDelayMilliseconds = 10 * 1000;
+export const pricePollMilliseconds = readSeconds('VITE_PRICE_POLL_SECONDS', import.meta.env.VITE_PRICE_POLL_SECONDS);
+
+/**
+ * How long after the end of the demo the page reads the prices for the last time: VITE_LAST_READ_DELAY_SECONDS in .env.
+ * The replay adapter sends no tick after the end, so the last ones have been stored by then.
+ * See https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#demo-numbers.
+ */
+export const lastReadDelayMilliseconds = readSeconds(
+  'VITE_LAST_READ_DELAY_SECONDS',
+  import.meta.env.VITE_LAST_READ_DELAY_SECONDS,
+);
 
 /** The events that count as the visitor being active. */
 export const activityEvents = ['pointermove', 'pointerdown', 'keydown', 'scroll', 'touchstart', 'wheel'] as const;
@@ -28,8 +46,6 @@ export const activityEvents = ['pointermove', 'pointerdown', 'keydown', 'scroll'
 export function isRunning(status: SignallogDemoStatusV1, now: Date): boolean {
   return status.running && status.endsUtc !== null && Date.parse(status.endsUtc) > now.getTime();
 }
-
-const millisecondsPerSecond = 1000;
 
 /**
  * True when the visitor's last activity is longer ago than the idle time that the status gives: a visible tab whose

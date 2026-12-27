@@ -6,6 +6,7 @@ namespace SignalLog.Adapters;
 /// Where the adapters send their ticks; bound to the section <see cref="AppSettings.Ingress"/> with the options
 /// pattern [ms-options-pattern].
 /// </summary>
+/// <seealso href="https://learn.microsoft.com/dotnet/core/extensions/options">[ms-options-pattern]</seealso>
 public sealed class IngressOptions
 {
     /// <summary>
@@ -27,6 +28,7 @@ public sealed class IngressOptions
     /// The default of <see cref="PooledConnectionLifetime"/>: 2 minutes, the interval that the .NET guidelines for
     /// <see cref="HttpClient"/> give as an example [ms-httpclient-guidelines].
     /// </summary>
+    /// <seealso href="https://learn.microsoft.com/dotnet/fundamentals/networking/http/httpclient-guidelines">[ms-httpclient-guidelines]</seealso>
     public static readonly TimeSpan DefaultPooledConnectionLifetime = TimeSpan.FromMinutes(2);
 
     /// <summary>
@@ -73,6 +75,7 @@ public sealed class IngressOptions
     /// The scope to ask Microsoft Entra ID for: <see cref="Audience"/> with <c>/.default</c>, the scope of the app
     /// roles of an API in the client credentials flow [ms-identity-default-scope].
     /// </summary>
+    /// <seealso href="https://learn.microsoft.com/entra/identity-platform/scopes-oidc">[ms-identity-default-scope]</seealso>
     public string GetTokenScope()
     {
         const string defaultScope = "/.default";

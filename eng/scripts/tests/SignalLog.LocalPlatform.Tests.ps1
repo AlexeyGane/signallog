@@ -117,7 +117,8 @@ Describe 'Cosmos DB config' {
 }
 
 Describe 'SignalLog.Cosmos module' {
-    # The example of the access control page of the Cosmos DB REST API [cosmos-rest-auth]
+    # The example of the access control page of the Cosmos DB REST API [ms-cosmos-rest-auth]:
+    # https://learn.microsoft.com/rest/api/cosmos-db/access-control-on-cosmosdb-resources
     It 'signs a request as the REST API documents' {
         $authorization = Get-CosmosAuthorization -Verb 'GET' -ResourceType 'dbs' -ResourceLink 'dbs/ToDoList' `
             -Date 'Thu, 27 Apr 2017 00:51:12 GMT' `

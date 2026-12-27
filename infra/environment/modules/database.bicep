@@ -71,6 +71,7 @@ var referenceContainerNames = [
 ]
 
 // Cosmos DB Built-in Data Contributor: read, write and delete items [ms-cosmos-data-plane-roles]
+// [ms-cosmos-data-plane-roles]: https://learn.microsoft.com/azure/cosmos-db/reference-data-plane-security
 var cosmosDataContributorRoleId = '00000000-0000-0000-0000-000000000002'
 
 resource account 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' = {
@@ -151,6 +152,7 @@ resource sqlContainers 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/conta
 
 // A data-plane role of Cosmos DB, scoped to one reference container [ms-cosmos-rbac]: the identity that loads the
 // reference data may write those containers and no other (ADR 0025)
+// [ms-cosmos-rbac]: https://learn.microsoft.com/azure/cosmos-db/how-to-connect-role-based-access-control
 resource referenceDataWriters 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2025-04-15' = [
   for pair in flatten(map(referenceDataWriterPrincipalIds, principalId => map(
     referenceContainerNames,

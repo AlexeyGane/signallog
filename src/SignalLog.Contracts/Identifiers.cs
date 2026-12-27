@@ -15,6 +15,7 @@ public static partial class Identifiers
     /// is two lowercase hexadecimal digits [w3c-trace-context] (section 3.2.2.1).
     /// </summary>
     /// <seealso href="https://alexeygane.github.io/signallog/adr/0007-observability/#distributed-trace"/>
+    /// <seealso href="https://www.w3.org/TR/trace-context/">[w3c-trace-context]</seealso>
     private const int TraceIdOffset = 3;
 
     /// <summary>
@@ -22,6 +23,7 @@ public static partial class Identifiers
     /// (section 3.2.2.3).
     /// </summary>
     /// <seealso href="https://alexeygane.github.io/signallog/adr/0007-observability/#distributed-trace"/>
+    /// <seealso href="https://www.w3.org/TR/trace-context/">[w3c-trace-context]</seealso>
     private const int TraceIdLength = 32;
 
     /// <summary>
@@ -35,6 +37,7 @@ public static partial class Identifiers
     /// (section 3.2.2.4).
     /// </summary>
     /// <seealso href="https://alexeygane.github.io/signallog/adr/0007-observability/#distributed-trace"/>
+    /// <seealso href="https://www.w3.org/TR/trace-context/">[w3c-trace-context]</seealso>
     private const int ParentIdLength = 16;
 
     /// <summary>True for <c>{venueMic}.{productCode}.{deliveryPeriodId}</c> with a period kind from ADR 0014.</summary>
@@ -52,6 +55,7 @@ public static partial class Identifiers
     /// <summary>
     /// True for a version-00 <c>traceparent</c> [w3c-trace-context] whose trace id and parent id are not all zeros.
     /// </summary>
+    /// <seealso href="https://www.w3.org/TR/trace-context/">[w3c-trace-context]</seealso>
     public static bool IsTraceParent(string? value)
     {
         if (value is null || !TraceParentPattern().IsMatch(value))
@@ -60,6 +64,7 @@ public static partial class Identifiers
         }
 
         // An all-zero trace id or parent id is invalid [w3c-trace-context] (sections 3.2.2.3 and 3.2.2.4)
+        // [w3c-trace-context]: https://www.w3.org/TR/trace-context/
         bool hasTraceId = value.AsSpan(TraceIdOffset, TraceIdLength).ContainsAnyExcept('0');
         bool hasParentId = value.AsSpan(ParentIdOffset, ParentIdLength).ContainsAnyExcept('0');
 

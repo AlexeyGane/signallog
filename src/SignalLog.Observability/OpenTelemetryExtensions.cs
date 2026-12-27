@@ -31,6 +31,7 @@ public static class OpenTelemetryExtensions
     /// <c>AZURE_EXPERIMENTAL_ENABLE_ACTIVITY_SOURCE</c> is <c>true</c>, which the AppHost sets
     /// [azure-sdk-net-diagnostics].
     /// </summary>
+    /// <seealso href="https://github.com/Azure/azure-sdk-for-net/blob/main/sdk/core/Azure.Core/samples/Diagnostics.md">[azure-sdk-net-diagnostics]</seealso>
     private const string AzureSources = "Azure.*";
 
     /// <summary>
@@ -73,6 +74,7 @@ public static class OpenTelemetryExtensions
 
     // The requests are left to the Functions host, which reports each invocation itself; ASP.NET Core instrumentation
     // in the worker would report every HTTP request twice [ms-functions-opentelemetry]
+    // [ms-functions-opentelemetry]: https://learn.microsoft.com/azure/azure-functions/opentelemetry-howto
     private static void ExportToAspire(IHostApplicationBuilder builder)
     {
         _ = builder.Logging.AddOpenTelemetry(static logging =>

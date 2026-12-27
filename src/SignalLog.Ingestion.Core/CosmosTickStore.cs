@@ -121,6 +121,7 @@ public sealed class CosmosTickStore : ITickStore
 
     // The store never reads a written document back, so the service need not send it; the ETag and the request charge
     // still come in the headers [ms-cosmos-dotnet-best-practices]. A new object per call: the SDK owns it meanwhile.
+    // [ms-cosmos-dotnet-best-practices]: https://learn.microsoft.com/azure/cosmos-db/best-practice-dotnet
     private static ItemRequestOptions WithoutContent()
     {
         return new ItemRequestOptions { EnableContentResponseOnWrite = false };

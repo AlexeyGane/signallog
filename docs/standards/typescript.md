@@ -101,7 +101,8 @@ The other options are Prettier's defaults: two spaces, semicolons, trailing comm
 |---|---|
 | An exported function, type or component has a JSDoc comment (`/** ... */`) that says what it is for, with the ADR behind it where there is one | Review |
 | A comment explains **why** or names a source, not what the next line does | Review |
-| The external source of a fact is cited by its key from `docs/references/sources.toml` in square brackets; the code holds no external URLs, as in the C# code ([C# standard, section 14](coding.md#14-comments)) | Review: `check_references.py` does not read `.ts` and `.tsx` files yet |
+| The external source of a fact is cited by its key from `docs/references/sources.toml` in square brackets, with its URL in the same comment, as in the C# code ([C# standard, section 14](coding.md#14-comments)) | `check_references.py` |
+| A number that someone may want to change is a setting in `.env` with its meaning, its unit and a link to the page that explains it; the code checks it when the page starts, and tests use the exported value, not a copy of it ([C# standard, sections 8 and 15](coding.md#8-magic-numbers-and-strings)) | Review |
 | An HTTP status code is written with `HTTP` before it | Review |
 
 ## 8. The TypeScript version

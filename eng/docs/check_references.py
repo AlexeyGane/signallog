@@ -10,6 +10,7 @@ Findings:
                     or to an anchor that is not explicit (<a id>) in the source page
   code-id           code or configuration names an ADR, NFR or BR that does not exist, or a source key
                     in a comment that is not in the bibliography
+  code-source       a comment names a source key without the URL of the source (ADR 0021, revision 1)
   legacy-list       a path in eng/docs/references-legacy.txt does not exist
 
 Pages listed in eng/docs/references-legacy.txt get warnings; everything else gets errors. The exit code is 1
@@ -46,7 +47,7 @@ SOURCES_FILE = "docs/references/sources.toml"
 MIRRORS = {"docs/fun-facts/index.md": "docs/fun-facts/ru.md"}
 
 CODE_FOLDERS = ("src", "tests", "contracts", "eng/azure-devops")
-CODE_SUFFIXES = {".cs", ".csproj", ".props", ".targets", ".json", ".ps1", ".psm1", ".psd1", ".yml", ".yaml", ".xml"}
+CODE_SUFFIXES = {".cs", ".csproj", ".props", ".targets", ".json", ".ps1", ".psm1", ".psd1", ".yml", ".yaml", ".xml", ".ts", ".tsx"}
 SKIPPED_FOLDERS = {"bin", "obj", "node_modules", "TestResults"}
 
 URL = re.compile(r"https?://[^\s<>()\[\]\"'`|]+")
@@ -62,7 +63,9 @@ ADR_ID = re.compile(r"\bADR[ -](\d{4})\b")
 NFR_ID = re.compile(r"\bNFR-[A-Z]+-\d{2}\b")
 BR_ID = re.compile(r"\bBR-[A-Z]+-\d{2}\b")
 SOURCE_KEY = re.compile(r"\[([a-z][a-z0-9]+(?:-[a-z0-9]+)+)\]")
-COMMENT_START = {".cs": "//", ".ps1": "#", ".psm1": "#", ".psd1": "#", ".yml": "#", ".yaml": "#"}
+COMMENT_START = {".cs": "//", ".ps1": "#", ".psm1": "#", ".psd1": "#", ".yml": "#", ".yaml": "#", ".ts": "//", ".tsx": "//"}
+# A line that is only a comment; consecutive ones form one comment. The asterisk belongs to /** ... */ in TypeScript
+COMMENT_LINE = {"//": re.compile(r"\s*(//|/\*|\*)"), "#": re.compile(r"\s*(#|<#)")}
 
 
 @dataclasses.dataclass(frozen=True, order=True)
@@ -246,10 +249,51 @@ def check_code(root: pathlib.Path, keys: set[str]) -> list[Finding]:
             for m in BR_ID.finditer(line):
                 if m.group(0) not in br_text:
                     findings.append(Finding(relative, number, "code-id", f"{m.group(0)} is not in docs/requirements/business-rules.md"))
-            if comment and comment in line:
-                for m in SOURCE_KEY.finditer(line[line.index(comment):]):
+            # In TypeScript a comment line may also start with an asterisk
+            if comment and (comment in line or COMMENT_LINE[comment].match(line)):
+                for m in SOURCE_KEY.finditer(line[max(line.find(comment), 0):]):
                     if m.group(1) not in keys:
                         findings.append(Finding(relative, number, "code-id", f"source key [{m.group(1)}] is not in {SOURCES_FILE}"))
+    return findings
+
+
+def comments(text: str, comment: str) -> list[tuple[int, str]]:
+    """The comments of a file with the number of their first line: consecutive comment lines are one comment."""
+    found: list[tuple[int, list[str]]] = []
+    previous = False
+    for number, line in enumerate(text.split("\n"), start=1):
+        whole = COMMENT_LINE[comment].match(line) is not None
+        if whole and previous:
+            found[-1][1].append(line)
+        elif whole:
+            found.append((number, [line]))
+        elif comment in line:
+            found.append((number, [line[line.index(comment):]]))
+        previous = whole
+    return [(number, "\n".join(lines)) for number, lines in found]
+
+
+def source_urls(entry: dict) -> list[str]:
+    """The URLs that may stand for a source in code; the first one is the one to use."""
+    urls = [entry[field] for field in ("url", "archive") if entry.get(field)]
+    if entry.get("doi"):
+        urls.append(f"https://doi.org/{entry['doi']}")
+    return urls
+
+
+def check_code_sources(root: pathlib.Path, urls: dict[str, list[str]]) -> list[Finding]:
+    findings = []
+    for path in code_files(root):
+        comment = COMMENT_START.get(path.suffix)
+        if comment is None:
+            continue
+        relative = path.relative_to(root).as_posix()
+        for number, text in comments(read(path), comment):
+            present = {strip_trailing(m.group(0)) for m in URL.finditer(text)}
+            for key in dict.fromkeys(SOURCE_KEY.findall(text)):
+                expected = urls.get(key, [])
+                if expected and not present.intersection(expected):
+                    findings.append(Finding(relative, number, "code-source", f"[{key}] without its URL in the same comment: add {expected[0]}"))
     return findings
 
 
@@ -260,8 +304,9 @@ def check(root: pathlib.Path) -> list[Finding]:
     findings += check_sources(root)
     findings += check_concepts(root, legacy)
     findings += check_mirrors(root, legacy)
-    keys = {entry["id"] for entry in br.load(root / SOURCES_FILE)}
-    findings += check_code(root, keys)
+    entries = br.load(root / SOURCES_FILE)
+    findings += check_code(root, {entry["id"] for entry in entries})
+    findings += check_code_sources(root, {entry["id"]: source_urls(entry) for entry in entries})
     return sorted(findings)
 
 

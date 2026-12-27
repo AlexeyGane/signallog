@@ -26,7 +26,8 @@ Not checked: <!-- What was not, and when it will be. -->
 - [ ] PR title follows Conventional Commits and references `AB#<id>`; the description repeats it
 - [ ] Evidence comment is in the work item
 - [ ] Affected ADRs / NFRs updated or referenced
-- [ ] External sources cited by key: a footnote to the bibliography, no URL in the text ([references standard](https://alexeygane.github.io/signallog/standards/references/))
+- [ ] External sources cited by key: a footnote to the bibliography, no URL in the text; in code the key and the URL ([references standard](https://alexeygane.github.io/signallog/standards/references/))
+- [ ] Every new number is a setting or a named constant, links the page that explains it and, when it comes from a source, the source itself ([coding standard, section 8](https://alexeygane.github.io/signallog/standards/coding/#8-magic-numbers-and-strings))
 - [ ] Tests added or updated
 - [ ] No secrets in code or configuration
 - [ ] Banned APIs not suppressed without justification (`RS0030`)

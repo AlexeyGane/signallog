@@ -16,6 +16,7 @@ public sealed class ReplayOptions
     /// TTF stops trading two UK business days before the first day of the delivery month [ice-tfm], in business days.
     /// </summary>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/market-conventions/#last-trading-day-rules"/>
+    /// <seealso href="https://www.ice.com/products/27996665/Dutch-TTF-Gas-Futures">[ice-tfm]</seealso>
     public const int TtfBusinessDaysBeforeDelivery = 2;
 
     /// <summary>
@@ -23,6 +24,7 @@ public sealed class ReplayOptions
     /// months.
     /// </summary>
     /// <seealso href="https://alexeygane.github.io/signallog/domain/market-conventions/#last-trading-day-rules"/>
+    /// <seealso href="https://www.ice.com/products/219/Brent-Crude-Futures">[ice-brn]</seealso>
     public const int BrentMonthsBeforeContractMonth = 2;
 
     /// <summary>
@@ -32,8 +34,15 @@ public sealed class ReplayOptions
     /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#front-month"/>
     public static readonly TimeSpan DefaultCalendarCacheDuration = TimeSpan.FromDays(1);
 
+    /// <summary>
+    /// The default of <see cref="Seed"/> (no unit), the date on which the generator was written, 2026-11-11: any number
+    /// would do, and it must not change, because another one gives other prices.
+    /// </summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#instrument-key"/>
+    public const long DefaultSeed = 20261111;
+
     /// <summary>Seed of the generator; the same seed gives the same prices at the same time.</summary>
-    public long Seed { get; init; } = 20261111;
+    public long Seed { get; init; } = DefaultSeed;
 
     /// <summary>How long a business day calendar is kept before it is read again.</summary>
     public TimeSpan CalendarCacheDuration { get; init; } = DefaultCalendarCacheDuration;
@@ -42,7 +51,11 @@ public sealed class ReplayOptions
     /// Products to replay, each priced in its front month. Until the products are reference data in the store
     /// (ADR 0025), the defaults name their rules here, with levels and bands near the market of November 2026 (Brent
     /// about 91 USD/bbl after daily moves of 5–8 %, TTF about 82–90 EUR/MWh after a weekly fall of 17.7 %).
+    /// The price steps are those of the contracts [ice-tfm] [ice-brn].
     /// </summary>
+    /// <seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#band"/>
+    /// <seealso href="https://www.ice.com/products/27996665/Dutch-TTF-Gas-Futures">[ice-tfm]</seealso>
+    /// <seealso href="https://www.ice.com/products/219/Brent-Crude-Futures">[ice-brn]</seealso>
     public IReadOnlyList<ReplayProduct> Products { get; init; } =
     [
         new ReplayProduct

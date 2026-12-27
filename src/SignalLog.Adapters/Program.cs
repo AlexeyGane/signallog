@@ -29,7 +29,16 @@ const string ingressRefresh = $"{AppSettings.Ingress}__{nameof(IngressOptions.To
 const string baseAddressMessage = $"The app setting {ingressBaseAddress} must be an absolute URL ending in a slash.";
 const string lifetimeMessage = $"The app setting {ingressLifetime} must be a positive time span, such as 00:02:00.";
 const string audienceMessage = $"The app setting {ingressAudience} must be empty or an absolute URI (api://<ID>).";
+const string demoRate = $"{AppSettings.Demo}__{nameof(ReplayDemoOptions.TicksPerSecond)}";
+const string demoInFlight = $"{AppSettings.Demo}__{nameof(ReplayDemoOptions.MaxInFlight)}";
+const string demoInFlightMessage = $"The app setting {demoInFlight} must be 1 or more.";
+const string demoLateness = $"{AppSettings.Demo}__{nameof(ReplayDemoOptions.MaxLateness)}";
+const string demoLatenessMessage = $"The app setting {demoLateness} must be a time span, such as 00:00:02.";
+const string demoSlot = $"{AppSettings.Demo}__{nameof(ReplayDemoOptions.SlotLength)}";
 const string refreshMessage = $"The app setting {ingressRefresh} must be a positive time span, such as 00:05:00.";
+
+string demoRateMessage = $"The app setting {demoRate} must be 1 to {ReplayDemoOptions.MaxTicksPerSecond}.";
+string demoSlotMessage = $"The app setting {demoSlot} must be whole seconds up to {ReplayDemoSlots.MaxSlotLength}.";
 
 // Checked when the first run needs it, not at start, so the host starts without the setting
 builder.Services
@@ -90,8 +99,15 @@ builder.Services.AddSingleton<ITickPublisher>(static services =>
 });
 
 // The live demo (ADR 0024): the end of its lease from the container demo, the queue replay-demo for the next slot,
-// and the kill switch Demo__Enabled
+// the kill switch Demo__Enabled, and the rate and limits of the ticks in ReplayDemoOptions
 builder.Services.AddOptions<DemoSwitch>().BindConfiguration(AppSettings.Demo);
+builder.Services
+    .AddOptions<ReplayDemoOptions>()
+    .BindConfiguration(AppSettings.Demo)
+    .Validate(static options => options.HasValidTicksPerSecond(), demoRateMessage)
+    .Validate(static options => options.HasValidMaxInFlight(), demoInFlightMessage)
+    .Validate(static options => options.HasValidMaxLateness(), demoLatenessMessage)
+    .Validate(static options => options.HasValidSlotLength(), demoSlotMessage);
 builder.Services.AddSingleton<IDemoLeaseSource, StoreDemoLeaseSource>();
 
 // The same section as the trigger (AppSettings.ServiceBus): a connection string locally, the namespace and the managed
@@ -101,10 +117,10 @@ builder.Services.AddLiveDemo();
 builder.Services.AddSingleton(static services => new ReplayDemoStep(
     services.GetRequiredService<IDemoLeaseSource>(),
     services.GetRequiredService<IReplaySlotScheduler>(),
-    new AdapterRunner(
-        services.GetRequiredService<ReplaySource>(),
-        services.GetRequiredService<ITickPublisher>(),
-        services.GetRequiredService<TimeProvider>()),
+    services.GetRequiredService<ReplaySource>(),
+    services.GetRequiredService<ITickPublisher>(),
+    services.GetRequiredService<IOptions<ReplayDemoOptions>>().Value,
+    services.GetRequiredService<AdapterMetrics>(),
     services.GetRequiredService<TimeProvider>()));
 
 builder.Build().Run();

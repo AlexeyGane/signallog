@@ -5,6 +5,7 @@ namespace SignalLog.Domain;
 /// delivery month. ICE Endex Dutch TTF Natural Gas Futures stop two UK business days before it [ice-tfm].
 /// </summary>
 /// <seealso href="https://alexeygane.github.io/signallog/domain/market-conventions/#last-trading-day-rules"/>
+/// <seealso href="https://www.ice.com/products/27996665/Dutch-TTF-Gas-Futures">[ice-tfm]</seealso>
 public sealed class BusinessDaysBeforeDeliveryRule : ILastTradingDayRule
 {
     /// <summary>

@@ -44,7 +44,22 @@ function requireApiUrls(mode: string): void {
   }
 }
 
+/**
+ * The numbers of the live demo on the page (.env, ADR 0024): a build with a value that is not a positive number fails,
+ * so that the site never goes out with it.
+ */
+function requireDemoNumbers(mode: string): void {
+  const env = loadEnv(mode, import.meta.dirname, 'VITE_');
+  for (const name of ['VITE_PRICE_POLL_SECONDS', 'VITE_HEARTBEAT_SECONDS', 'VITE_LAST_READ_DELAY_SECONDS']) {
+    const value = env[name] ?? '';
+    if (!(Number(value) > 0 && Number.isFinite(Number(value)))) {
+      throw new Error(`${name} must be a positive number of seconds, but it is '${value}'.`);
+    }
+  }
+}
+
 export default defineConfig(({ command, mode }) => {
+  requireDemoNumbers(mode);
   if (command === 'build') requireApiUrls(mode);
 
   return {

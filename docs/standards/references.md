@@ -153,11 +153,13 @@ A migrated page has no "Sources" section with full citations. In an ADR, *More I
 |---|---|---|---|
 | A decision, requirement or business rule | Comments, XML documentation, JSON Schema descriptions, workflows, `.psd1` files | Identifier in text | `ADR 0012`, `NFR-SEC-03`, `BR-PRICE-03` |
 | The principle behind a constant or an algorithm | XML documentation | `<seealso href>` to an explicit anchor of the site | `<seealso href="https://alexeygane.github.io/signallog/domain/replay-price-generator/#two-layers"/>` |
-| The external source of an algorithm or a number | Comment or `<summary>` next to the code | Key in square brackets | `// SplitMix64 finalizer [steele-2014]` |
+| The external source of a fact, an algorithm or a number | The comment next to the code | Key in square brackets **and** the URL of the source in the same comment | `<seealso href="https://arxiv.org/abs/1602.03011">[benzaquen-2016]</seealso>` after a `<summary>` that names the key; `// [bourke-1999]: https://paulbourke.net/miscellaneous/interpolation/` in a line comment |
 
 - Identifiers keep one spelling: `ADR 0012` in text and code. `ADR-0012` is the tag form on Azure Boards.
 - `<seealso href>` points only to an explicit anchor (section 12), never to an anchor generated from a heading such as `#6-two-layers`.
-- Code does not hold external URLs: the path is code → documentation → source. Machine identifiers such as `$schema` and `dataschema` are not citations.
+- Every key in code has its URL in the same comment, without exception, so the reader opens the source from the code ([ADR 0021, revision 1](../adr/0021-citation-and-reference-model.md)). The URL is the `url` or the `archive` of the entry in `sources.toml`, or its DOI as `https://doi.org/…` when the entry has neither.
+- The `url` of a scientific paper is a copy that anyone can read: a preprint (arXiv) or the copy on the site of an author. The entry keeps the DOI of the published version next to it.
+- A URL without a key is not a citation: the source goes to `sources.toml` first. Machine identifiers such as `$schema` and `dataschema` are not citations.
 - Documentation links to code by file on `main` and the symbol name in backticks, not by line numbers. A historical state is linked by a permanent link with the commit SHA.
 - A constant taken from a specification keeps the name the specification uses; its `<summary>` gives the key of the source ([C# coding standard, section 8](coding.md#8-magic-numbers-and-strings)).
 
@@ -179,7 +181,7 @@ Converting the citations of an Accepted ADR to this standard is an editorial cha
 | A footnote links to an existing bibliography entry | `zensical build --strict` | Every pull request that changes the documentation |
 | The bibliography page matches `sources.toml`; entries are valid | `build_references.py --check` | Every pull request that changes the documentation |
 | No unused footnotes; no external URLs outside the bibliography; every entry cited or marked `further_reading`; every concept used; a mirror has the keys of its page | `check_references.py` | Every pull request that changes the documentation |
-| Links from code and configuration resolve on the built site; identifiers and keys in code exist | `check_references.py` | Every pull request that changes the documentation, `src/`, `tests/`, `contracts/` or `eng/azure-devops/` |
+| Links from code and configuration resolve on the built site; identifiers and keys in code exist; the URL of a source stands in the comment that names its key | `check_references.py` | Every pull request that changes the documentation, `src/`, `tests/`, `contracts/` or `eng/azure-devops/` |
 | External URLs open; living sources were checked within the configured period | Scheduled workflow | Once a week; does not block pull requests |
 
-Pages in the legacy list get warnings instead of errors until they are migrated. `check_references.py` names each finding by kind (`footnote`, `external-url`, `uncited-source`, `unused-concept`, `mirror`, `code-link`, `code-id`, `legacy-list`) with the file and line; links from the project's own site, repository and board are navigation and are not reported as external URLs. A link from code to a site anchor must name an explicit anchor of the source page (section 12).
+Pages in the legacy list get warnings instead of errors until they are migrated. `check_references.py` names each finding by kind (`footnote`, `external-url`, `uncited-source`, `unused-concept`, `mirror`, `code-link`, `code-id`, `code-source`, `legacy-list`) with the file and line; links from the project's own site, repository and board are navigation and are not reported as external URLs. A link from code to a site anchor must name an explicit anchor of the source page (section 12). Files under `infra/`, `eng/local/`, `eng/scripts/` and `eng/azure/` follow the same rules, but the check doesn't read them: review.

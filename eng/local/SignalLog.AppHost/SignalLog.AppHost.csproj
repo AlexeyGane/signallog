@@ -22,7 +22,8 @@
   </ItemGroup>
 
   <!-- Started by the AppHost. IsAspireProjectResource generates the class Projects.<name> that AddAzureFunctionsProject
-       needs [aspire-functions-readme]; the AppHost builds the apps and does not reference their assemblies -->
+       needs [aspire-functions-readme]; the AppHost builds the apps and does not reference their assemblies.
+       [aspire-functions-readme]: https://github.com/microsoft/aspire/blob/v17.0.2/src/Aspire.Hosting.Azure.Functions/README.md -->
   <ItemDefinitionGroup>
     <ProjectReference>
       <IsAspireProjectResource>true</IsAspireProjectResource>
