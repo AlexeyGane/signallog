@@ -4,10 +4,13 @@ import {
   type CandlestickData,
   type IChartApi,
   type ISeriesApi,
+  type MouseEventParams,
+  type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
-import { useEffect, useRef } from 'react';
-import { toCandles, toCandleUpdates, toPricePrecision } from './bars';
+import { useEffect, useRef, useState } from 'react';
+import { BarPrices } from './BarPrices';
+import { toCandles, toCandleUpdates, toPricePrecision, toTime } from './bars';
 import { replaceData } from './chartView';
 import type { PriceBar } from './contracts/bars-v1';
 
@@ -16,13 +19,15 @@ import type { PriceBar } from './contracts/bars-v1';
  * candles are updated in place when the bars change, so it keeps the zoom and the scroll that the reader chose; the
  * chart itself moves on by one bar when a new bar starts and the newest one is in view. Times on its scale are in UTC,
  * as the chart shows a UTC timestamp. It fits all bars into view only when it first shows them: the page makes a new
- * chart for another instrument and another bar length.
+ * chart for another instrument and another bar length. The line above it gives the prices of the bar under the pointer,
+ * or of the newest bar.
  */
 export function PriceChart({ bars }: { readonly bars: readonly PriceBar[] }) {
   const container = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const shown = useRef<CandlestickData<UTCTimestamp>[] | null>(null);
+  const [pointedTime, setPointedTime] = useState<Time | null>(null);
 
   useEffect(() => {
     if (!container.current) return;
@@ -36,7 +41,12 @@ export function PriceChart({ bars }: { readonly bars: readonly PriceBar[] }) {
     });
     chart.current = created;
     series.current = created.addSeries(CandlestickSeries);
+    const followPointer = ({ time }: MouseEventParams) => {
+      setPointedTime(time ?? null);
+    };
+    created.subscribeCrosshairMove(followPointer);
     return () => {
+      created.unsubscribeCrosshairMove(followPointer);
       created.remove();
       chart.current = null;
       series.current = null;
@@ -73,5 +83,11 @@ export function PriceChart({ bars }: { readonly bars: readonly PriceBar[] }) {
     });
   }, [bars]);
 
-  return <div className="chart" ref={container} />;
+  const bar = bars.find((candidate) => toTime(candidate) === pointedTime) ?? bars.at(-1);
+  return (
+    <>
+      {bar && <BarPrices bar={bar} precision={toPricePrecision(bars)} />}
+      <div className="chart" ref={container} />
+    </>
+  );
 }

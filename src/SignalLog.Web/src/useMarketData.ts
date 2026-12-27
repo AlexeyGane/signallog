@@ -70,6 +70,11 @@ export function useMarketData(
     };
   }, [readPrices]);
 
+  // The arrows and the changes of the table count from the first new price of the demo that runs now
+  useEffect(() => {
+    if (running) dispatch({ type: 'demoStarted' });
+  }, [running]);
+
   useEffect(() => {
     if (!visible) return;
 

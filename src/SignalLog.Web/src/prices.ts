@@ -4,6 +4,9 @@ import type { InstrumentPrice } from './contracts/latest-prices-v1';
 export interface PriceRow {
   readonly key: string;
   readonly price: InstrumentPrice;
+
+  /** True for a contract that stopped trading: the table shows it only when the visitor asks for it. */
+  readonly expired: boolean;
 }
 
 const secondsPerMinute = 60;
@@ -11,10 +14,10 @@ const secondsPerHour = 60 * secondsPerMinute;
 const secondsPerDay = 24 * secondsPerHour;
 
 /**
- * The rows to show: for each product, the prices of the instrument with the newest price, in the order of the Query
- * API (by instrument, then price type). The replay source writes only the contract that trades today, so a contract
- * that stopped trading keeps its last price in latest-prices but has an older price than the next one and drops out
- * (ADR 0025). This needs no calendar, and it works on frozen data too.
+ * The rows of the table, in the order of the Query API (by instrument, then price type). The replay source writes only
+ * the contract that trades today, so a contract that stopped trading keeps its last price in latest-prices but has an
+ * older price than the next one of its product: those rows are marked as expired (ADR 0025). This needs no calendar,
+ * and it works on frozen data too.
  */
 export function toLatestRows(prices: readonly InstrumentPrice[]): PriceRow[] {
   const newestByProduct = new Map<string, InstrumentPrice>();
@@ -26,10 +29,12 @@ export function toLatestRows(prices: readonly InstrumentPrice[]): PriceRow[] {
     }
   }
 
-  const shown = new Set([...newestByProduct.values()].map((price) => price.instrumentId));
-  return prices
-    .filter((price) => shown.has(price.instrumentId))
-    .map((price) => ({ key: `${price.instrumentId} ${price.priceType}`, price }));
+  const trading = new Set([...newestByProduct.values()].map((price) => price.instrumentId));
+  return prices.map((price) => ({
+    key: `${price.instrumentId} ${price.priceType}`,
+    price,
+    expired: !trading.has(price.instrumentId),
+  }));
 }
 
 /** The age of a price at the moment now, in its largest whole unit: "12 s", "5 min", "3 h", "36 d" (ADR 0015). */

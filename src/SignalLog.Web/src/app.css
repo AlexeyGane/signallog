@@ -199,6 +199,39 @@ main {
   overflow-wrap: anywhere;
 }
 
+/* A table that is still too wide scrolls inside its own box, so the page does not */
+.prices-scroll {
+  overflow-x: auto;
+}
+
+.prices td {
+  white-space: nowrap;
+}
+
+.up {
+  color: #116329;
+}
+
+.down {
+  color: #a40e26;
+}
+
+.expired {
+  color: #59636e;
+  font-size: 0.75rem;
+}
+
+.show-expired {
+  margin-top: 0.75rem;
+}
+
+.bar-prices {
+  display: flex;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+  gap: 0.25rem 1rem;
+}
+
 .engineer-notes {
   border-top: 1px solid #d0d7de;
   margin-top: 2rem;
@@ -206,4 +239,75 @@ main {
 
 .engineer-notes h2 {
   font-size: 1.125rem;
+}
+
+/*
+ * On a phone each row takes two lines, so the price is in view without scrolling: the instrument and the price, and
+ * below them the type, the source, the age and the change. The cells are numbered in the order of PriceTable.tsx
+ */
+@media (max-width: 40rem) {
+  .prices thead {
+    display: none;
+  }
+
+  .prices,
+  .prices tbody {
+    display: block;
+  }
+
+  /* With this size the longest price of today, "85.026 EUR/MWh", fits next to its instrument on 360 pixels */
+  .prices {
+    font-size: 0.875rem;
+  }
+
+  .instrument {
+    text-align: left;
+  }
+
+  .prices tr {
+    align-items: center;
+    border-bottom: 1px solid #d0d7de;
+    column-gap: 0.5rem;
+    display: grid;
+    grid-template-areas:
+      'compare instrument instrument instrument price'
+      '. type source age change';
+    grid-template-columns: 1.25rem auto auto 1fr auto;
+    padding: 0.5rem 0;
+  }
+
+  .prices td {
+    border: none;
+    padding: 0.125rem 0;
+  }
+
+  .prices td:nth-child(1) {
+    grid-area: compare;
+  }
+
+  .prices td:nth-child(2) {
+    grid-area: instrument;
+    white-space: normal;
+  }
+
+  .prices td:nth-child(3) {
+    grid-area: type;
+  }
+
+  .prices td:nth-child(4) {
+    grid-area: price;
+  }
+
+  .prices td:nth-child(5) {
+    grid-area: change;
+  }
+
+  .prices td:nth-child(6) {
+    grid-area: source;
+  }
+
+  .prices td:nth-child(7) {
+    grid-area: age;
+    text-align: left;
+  }
 }

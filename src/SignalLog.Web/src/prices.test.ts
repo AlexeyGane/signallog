@@ -13,27 +13,31 @@ function otherContract(price: InstrumentPrice, instrumentId: string, minutes: nu
 }
 
 describe('toLatestRows', () => {
-  it('keeps one instrument per product, in the order of the Query API', () => {
-    expect(toLatestRows(latestPricesSample.prices).map((row) => row.key)).toEqual([
-      'IFEU.BRN.2027-03 LAST',
-      'NDEX.TFM.2027-02 LAST',
+  it('keeps the order of the Query API', () => {
+    expect(toLatestRows(latestPricesSample.prices).map((row) => [row.key, row.expired])).toEqual([
+      ['IFEU.BRN.2027-03 LAST', false],
+      ['NDEX.TFM.2027-02 LAST', false],
     ]);
   });
 
-  it('drops a contract whose last price is older than the price of the next contract', () => {
+  it('marks a contract as expired whose last price is older than the price of the next contract', () => {
     const expired = otherContract(ttf, 'NDEX.TFM.2027-01', -3 * 24 * 60);
 
     const rows = toLatestRows([brent, expired, ttf]);
 
-    expect(rows.map((row) => row.price.instrumentId)).toEqual(['IFEU.BRN.2027-03', 'NDEX.TFM.2027-02']);
+    expect(rows.map((row) => [row.price.instrumentId, row.expired])).toEqual([
+      ['IFEU.BRN.2027-03', false],
+      ['NDEX.TFM.2027-01', true],
+      ['NDEX.TFM.2027-02', false],
+    ]);
   });
 
-  it('keeps every price type of the instrument it shows', () => {
+  it('marks no price type of the contract that trades', () => {
     const settle: InstrumentPrice = { ...ttf, priceType: 'SETTLE', eventTimeUtc: '2026-12-16T16:30:00.000Z' };
 
-    expect(toLatestRows([ttf, settle]).map((row) => row.key)).toEqual([
-      'NDEX.TFM.2027-02 LAST',
-      'NDEX.TFM.2027-02 SETTLE',
+    expect(toLatestRows([ttf, settle]).map((row) => [row.key, row.expired])).toEqual([
+      ['NDEX.TFM.2027-02 LAST', false],
+      ['NDEX.TFM.2027-02 SETTLE', false],
     ]);
   });
 

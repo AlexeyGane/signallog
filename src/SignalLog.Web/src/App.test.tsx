@@ -603,6 +603,12 @@ describe('App with the live demo', () => {
       'You started the live demo.',
       expect.stringMatching(/^The first new price arrived after \d seconds\.$/),
     ]);
+
+    // The arrow and the change count from the first new price
+    api.getLatestPrices.mockResolvedValue(pricesAt(38.885, '2026-12-17T09:15:42.000Z'));
+    await pass(pricePollMilliseconds);
+    expect(screen.getByText('+1.00%')).toBeDefined();
+    expect(screen.getByRole('img', { name: 'up' })).toBeDefined();
   });
 
   it('keeps the spinner without a number when the first price comes later than the estimate', async () => {
@@ -724,5 +730,22 @@ describe('App when it opens', () => {
 
     expect(screen.getByRole('status').textContent).toMatch(/^This takes longer than usual\./);
     expect(screen.queryByText(/in about/)).toBeNull();
+  });
+
+  it('hides an expired contract until the visitor asks for it', async () => {
+    const api = fakeApi();
+    const [brentPrice, ttfPrice] = latestPricesSample.prices;
+    if (!brentPrice || !ttfPrice) throw new Error('The sample must hold two prices.');
+    const expired = { ...ttfPrice, instrumentId: 'NDEX.TFM.2027-01', eventTimeUtc: '2026-12-10T09:15:00.000Z' };
+    api.getLatestPrices.mockResolvedValue({ prices: [brentPrice, expired, ttfPrice] });
+    render(<App api={api} demoApi={fakeDemoApi()} />);
+
+    const button = await screen.findByRole('button', { name: 'Show expired' });
+    expect(screen.queryByRole('button', { name: 'NDEX.TFM.2027-01' })).toBeNull();
+
+    fireEvent.click(button);
+    expect(screen.getByRole('button', { name: 'NDEX.TFM.2027-01' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide expired' }));
+    expect(screen.queryByRole('button', { name: 'NDEX.TFM.2027-01' })).toBeNull();
   });
 });

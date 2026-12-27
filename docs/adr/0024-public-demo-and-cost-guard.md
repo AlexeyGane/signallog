@@ -21,7 +21,7 @@
 
 **Revision 6** (2026-12-26, AB#110): after the first run at 5 ticks per second on `prod`, the owner chose one instance for the ingestion instead of up to ten, and the whole global cap of 60 minutes per day for the bare link, which is the only source of access today. The global cap doesn't change, so neither does the bound on the cost. [First run](#first-run) has the measurements and [One instance for the ingestion](#ingestion-instances) the reason.
 
-**Revision 7** (2026-12-27, AB#108): the owner chose that a visitor who is not an engineer can follow the demo: the page counts down to the first new price, says that the demo runs only when that price has arrived, and keeps an event log of what it sees. The countdown and the log make no request of their own. [Numbers of the live demo](#demo-numbers) lists the new numbers, and [Waits of a visitor](#visitor-waits) the measurements behind them.
+**Revision 7** (2026-12-27, AB#108): the owner chose that a visitor who is not an engineer can follow the demo: the page counts down to the first new price, says that the demo runs only when that price has arrived, and keeps an event log of what it sees. The countdown and the log make no request of their own. The change in percent of a price counts from the first new price of the demo on the page, because the generator has no trading sessions. [Numbers of the live demo](#demo-numbers) lists the new numbers, and [Waits of a visitor](#visitor-waits) the measurements behind them.
 
 ## Context and Problem Statement
 

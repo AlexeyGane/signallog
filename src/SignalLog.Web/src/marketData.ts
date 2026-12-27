@@ -15,6 +15,7 @@ import type { PriceBar } from './contracts/bars-v1';
 import type { InstrumentPrice } from './contracts/latest-prices-v1';
 import { defaultBarInterval, type BarInterval } from './contracts/query-parameters-v1';
 import type { Reading } from './load';
+import { followPrices, type PriceMoves } from './priceMoves';
 import { toLatestRows, type PriceRow } from './prices';
 
 /** The instrument and the bar length of the chart of candles. */
@@ -35,6 +36,8 @@ export interface BarsRequest extends BarSelection {
  */
 export interface MarketData {
   readonly prices: Reading<readonly PriceRow[]>;
+  /** How the prices have moved since the demo started on this page, or null before the first demo. */
+  readonly moves: PriceMoves | null;
   readonly interval: BarInterval;
   /** The chart of candles, or null. A new object means another chart. */
   readonly selection: BarSelection | null;
@@ -52,6 +55,7 @@ export type MarketDataAction =
   | { readonly type: 'pricesRead'; readonly prices: readonly InstrumentPrice[] }
   | { readonly type: 'pricesFailed'; readonly message: string }
   | { readonly type: 'pricesRetried' }
+  | { readonly type: 'demoStarted' }
   | { readonly type: 'instrumentSelected'; readonly instrumentId: string }
   | { readonly type: 'instrumentToggled'; readonly instrumentId: string }
   | { readonly type: 'intervalSelected'; readonly interval: BarInterval }
@@ -66,6 +70,7 @@ const unread: Reading<never> = { value: null, failure: null };
 /** The data of the page before the first answer. */
 export const initialMarketData: MarketData = {
   prices: unread,
+  moves: null,
   interval: defaultBarInterval,
   selection: null,
   bars: unread,
@@ -84,7 +89,8 @@ export function reduceMarketData(data: MarketData, action: MarketDataAction): Ma
     case 'pricesRead': {
       const rows = toLatestRows(action.prices);
       const comparison = data.comparison && withPricesInSeries(data.comparison, rows);
-      const next = withPriceInBars({ ...data, prices: { value: rows, failure: null }, comparison });
+      const moves = data.moves && followPrices(data.moves, rows);
+      const next = withPriceInBars({ ...data, prices: { value: rows, failure: null }, moves, comparison });
       // The poll that works again also makes a failed read of the bars again
       return next.bars.failure !== null && !next.barsReading ? withBarsRequest(next) : withDueBars(next);
     }
@@ -92,6 +98,8 @@ export function reduceMarketData(data: MarketData, action: MarketDataAction): Ma
       return { ...data, prices: { value: data.prices.value, failure: action.message } };
     case 'pricesRetried':
       return { ...data, prices: { value: data.prices.value, failure: null } };
+    case 'demoStarted':
+      return { ...data, moves: {} };
     case 'instrumentSelected':
       if (data.selection?.instrumentId === action.instrumentId) return data;
       return withBarsRequest({

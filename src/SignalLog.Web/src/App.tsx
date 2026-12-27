@@ -35,6 +35,7 @@ export interface AppProps {
 export function App({ api, demoApi }: AppProps) {
   const [now, setNow] = useState(() => new Date());
   const [openedAt] = useState(() => now.getTime());
+  const [showExpired, setShowExpired] = useState(false);
   const [story, report] = useReducer(reduceStory, initialStory);
 
   useEffect(() => {
@@ -52,6 +53,7 @@ export function App({ api, demoApi }: AppProps) {
   const market = useMarketData(api, demo, report);
   const { prices, selection, bars, comparison } = market.data;
   const newest = prices.value && newestEventTime(prices.value.map((row) => row.price));
+  const expiredCount = prices.value?.filter((row) => row.expired).length ?? 0;
 
   // The first answers: a read of the prices that the visitor makes again counts from its own start
   const pricesUnread = prices.value === null && prices.failure === null;
@@ -83,12 +85,25 @@ export function App({ api, demoApi }: AppProps) {
           <>
             <p>Select an instrument to see its chart, or tick two or more to compare them in percent.</p>
             <PriceTable
-              rows={prices.value}
+              rows={showExpired ? prices.value : prices.value.filter((row) => !row.expired)}
               now={now}
+              moves={market.data.moves}
               chartInstrumentIds={chartInstrumentIds(market.data)}
               onSelect={market.selectInstrument}
               onToggle={market.toggleInstrument}
             />
+            {expiredCount > 0 && (
+              <button
+                type="button"
+                className="show-expired"
+                aria-expanded={showExpired}
+                onClick={() => {
+                  setShowExpired((shown) => !shown);
+                }}
+              >
+                {showExpired ? 'Hide expired' : 'Show expired'}
+              </button>
+            )}
           </>
         ) : (
           <p>No prices yet: no adapter has sent a tick.</p>
