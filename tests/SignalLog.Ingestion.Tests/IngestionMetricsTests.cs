@@ -11,19 +11,49 @@ namespace SignalLog.Ingestion.Tests;
 public sealed class IngestionMetricsTests
 {
     [Theory]
-    [InlineData(PersistOutcome.Stored, "outcome=Stored")]
-    [InlineData(PersistOutcome.Duplicate, "outcome=Duplicate")]
-    [InlineData(PersistOutcome.Invalid, "outcome=Invalid")]
-    public void Each_message_is_counted_with_its_outcome(PersistOutcome outcome, string tags)
+    [InlineData(PersistOutcome.Stored)]
+    [InlineData(PersistOutcome.Duplicate)]
+    [InlineData(PersistOutcome.Resent)]
+    public void A_message_is_counted_with_the_outcomes_of_its_ticks(PersistOutcome outcome)
     {
-        using MetricRecorder recorder = new();
-        IngestionMetrics metrics = new(recorder, Options.Create(new TickAgeOptions()));
+        TickOutcome tick = new(Ticks.NewEvent(), outcome);
 
-        metrics.Record(outcome);
+        IReadOnlyList<MetricRecorder.Measured> measured = Record(new MessageResult("id", [tick, tick], 0, [], null));
 
         Assert.Equal(
-            new MetricRecorder.Measured("signallog.ingestion.ticks", 1, tags),
-            Assert.Single(recorder.Measurements));
+            [
+                new MetricRecorder.Measured("signallog.ingestion.messages", 1, "settlement=Complete"),
+                new MetricRecorder.Measured("signallog.ingestion.ticks", 2, $"outcome={outcome}"),
+            ],
+            measured);
+    }
+
+    [Fact]
+    public void An_envelope_with_bad_ticks_counts_them_beside_the_stored_ones()
+    {
+        TickOutcome stored = new(Ticks.NewEvent(), PersistOutcome.Stored);
+
+        IReadOnlyList<MetricRecorder.Measured> measured = Record(new MessageResult("id", [stored], 3, ["bad"], null));
+
+        Assert.Equal(
+            [
+                new MetricRecorder.Measured("signallog.ingestion.messages", 1, "settlement=DeadLetter"),
+                new MetricRecorder.Measured("signallog.ingestion.ticks", 1, "outcome=Stored"),
+                new MetricRecorder.Measured("signallog.ingestion.ticks", 3, "outcome=Invalid"),
+            ],
+            measured);
+    }
+
+    [Fact]
+    public void A_message_that_is_not_stored_is_counted_as_left()
+    {
+        TickOutcome tick = new(Ticks.NewEvent(), PersistOutcome.NotStored);
+
+        IReadOnlyList<MetricRecorder.Measured> measured =
+            Record(new MessageResult("id", [tick], 0, [], new TimeoutException()));
+
+        Assert.Equal("settlement=LeaveForRedelivery", measured[0].Tags);
+        Assert.Equal("outcome=NotStored", measured[1].Tags);
     }
 
     // With the default bounds of .NET the Aspire dashboard shows every age under 5 seconds as 5
@@ -76,5 +106,15 @@ public sealed class IngestionMetricsTests
         Assert.Equal("signallog.tick.age_seconds", age.Instrument);
         Assert.Equal(seconds, age.Value, precision: 3);
         Assert.Equal(tags, age.Tags);
+    }
+
+    private static IReadOnlyList<MetricRecorder.Measured> Record(MessageResult result)
+    {
+        using MetricRecorder recorder = new();
+        IngestionMetrics metrics = new(recorder, Options.Create(new TickAgeOptions()));
+
+        metrics.Record(result);
+
+        return recorder.Measurements;
     }
 }

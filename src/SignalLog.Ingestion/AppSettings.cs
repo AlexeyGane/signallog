@@ -22,4 +22,7 @@ public static class AppSettings
     /// The targets and the buckets of the metric of the age of a tick, bound to <see cref="Core.TickAgeOptions"/>.
     /// </summary>
     public const string TickAge = "TickAge";
+
+    /// <summary>The limits of one run, bound to <see cref="Core.PersistOptions"/>.</summary>
+    public const string Persist = "Persist";
 }

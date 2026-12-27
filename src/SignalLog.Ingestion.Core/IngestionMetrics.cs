@@ -13,14 +13,23 @@ public sealed class IngestionMetrics
     /// <summary>Name of the meter.</summary>
     public const string MeterName = "SignalLog.Ingestion";
 
-    /// <summary>Messages that the ingestion handled, by <see cref="OutcomeTag"/>.</summary>
+    /// <summary>Ticks that the ingestion handled, by <see cref="OutcomeTag"/>.</summary>
     public const string TicksName = "signallog.ingestion.ticks";
+
+    /// <summary>
+    /// Messages that the ingestion handled, by <see cref="SettlementTag"/>. Ticks divided by messages is how well ticks
+    /// are packed (ADR 0026).
+    /// </summary>
+    public const string MessagesName = "signallog.ingestion.messages";
 
     /// <summary>Age of a tick when it is stored for the first time: now minus its event time (NFR-PERF-02).</summary>
     public const string TickAgeName = "signallog.tick.age_seconds";
 
     /// <summary>Tag with the outcome, one of the names of <see cref="PersistOutcome"/>.</summary>
     public const string OutcomeTag = "outcome";
+
+    /// <summary>Tag with how the message was settled, one of the names of <see cref="MessageSettlement"/>.</summary>
+    public const string SettlementTag = "settlement";
 
     /// <summary>
     /// Tag with the target that the age met: <see cref="WithinWarmTarget"/>, <see cref="WithinColdStartTarget"/> or
@@ -43,6 +52,7 @@ public sealed class IngestionMetrics
     public const string OverTargets = "over";
 
     private readonly Counter<long> _ticks;
+    private readonly Counter<long> _messages;
     private readonly Histogram<double> _tickAge;
     private readonly TimeSpan _warmTarget;
     private readonly TimeSpan _coldStartTarget;
@@ -59,6 +69,7 @@ public sealed class IngestionMetrics
 
         Meter meter = meterFactory.Create(MeterName);
         _ticks = meter.CreateCounter<long>(TicksName, "{tick}", "Ticks stored, already stored or dead-lettered.");
+        _messages = meter.CreateCounter<long>(MessagesName, "{message}", "Messages completed, dead-lettered or left.");
 
         // The default bounds of .NET are made for milliseconds: the first one would be 5 seconds here
         _tickAge = meter.CreateHistogram(
@@ -69,16 +80,32 @@ public sealed class IngestionMetrics
             new InstrumentAdvice<double> { HistogramBucketBoundaries = age.GetHistogramBounds() });
     }
 
-    /// <summary>Counts one handled message.</summary>
-    public void Record(PersistOutcome outcome)
+    /// <summary>Counts a handled message and its ticks.</summary>
+    public void Record(MessageResult result)
     {
-        _ticks.Add(1, new KeyValuePair<string, object?>(OutcomeTag, outcome.ToString()));
+        ArgumentNullException.ThrowIfNull(result);
+
+        _messages.Add(1, new KeyValuePair<string, object?>(SettlementTag, result.Settlement.ToString()));
+        foreach (IGrouping<PersistOutcome, TickOutcome> group in result.Ticks.GroupBy(static tick => tick.Outcome))
+        {
+            RecordTicks(group.Key, group.Count());
+        }
+
+        if (result.InvalidTicks > 0)
+        {
+            RecordTicks(PersistOutcome.Invalid, result.InvalidTicks);
+        }
     }
 
     /// <summary>Records the age of a tick that was stored now.</summary>
     public void RecordAge(TimeSpan age)
     {
         _tickAge.Record(age.TotalSeconds, new KeyValuePair<string, object?>(TargetTag, SelectTarget(age)));
+    }
+
+    private void RecordTicks(PersistOutcome outcome, int count)
+    {
+        _ticks.Add(count, new KeyValuePair<string, object?>(OutcomeTag, outcome.ToString()));
     }
 
     private string SelectTarget(TimeSpan age)

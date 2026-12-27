@@ -153,8 +153,8 @@ public sealed class PriceQueriesTests(CosmosFixture fixture) : IClassFixture<Cos
             PriceTickEvents.Create(data, "/adapters/replay", TraceParent, new FakeTimeProvider(pricedAt));
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
 
-        _ = await store.AddAsync(PriceTickDocument.From(tick), cancellationToken);
-        _ = await store.UpdateLatestAsync(tick, cancellationToken);
+        _ = await store.AddAsync(PriceTickDocument.From(tick, "test"), cancellationToken);
+        _ = await store.UpdateLatestAsync(tick.Data.InstrumentId, [tick], cancellationToken);
     }
 
     private static BarRequest Request(string instrumentId)

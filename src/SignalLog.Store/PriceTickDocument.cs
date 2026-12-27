@@ -54,10 +54,18 @@ public sealed record PriceTickDocument
     /// <summary>The W3C trace context of the producing operation (ADR 0007).</summary>
     public required string TraceParent { get; init; }
 
-    /// <summary>The document of <paramref name="tick"/>.</summary>
-    public static PriceTickDocument From(CloudEvent<PriceTickData> tick)
+    /// <summary>
+    /// The id of the message that brought the tick, <see cref="TickMessageBody.ComputeId"/> (ADR 0009). It tells a
+    /// second delivery of the same message from the same tick in another message (ADR 0008). Null in the documents
+    /// written before the field existed.
+    /// </summary>
+    public string? EnvelopeId { get; init; }
+
+    /// <summary>The document of <paramref name="tick"/>, which came in the message <paramref name="envelopeId"/>.</summary>
+    public static PriceTickDocument From(CloudEvent<PriceTickData> tick, string envelopeId)
     {
         ArgumentNullException.ThrowIfNull(tick);
+        ArgumentException.ThrowIfNullOrWhiteSpace(envelopeId);
 
         PriceTickData data = tick.Data;
 
@@ -75,6 +83,7 @@ public sealed record PriceTickDocument
             Source = tick.Source,
             Time = tick.Time,
             TraceParent = tick.TraceParent,
+            EnvelopeId = envelopeId,
         };
     }
 

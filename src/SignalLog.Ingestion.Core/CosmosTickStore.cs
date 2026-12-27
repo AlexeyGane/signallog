@@ -17,6 +17,15 @@ public sealed class CosmosTickStore : ITickStore
     // row mean something else is wrong, and the exception lets Service Bus deliver the message again
     private const int MaxLatestPriceAttempts = 5;
 
+    // The SDK repeats a request that the service refused with HTTP 429, but not a batch in which one operation got that
+    // status: the response is then HTTP 207, and only its content names the 429 [cosmos-sdk-batch-response]. As many
+    // attempts as the SDK makes by default; the caller's time limit usually ends them earlier
+    // [cosmos-sdk-batch-response]: https://github.com/Azure/azure-cosmos-dotnet-v3/blob/master/Microsoft.Azure.Cosmos/src/Batch/TransactionalBatchResponse.cs
+    private const int MaxThrottledAttempts = 9;
+
+    // The wait when the response names none; the request units of the database are counted per second
+    private static readonly TimeSpan DefaultRetryAfter = TimeSpan.FromSeconds(1);
+
     private readonly Container _priceTicks;
     private readonly Container _latestPrices;
 
@@ -51,18 +60,79 @@ public sealed class CosmosTickStore : ITickStore
     }
 
     /// <inheritdoc/>
-    public async Task<bool> UpdateLatestAsync(CloudEvent<PriceTickData> tick, CancellationToken cancellationToken)
+    public async Task<bool> TryAddAllAsync(
+        IReadOnlyList<PriceTickDocument> ticks,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(ticks);
+        ArgumentOutOfRangeException.ThrowIfZero(ticks.Count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(ticks.Count, ITickStore.MaxGroupSize);
+
+        for (int attempt = 1; ; attempt++)
+        {
+            using TransactionalBatchResponse response =
+                await CreateBatch(ticks).ExecuteAsync(cancellationToken).ConfigureAwait(false);
+            if (response.IsSuccessStatusCode)
+            {
+                return true;
+            }
+
+            // The batch answers with the status of the operation that failed; nothing of it is written
+            if (response.StatusCode == HttpStatusCode.Conflict)
+            {
+                return false;
+            }
+
+            if (response.StatusCode != HttpStatusCode.TooManyRequests || attempt == MaxThrottledAttempts)
+            {
+                // Unlike a single write, a failed batch does not throw by itself
+                throw new CosmosException(
+                    $"The batch of {ticks.Count} ticks was not stored: {response.ErrorMessage}",
+                    response.StatusCode,
+                    subStatusCode: 0,
+                    response.ActivityId,
+                    response.RequestCharge);
+            }
+
+            await Task.Delay(response.RetryAfter ?? DefaultRetryAfter, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task<PriceTickDocument?> FindAsync(PriceTickDocument tick, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(tick);
 
-        string instrumentId = tick.Data.InstrumentId;
+        try
+        {
+            ItemResponse<PriceTickDocument> response = await _priceTicks
+                .ReadItemAsync<PriceTickDocument>(tick.Id, new PartitionKey(tick.Pk), null, cancellationToken)
+                .ConfigureAwait(false);
+
+            return response.Resource;
+        }
+        catch (CosmosException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> UpdateLatestAsync(
+        string instrumentId,
+        IReadOnlyCollection<CloudEvent<PriceTickData>> ticks,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(instrumentId);
+        ArgumentNullException.ThrowIfNull(ticks);
+
         PartitionKey partitionKey = new(instrumentId);
 
         for (int attempt = 1; attempt <= MaxLatestPriceAttempts; attempt++)
         {
             ItemResponse<LatestPriceDocument>? current =
                 await ReadLatestAsync(instrumentId, cancellationToken).ConfigureAwait(false);
-            LatestPriceDocument? updated = LatestPrices.Apply(current?.Resource, tick);
+            LatestPriceDocument? updated = LatestPrices.Apply(current?.Resource, ticks);
             if (updated is null)
             {
                 return false;
@@ -98,7 +168,19 @@ public sealed class CosmosTickStore : ITickStore
         }
 
         string message = $"The latest prices of {instrumentId} changed in each of {MaxLatestPriceAttempts} attempts.";
-        throw new InvalidOperationException(message);
+        throw new LatestPriceContentionException(message);
+    }
+
+    private TransactionalBatch CreateBatch(IReadOnlyList<PriceTickDocument> ticks)
+    {
+        TransactionalBatch batch = _priceTicks.CreateTransactionalBatch(new PartitionKey(ticks[0].Pk));
+        foreach (PriceTickDocument tick in ticks)
+        {
+            TransactionalBatchItemRequestOptions withoutContent = new() { EnableContentResponseOnWrite = false };
+            _ = batch.CreateItem(tick, withoutContent);
+        }
+
+        return batch;
     }
 
     private async Task<ItemResponse<LatestPriceDocument>?> ReadLatestAsync(
