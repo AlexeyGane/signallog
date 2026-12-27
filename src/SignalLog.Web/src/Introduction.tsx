@@ -9,7 +9,7 @@ export function Introduction() {
       </p>
       <p>
         Real exchange prices are licensed, so the demo shows synthetic prices from a generator that is based on public
-        market information.
+        market information. No confidential or licensed data is disclosed.
       </p>
     </div>
   );
