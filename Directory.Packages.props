@@ -26,7 +26,7 @@
     <!-- The version the Functions worker already resolves, so the direct reference changes nothing at run time. Not
          11 while the apps run on .NET 10: it raises six more packages of the apps to version 11. A test in
          eng/scripts/tests checks it, and Dependabot does not propose it -->
-    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Label="Azure SDK (ADR 0009: the ingress sends to Service Bus; ADR 0008: Cosmos DB; ADR 0005: managed identity)">
