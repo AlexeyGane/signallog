@@ -77,11 +77,16 @@ describe('the request of a comparison', () => {
     expect(withPricesInSeries(next, rowsAt(38.6, '09:16:10')).request).toBe(next.request);
   });
 
-  it('goes back to the read that never arrived', () => {
-    const missed = withPricesInSeries(compared, rowsAt(38.5, '09:16:00'));
-    const later = withPricesInSeries(missed, rowsAt(38.6, '09:17:00'));
+  it('is not replaced when a new bar starts during the read, and follows once after the answer', () => {
+    const reading = withPricesInSeries(compared, rowsAt(38.5, '09:16:00'));
+    const nextMinute = withPricesInSeries(reading, rowsAt(38.6, '09:17:00'));
+    const answered = withSeries(nextMinute, barSeriesSample.series, rowsAt(38.6, '09:17:00'));
+    const answeredAgain = withSeries(answered, barSeriesSample.series, rowsAt(38.6, '09:17:00'));
 
-    expect(later.request.since).toBe(at('09:14:00'));
+    expect(nextMinute.request).toBe(reading.request);
+    expect(answered.request).not.toBe(reading.request);
+    expect(answered.request.since).toBe(at('09:14:00'));
+    expect(answeredAgain.request).toBe(answered.request);
   });
 
   it('is made again once with the first prices after a failed read', () => {

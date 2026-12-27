@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SignallogDemoStatusV1 } from './contracts/demo-status-v1';
 import { DemoApiError } from './demoApi';
-import { describeDemoFailure, isIdle, isRunning, readSeconds, wholeMinutes } from './liveDemo';
+import { describeDemoFailure, isIdle, isRunning, readCount, readSeconds, wholeMinutes } from './liveDemo';
 
 const now = new Date('2026-12-19T15:00:00.000Z');
 
@@ -16,6 +16,16 @@ describe('readSeconds', () => {
 
   it.each(['', '0', '-1', 'two', 'Infinity'])('refuses %j', (value) => {
     expect(() => readSeconds('VITE_ANY', value)).toThrow('VITE_ANY must be a positive number of seconds');
+  });
+});
+
+describe('readCount', () => {
+  it('gives a whole number', () => {
+    expect(readCount('VITE_ANY', '6')).toBe(6);
+  });
+
+  it.each(['', '0', '-1', '1.5', 'two'])('refuses %j', (value) => {
+    expect(() => readCount('VITE_ANY', value)).toThrow('VITE_ANY must be a positive whole number');
   });
 });
 

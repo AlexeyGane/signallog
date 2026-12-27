@@ -1,12 +1,25 @@
-import { wholeMinutes } from './liveDemo';
+import { firstPriceMilliseconds, wholeMinutes } from './liveDemo';
+import type { Story } from './story';
 import type { LiveDemo } from './useLiveDemo';
 import { toUtcParts } from './utcTime';
+import { WaitProgress } from './WaitProgress';
+
+/** The props of the panel of the live demo. */
+export interface DemoPanelProps {
+  readonly demo: LiveDemo;
+  readonly now: Date;
+
+  /** What the page has seen of the demo: whether it still waits for the first new price. */
+  readonly story: Pick<Story, 'live' | 'wait'>;
+}
 
 /**
  * The live demo (ADR 0024): a button that starts the replay adapter, the demo time left today, and what happens while
- * it runs. Everyone with the link shares the demo and its time, so a visitor who starts it while it runs joins it.
+ * it runs. The panel says that the demo runs when the first new price has arrived, not when the API has answered; until
+ * then it shows the wait. Everyone with the link shares the demo and its time, so a visitor who starts it while it runs
+ * joins it.
  */
-export function DemoPanel({ demo }: { readonly demo: LiveDemo }) {
+export function DemoPanel({ demo, now, story }: DemoPanelProps) {
   const { answer, running, idle, starting, start } = demo;
   const startButton = (label: string) => (
     <button type="button" onClick={start} disabled={starting}>
@@ -14,10 +27,21 @@ export function DemoPanel({ demo }: { readonly demo: LiveDemo }) {
     </button>
   );
 
-  if (answer.status === 'loading') {
+  // The page shows the wait for its first answers in one place (App.tsx)
+  if (answer.status === 'loading') return null;
+
+  if (story.wait && (starting || (running && !idle))) {
+    const { since, joined } = story.wait;
     return (
       <section className="demo" aria-label="Live demo">
-        <p role="status">Reading the status of the live demo…</p>
+        <WaitProgress
+          since={since}
+          now={now}
+          estimateMilliseconds={firstPriceMilliseconds}
+          text={joined ? 'The live demo is on. Waiting for the next new price.' : 'Waking up the live demo.'}
+          expected={joined ? null : 'First new price in about'}
+          lateText="This takes longer than usual. New prices appear here as soon as they arrive."
+        />
       </section>
     );
   }
@@ -39,7 +63,7 @@ export function DemoPanel({ demo }: { readonly demo: LiveDemo }) {
   if (!status.enabled) {
     return (
       <section className="demo" aria-label="Live demo">
-        <p>The live demo is turned off for now. The prices below are the last ones that the replay adapter sent.</p>
+        <p>The live demo is turned off for now. The prices below are the last ones that it sent.</p>
       </section>
     );
   }
@@ -60,8 +84,8 @@ export function DemoPanel({ demo }: { readonly demo: LiveDemo }) {
     return (
       <section className="demo demo-running" aria-label="Live demo">
         <p>
-          <strong>The live demo is running.</strong> The replay adapter sends new prices, and they change every few
-          seconds while this page is open. {minutesLeft}
+          <strong>The live demo is running.</strong> New prices arrive every few seconds while this page is open.{' '}
+          {minutesLeft}
         </p>
       </section>
     );
@@ -81,9 +105,7 @@ export function DemoPanel({ demo }: { readonly demo: LiveDemo }) {
   return (
     <section className="demo" aria-label="Live demo">
       {startButton('Start live demo')}{' '}
-      <span>
-        Starts the replay adapter: new synthetic prices arrive every few seconds while this page is open. {minutesLeft}
-      </span>
+      <span>New prices arrive every few seconds while this page is open. {minutesLeft}</span>
     </section>
   );
 }
