@@ -886,6 +886,10 @@ Describe 'Query API (AB#80)' {
         $ingestionCall | Should -Match "name: 'TickAge__BucketBounds', value: '[\d., ]+'"
     }
 
+    It 'runs the ingestion on one instance, so the demo costs no more than its estimate (ADR 0024)' {
+        Get-ModuleCall 'ingestion' 'function-app.bicep' | Should -Match 'maximumInstanceCount: 1\r?\n'
+    }
+
     It 'runs the API on at most two instances, with only the reader role on the database (ADR 0005)' {
         $apiCall | Should -Match "name: apiName"
         $name = "var apiName = 'func-\$\{workload\}-api-\$\{environment\}-\$\{suffix\}'"
@@ -1498,7 +1502,7 @@ Describe 'Live demo (AB#97)' {
         # The API and the adapters name the same slots
         $adaptersCall | Should -Match 'demoSlotLengthSetting'
         Get-ModuleCall 'api' 'function-app.bicep' | Should -Match 'demoSlotLengthSetting'
-        $apiCall | Should -Match "\{ name: 'Demo__LinkMinutesPerDay', value: '30' \}"
+        $apiCall | Should -Match "\{ name: 'Demo__LinkMinutesPerDay', value: '60' \}"
         $apiCall | Should -Match "\{ name: 'Demo__GlobalMinutesPerDay', value: '60' \}"
         $apiCall | Should -Match "\{ name: 'Demo__IdleMinutes', value: '5' \}"
         $apiCall | Should -Match 'serviceBusNamespaceSetting'

@@ -56,7 +56,7 @@ resource priceTickSubscriptions 'Microsoft.ServiceBus/namespaces/topics/subscrip
   }
 ]
 
-// The scheduled messages that run the replay adapter while the live demo runs, one per slot of 10 seconds (ADR 0024).
+// The scheduled messages that run the replay adapter while the live demo runs, one per slot, Demo__SlotLength (ADR 0024).
 // The message ID names the slot, so duplicate detection keeps one message per slot whoever schedules it
 resource replayDemo 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
   parent: namespace

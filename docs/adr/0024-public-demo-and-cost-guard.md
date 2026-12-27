@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-12-16 (revision 5) |
-| Date | 2026-12-16 (revision 1: 2026-12-19 and 2026-12-20; revisions 2 and 3: 2026-12-22; revision 4: 2026-12-23; revision 5: 2026-12-25) |
+| Status | Accepted 2026-12-16 (revision 6) |
+| Date | 2026-12-16 (revision 1: 2026-12-19 and 2026-12-20; revisions 2 and 3: 2026-12-22; revision 4: 2026-12-23; revision 5: 2026-12-25; revision 6: 2026-12-26) |
 | Deciders | Solution Architect, Key Developer *(both roles held by one person — see README)* |
 | Supersedes | [0005](0005-identity-and-access.md) in part: the human users and the role `SignalLog.Viewer`; [0015](0015-ui-and-real-time-push.md) in part: driver D3 (sign-in with Viewer and Admin) |
 | Related | [0000](0000-cost-optimization-strategy.md), [0006](0006-compute-hosting.md), [0009](0009-event-driven-ingestion.md), [0010](0010-api-management-ingestion-gateway.md), [0013](0013-adapter-control-plane.md), [0016](0016-environments-and-infrastructure-as-code.md), [0018](0018-latency-and-freshness-targets.md), [0026](0026-market-activity-model-and-load-targets.md) |
@@ -18,6 +18,8 @@
 **Revision 4** (2026-12-23, AB#104): the owner chose that the page compares two to four instruments on one chart, as lines in percent of change, and that the Query API has a third operation for it, the bars of several instruments. The bullet *Polling* in *Platform limits* says when the page reads them.
 
 **Revision 5** (2026-12-25, AB#110): the owner chose that a visitor sees prices that change every few seconds. The demo sends 5 ticks per second, each at the time of its event, from one run that lasts for the whole slot, and the page reads the latest prices every 2 seconds. The ingestion moves to instances of 512 MB. The bullets *Run and stop* and *Ticks of a slot* in *Live demo lease*, *Polling* in *Platform limits* and the section *Cost* say how; [Numbers of the live demo](#demo-numbers) lists every number with its setting and its reason.
+
+**Revision 6** (2026-12-26, AB#110): after the first run at 5 ticks per second on `prod`, the owner chose one instance for the ingestion instead of up to ten, and the whole global cap of 60 minutes per day for the bare link, which is the only source of access today. The global cap doesn't change, so neither does the bound on the cost. [First run](#first-run) has the measurements and [One instance for the ingestion](#ingestion-instances) the reason.
 
 ## Context and Problem Statement
 
@@ -86,7 +88,7 @@ Every source of access has its own quota of demo minutes. A source whose quota i
 |---|---|---|---|
 | Invite code for one CV | The Admin, per application | 30 minutes per day, at most 180 in all | 30 days |
 | Channel code (LinkedIn, a cover letter template) | The Admin, per channel | 30 minutes per day, shared by everyone who came through it | Until disabled |
-| Bare link, no code | Always there | 15 minutes per day, shared; 30 until the invite codes come (revision 1) | Always |
+| Bare link, no code | Always there | 60 minutes per day, shared: the whole global cap, as it is the only source today (revision 6; 30 minutes before, revision 1). With the invite codes it goes down to 15 | Always |
 | **Global cap** | Over all sources | **60 minutes per day** of the demo running | Always |
 
 - **Counting.** A source pays for the minutes of its own leases. The global cap counts the minutes during which the demo runs, whoever holds the leases, because that is what costs money. A day is a UTC day.
@@ -94,7 +96,7 @@ Every source of access has its own quota of demo minutes. A source whose quota i
 - **Remaining time.** The web UI shows the minutes left to its source ("18 minutes left on this link"), so a visitor plans a presentation instead of meeting HTTP 403 in the middle of it.
 - **More time.** A code for one CV whose quota is spent offers a button "I need more time". Each press grants more minutes at once, within limits: 15 minutes per press, at most 2 presses per day and 6 in all per code. Channel codes and the bare link have no such button: many people see them, and an automatic grant would remove their only limit. Every press is recorded with the code and its label; to the owner it means that someone wants to show the demo to others. A holder can't reset a quota: a reset that anyone with the link can repeat makes the quota mean nothing, and a code can travel far beyond its first reader.
 - **Codes.** A code is 128 random bits. Only its hash is stored, next to a label that the owner chooses ("Acme, CV 2026-12", "LinkedIn"), the quota, the expiry and the minutes used. The web UI reads the code from the link once, keeps it in session storage and removes it from the address bar. A code grants nothing but starting the demo; the Admin disables a leaked one. The labels let the owner see which applications led to a visit.
-- **No captcha.** Codes and quotas already bound what a bot can do: without a code it can spend at most the 15 minutes of the bare link per day, never the quota of a code. A captcha would add a third-party dependency for little gain (author's assessment); it is reconsidered if the usage records show abuse.
+- **No captcha.** Codes and quotas already bound what a bot can do: without a code it can spend at most the quota of the bare link per day, never the quota of a code. While that quota is the whole global cap (revision 6), one visitor or a bot can use up the demo for the day, but not cost more than the cap. A captcha would add a third-party dependency for little gain (author's assessment); it is reconsidered if the usage records show abuse.
 
 <a id="demo-numbers"></a>
 ### Numbers of the live demo
@@ -109,6 +111,7 @@ Every number that shapes the ticks and the reads of the page (revision 5), where
 | Longest slot that the setting accepts | 1 minute | Constant `MaxSlotLength` | The lock of a message on the queue. The host renews the lock of a longer run[^ms-functions-service-bus-trigger], but the demo doesn't need to depend on that |
 | Ticks that wait for their answer at once | 4 | `Demo__MaxInFlight`, adapters | At 5 ticks per second a tick starts every 200 ms, so 4 in flight hold the rate while an answer takes up to 800 ms. An assumption: the answers of the gateway in Azure are not measured yet |
 | Lateness after which a tick is left out | 2 seconds | `Demo__MaxLateness`, adapters | The p95 of [NFR-PERF-02](../requirements/nfr.md#nfr-perf-02) for the age of a stored tick: an older one would miss the target before it is sent |
+| Instances of the ingestion, at most | 1 | `maximumInstanceCount` of the module `ingestion`, `main.bicep` | One is enough at 5 ticks per second, and more cost more ([One instance for the ingestion](#ingestion-instances)) |
 | Read of the latest prices | every 2 seconds | `VITE_PRICE_POLL_SECONDS`, web UI | The visitor sees a change within seconds. Every read bills at least 1,000 ms (*Cost*), so reading every second would cost twice as much and show little more |
 | Heartbeat | every 60 seconds | `VITE_HEARTBEAT_SECONDS`, web UI | The heartbeat window is 3 minutes, so a lease survives one lost heartbeat |
 | Last read after the end of the demo | after 10 seconds | `VITE_LAST_READ_DELAY_SECONDS`, web UI | No tick is sent after the end of the lease, and a tick is stored within 10 seconds even with cold starts (p99 of [NFR-PERF-02](../requirements/nfr.md#nfr-perf-02)) |
@@ -122,7 +125,7 @@ Every number that shapes the ticks and the reads of the page (revision 5), where
 | **10 seconds** | **360** | **up to 10 seconds** | **up to 10 seconds** |
 | 60 seconds | 60 | up to 60 seconds | up to 60 seconds |
 
-The wait is there because a start schedules the next slot, not the current one. The cost hardly depends on the slot, because the function runs for the whole demo either way. The slot stays at 10 seconds until the first run on `prod` shows how long a visitor waits.
+The wait is there because a start schedules the next slot, not the current one. The cost hardly depends on the slot, because the function runs for the whole demo either way. In the first run on `prod` the visitor saw the first tick 33 seconds after a cold start and 4 seconds after a warm one ([First run](#first-run)). The cold start is most of the wait, so a shorter slot would help little, and the slot stays at 10 seconds.
 
 **Not a setting.** The amplitudes and the knots of the fast noise are constants in the code, because they are part of the algorithm: another value gives other prices for the same seed, instrument and time ([Replay price generator](../domain/replay-price-generator.md#fast-layers)). The slot is a setting, because it doesn't.
 
@@ -172,14 +175,41 @@ On demand, Flex Consumption bills the memory of an instance while it executes fu
 | 512 MB for adapters and ingress, 2,048 MB for ingestion | 10,800 | 324,000 | about USD 6 |
 | 512 MB for all three | 5,400 | 162,000 | about USD 2 |
 
-The first version of the demo published 12 ticks a minute, so the bound was far above what it used. At 5 ticks per second (revision 5) the bound is what the demo uses: the run of the adapters lasts for the whole slot, and the ingress and the ingestion are busy most of the time. A tab that reads the prices every 2 seconds adds up to 27,000 GB-s in 30 hours, because an execution is billed for at least 1,000 ms: about USD 0.70 a month after the free grant. All functions together then cost about USD 7 a month with 2,048 MB for the ingestion and about USD 3 with 512 MB. At 5 ticks per second and two executions per tick, with the reads of one tab, 30 hours make about 1.15 million executions, about USD 0.36 after the free grant and part of the totals above. Cosmos DB stays in its free tier, and the daily cap of the logs bounds the telemetry ([0007](0007-observability.md)). The base set of the environment costs about USD 10–11 a month ([0000](0000-cost-optimization-strategy.md)), which leaves about USD 9 for the demo:
+The first version of the demo published 12 ticks a minute, so the bound was far above what it used. At 5 ticks per second (revision 5) the bound is what the demo uses: the run of the adapters lasts for the whole slot, and the ingress and the ingestion are busy most of the time. A tab that reads the prices every 2 seconds adds up to 27,000 GB-s in 30 hours, because an execution is billed for at least 1,000 ms: about USD 0.70 a month after the free grant. All functions together then cost about USD 7 a month with 2,048 MB for the ingestion and about USD 3 with 512 MB, with one busy instance per app. At 5 ticks per second and two executions per tick, with the reads of one tab, 30 hours make about 1.15 million executions, about USD 0.36 after the free grant and part of the totals above. Cosmos DB stays in its free tier, and the daily cap of the logs bounds the telemetry ([0007](0007-observability.md)). The base set of the environment costs about USD 10–11 a month ([0000](0000-cost-optimization-strategy.md)), which leaves about USD 9 for the demo:
 
-- **Memory.** The function apps adapters and ingress move to instances of 512 MB with 0.25 cores; the size can be changed at any time[^ms-flex-consumption-plan]. Both do little work per tick. The size is a parameter per app. The ingestion followed with revision 5, after its working set was measured ([0026](0026-market-activity-model-and-load-targets.md#cost)); if the first run at 5 ticks per second shows that it needs more memory or cores, the owner puts it back to 2,048 MB ([Back to 2,048 MB](#ingestion-memory)).
+- **Memory.** The function apps adapters and ingress move to instances of 512 MB with 0.25 cores; the size can be changed at any time[^ms-flex-consumption-plan]. Both do little work per tick. The size is a parameter per app. The ingestion followed with revision 5, after its working set was measured ([0026](0026-market-activity-model-and-load-targets.md#cost)); the first run at 5 ticks per second fits 512 MB ([First run](#first-run)). [Back to 2,048 MB](#ingestion-memory) says when and how the owner changes it back.
 - **Budget.** The budget stays USD 20. The global cap of 60 minutes per day (at most about 30 hours a month) fits it with the sizes above; a larger cap comes with a larger budget.
 - **Check.** After the first week of the demo, the owner compares the estimate with the meters of the function apps and adjusts the cap.
 
+<a id="first-run"></a>
+**First run** at 5 ticks per second on `prod`, 2026-12-26, 16:25 to 16:47 UTC, about 20 minutes of demo in two leases, one open tab, after the deployment of revision 5. Source: Application Insights and the metrics of Azure Monitor; the waits come from the requests of the page, one measurement each.
+
+| Measured | Value |
+|---|---|
+| Failed executions, exceptions | None |
+| First new price on the page after the start | 33 seconds cold, 4 seconds warm |
+| `PersistTick`, warm | About 60 ms at the median, about 130 ms at p95 |
+| Age of a stored tick, warm | About 0.06 seconds on average; [NFR-PERF-02](../requirements/nfr.md#nfr-perf-02) allows 2 seconds at p95 |
+| Working set of the ingestion | Up to 618 MB of 784 MB, on a level after the first minutes |
+| Instances of the ingestion | Mostly 2 or 3, up to 5 |
+| Telemetry | About 7 MB, so about 21 MB for 60 minutes; the daily cap is 100 MB |
+| Request units | About 19 RU per tick: 7 in `price-ticks` and 12 in `latest-prices`, the reads of the page included |
+
+Two pauses reached the page. Prices stood still for about 14 seconds when the ingestion scaled out to 5 instances, probably because the new ones took ticks before they had started. And the platform replaced the only instance of the adapters twice, which left out the ticks of 11 to 20 seconds each time; why it did so is not known. The kill switch and the bill were not checked in this run.
+
+<a id="ingestion-instances"></a>
+**One instance for the ingestion** (revision 6). `maximumInstanceCount` of the module `ingestion` is 1, the lowest value that the plan allows[^ms-functions-event-driven-scaling]; it was 10. Reasons:
+
+- **It is enough.** 5 ticks per second at 60 ms each keep less than one execution running at a time, and an instance takes up to 16 messages at once[^ms-functions-target-based-scaling]. How many ticks per second one instance of 512 MB can store is not measured.
+- **The estimate holds.** Each further busy instance adds up to USD 1.40 a month at the global cap (54,000 GB-s). With the 3 instances of the first run the bound was about USD 6 and not USD 3.
+- **Prices don't wait for new instances.**
+
+The extra instances probably come from the rights of the app: it may only receive, and without the right *Manage* the platform can't read the length of the queue and scales step by step[^ms-functions-target-based-scaling]. *Manage* would also let the app change the namespace, so it isn't granted.
+
+The price: when the platform replaces the instance, ticks wait in the subscription until the new one has started; none is lost. A higher rate, a load test or packing ([0026](0026-market-activity-model-and-load-targets.md#packing)) needs a new measurement and probably a higher limit.
+
 <a id="ingestion-memory"></a>
-**Back to 2,048 MB.** Nothing switches the memory of the ingestion by itself: Flex Consumption adds and removes instances, but never changes their size. The owner decides from what the first run shows, and switches by hand:
+**Back to 2,048 MB.** Nothing switches the memory of the ingestion by itself: Flex Consumption adds and removes instances, but never changes their size. The owner decides and switches by hand:
 
 - **When.** Any of these: the working set comes close to the 784 MB that an instance of 512 MB offers with the share of the platform; the log shows out-of-memory errors or restarts; the subscription `persist` keeps growing while the demo runs; or the p95 of the age of a stored tick stays above the 2 seconds of [NFR-PERF-02](../requirements/nfr.md#nfr-perf-02).
 - **For good.** Set `instanceMemoryMB` of the module `ingestion` in `main.bicep` to 2048 and merge the pull request; the deployment changes the size after its approval.
@@ -251,6 +281,8 @@ Follow-up work, as stories of the Feature "Public demo", in this order:
 [^vite-env]: [Vite, Env Variables and Modes](../references/index.md#vite-env).
 [^ms-parallel-foreachasync]: [Microsoft Learn, Parallel.ForEachAsync](../references/index.md#ms-parallel-foreachasync).
 [^ms-interlocked]: [Microsoft Learn, Interlocked Class](../references/index.md#ms-interlocked), section Remarks.
+[^ms-functions-event-driven-scaling]: [Microsoft Learn, Event-driven scaling in Azure Functions](../references/index.md#ms-functions-event-driven-scaling), section Limit scale-out.
+[^ms-functions-target-based-scaling]: [Microsoft Learn, Target-based scaling](../references/index.md#ms-functions-target-based-scaling), sections Service Bus queues and topics and Customizing target-based scaling.
 [^ms-flex-deployment-settings]: [Microsoft Learn, Create and manage function apps in the Flex Consumption plan](../references/index.md#ms-flex-deployment-settings), section Configure instance memory.
 [^ms-flex-consumption-plan]: [Microsoft Learn, Azure Functions Flex Consumption plan hosting](../references/index.md#ms-flex-consumption-plan), sections Instance sizes and Billing.
 [^azure-functions-pricing]: [Microsoft Azure, Azure Functions pricing](../references/index.md#azure-functions-pricing), section Flex Consumption.

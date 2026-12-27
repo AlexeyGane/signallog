@@ -117,7 +117,7 @@ Five rules for the story that builds it:
 1. **A bad tick does not reject its neighbours.** The good ticks of an envelope are stored. A bad one goes to the dead-letter path on its own, with its reason.
 2. **A second delivery is harmless.** Every tick keeps its event ID as the key of its document. A repeated write answers HTTP 409, which counts as success ([NFR-DATA-01](../requirements/nfr.md#nfr-data-01)).
 3. **The order inside an envelope does not matter.** The latest price is chosen by the order key of [0008](0008-data-storage.md), not by arrival.
-4. **Packing adds at most the interval of the buffer,** 250 ms by default. The page reads prices every 5 seconds.
+4. **Packing adds at most the interval of the buffer,** 250 ms by default. The page reads prices every 2 seconds.
 5. **Cosmos DB remains the limit.** The history costs the same RU packed or not, so the ingestion writes at a bounded rate and leaves room for the Query API.
 
 **Size.** A tick of the replay adapter is about 550 bytes. API Management accepts bodies of up to 65,536 bytes on this path today (`max-size` in `ticks-policy.xml`), which is about 118 ticks. The limit of 100 ticks per request therefore fits without a change, and a burst of 700 ticks per second becomes 7 requests. A Service Bus Standard message holds up to 256 KB.[^ms-service-bus-quotas]
@@ -127,6 +127,8 @@ Five rules for the story that builds it:
 A burst is absorbed by the subscription `persist` of the topic `price-ticks`, which queues the envelopes, and not by more RU/s. The ingestion keeps its own pace, and ticks arrive later instead of costing more.
 
 At an estimated 6 RU per stored tick, 700 ticks per second would need about 4,200 RU/s, and the database has 1,000. With 800 RU/s for the ingestion it stores about 130 ticks per second. A burst of 5 seconds at 700 then leaves about 2,800 ticks waiting, which are stored within about 45 seconds while 70 new ticks per second keep coming. The RU per tick is an estimate, to be measured by the packing story.
+
+*Measured 2026-12-26* at 5 ticks per second, one tick per message: about 19 RU per tick, 7 in `price-ticks` and 12 in `latest-prices`, the reads of the page included ([0024, First run](0024-public-demo-and-cost-guard.md#first-run)). At that price 800 RU/s store about 40 ticks per second and not 130, so a backlog lasts longer than computed above. The packing story has to lower the cost of the latest price, for example with one write per instrument and envelope, or lower the targets.
 
 The latency target of [NFR-PERF-02](../requirements/nfr.md#nfr-perf-02) (p95 ≤ 2 s) therefore cannot hold during a burst. The peak mode shows this as a growing and shrinking backlog.
 
@@ -172,7 +174,7 @@ How the table is computed:
 - **Packed:** 4 calls, up to 9 executions (4 in the ingress, up to 4 in the ingestion, 1 in the adapter) and 12 Service Bus operations per second, with the default interval of 250 ms.
 - **Execution time is the same in both columns, USD 5.80.** Flex Consumption bills the memory of an instance while it executes, for at least 1,000 ms at a time.[^ms-flex-consumption-plan] At one request per second or more an instance is busy all the time, packed or not. The estimate is one busy instance per app, 512 MB for adapters and ingress and 2,048 MB for the ingestion, as in [0024](0024-public-demo-and-cost-guard.md#cost). With 512 MB for the ingestion it would be USD 1.60, and the packed total about USD 2.
 
-  *Measured 2026-12-25, last 7 days:* the memory working set[^ms-functions-monitoring-reference] of the ingestion on 2,048 MB peaked at 581 MB, that of the adapters on 512 MB at 587 MB, without failures. An instance has 272 MB for the platform on top of its size,[^ms-flex-consumption-plan] so 784 MB on the smallest one. The ingestion therefore fits at the rates sent so far, up to 12 ticks per minute; neither memory nor execution time on a quarter of a core is measured at 5 ticks per second. *Since 2026-12-26* the ingestion runs on 512 MB, and the first run at 5 ticks per second measures both.
+  *Measured 2026-12-25, last 7 days:* the memory working set[^ms-functions-monitoring-reference] of the ingestion on 2,048 MB peaked at 581 MB, that of the adapters on 512 MB at 587 MB, without failures. An instance has 272 MB for the platform on top of its size,[^ms-flex-consumption-plan] so 784 MB on the smallest one. The ingestion therefore fits at the rates sent so far, up to 12 ticks per minute; neither memory nor execution time on a quarter of a core is measured at 5 ticks per second. *Since 2026-12-26* the ingestion runs on 512 MB, and the first run at 5 ticks per second measured both: up to 618 MB, and about 60 ms per tick. It also ran on 2 to 5 instances, so the limit is one instance since revision 6 of [0024](0024-public-demo-and-cost-guard.md#ingestion-instances).
 
 What follows:
 
@@ -236,7 +238,7 @@ Follow-up work, in this order: packing and the telemetry of the hot path; the ge
 
 - The decision for two modes was taken by the owner on 2026-12-22. He accepted the numbers and the packing rules with this ADR on 2026-12-23.
 - No weighted table: on both parts one option meets the drivers that the others fail, so weights would not change the outcome.
-- Not measured: RU per stored tick; durations and the number of instances at tens of ticks per second; the bill itself, because Cost Management shows no data yet.
+- Not measured: RU per tick in packed messages; durations and the number of instances at tens of ticks per second; the bill itself, because Cost Management shows no data yet.
 
 [^binance-websocket-streams]: [Binance, WebSocket Streams](../references/index.md#binance-websocket-streams), Trade Streams and Aggregate Trade Streams.
 [^ms-service-bus-throttling]: [Microsoft Learn, Throttling operations on Azure Service Bus](../references/index.md#ms-service-bus-throttling), credits of the Standard tier.

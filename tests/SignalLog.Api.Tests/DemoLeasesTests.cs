@@ -12,6 +12,9 @@ public sealed class DemoLeasesTests
 {
     private static readonly DateTimeOffset Noon = new(2026, 12, 19, 12, 0, 0, TimeSpan.Zero);
     private static readonly DateOnly Today = DateOnly.FromDateTime(Noon.UtcDateTime);
+    // The quota of the bare link in seconds, by default
+    private const int LinkSeconds = DemoOptions.DefaultLinkMinutesPerDay * 60;
+
     private static readonly TimeSpan Window = DemoOptions.DefaultHeartbeatWindow;
 
     [Fact]
@@ -27,7 +30,7 @@ public sealed class DemoLeasesTests
         Assert.Equal(Noon, store.State!.LeaseStartedUtc);
         Assert.Equal(180, store.State.LinkSecondsUsed);
         Assert.Equal(180, store.State.GlobalSecondsUsed);
-        Assert.Equal((30 * 60) - 180, result.Status.SecondsLeftToday);
+        Assert.Equal(LinkSeconds - 180, result.Status.SecondsLeftToday);
         Assert.Null(result.Status.AvailableAgainUtc);
     }
 
@@ -122,7 +125,7 @@ public sealed class DemoLeasesTests
     public async Task A_spent_quota_refuses_a_start_until_the_next_utc_day()
     {
         (DemoLeases leases, FakeDemoStateStore store, FakeTimeProvider time) = Create();
-        store.Seed(new DemoStateDocument { Day = Today, LinkSecondsUsed = 30 * 60, GlobalSecondsUsed = 30 * 60 });
+        store.Seed(new DemoStateDocument { Day = Today, LinkSecondsUsed = LinkSeconds, GlobalSecondsUsed = LinkSeconds });
 
         DemoResult refused = await leases.StartAsync(TestContext.Current.CancellationToken);
         time.Advance(TimeSpan.FromHours(12));
@@ -139,7 +142,7 @@ public sealed class DemoLeasesTests
     public async Task The_global_cap_bounds_the_bare_link_too()
     {
         (DemoLeases leases, FakeDemoStateStore store, _) =
-            Create(new DemoOptions { LinkMinutesPerDay = 30, GlobalMinutesPerDay = 1 });
+            Create(new DemoOptions { GlobalMinutesPerDay = 1 });
 
         DemoResult result = await leases.StartAsync(TestContext.Current.CancellationToken);
 
@@ -205,7 +208,7 @@ public sealed class DemoLeasesTests
 
         Assert.True(status.Enabled);
         Assert.False(status.Running);
-        Assert.Equal(30 * 60, status.SecondsLeftToday);
+        Assert.Equal(LinkSeconds, status.SecondsLeftToday);
         Assert.Equal(5 * 60, status.IdleAfterSeconds);
         Assert.Equal(0, store.Writes);
     }
@@ -221,14 +224,14 @@ public sealed class DemoLeasesTests
     }
 
     [Fact]
-    public void The_first_values_are_those_of_adr_0024_with_the_bare_link_at_30_minutes_and_5_idle_minutes()
+    public void The_first_values_are_those_of_adr_0024_and_the_bare_link_has_the_whole_global_cap()
     {
         DemoOptions options = new();
 
         Assert.True(options.IsValid());
         Assert.Equal(TimeSpan.FromMinutes(3), options.HeartbeatWindow);
         Assert.Equal(TimeSpan.FromMinutes(60), options.LeaseLength);
-        Assert.Equal(30, options.LinkMinutesPerDay);
+        Assert.Equal(60, options.LinkMinutesPerDay);
         Assert.Equal(60, options.GlobalMinutesPerDay);
         Assert.Equal(5, options.IdleMinutes);
         Assert.False(new DemoOptions { IdleMinutes = 0 }.IsValid());
