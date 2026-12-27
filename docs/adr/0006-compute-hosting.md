@@ -44,7 +44,7 @@ The original ADR-006 and ADR-007 both chose Azure Functions on the Consumption p
 | Market data adapters (one function per venue) | `func-signallog-adapters` | Timer (schedule per venue, trading hours only) | Disable/enable per function via app setting ([0013](0013-adapter-control-plane.md)) |
 | Ingress (thin HTTP → Service Bus) | `func-signallog-ingress` | HTTP, called only by APIM | No business logic ([0010](0010-api-management-ingestion-gateway.md)) |
 | Ingestion processor | `func-signallog-ingestion` | Service Bus topic subscription `persist` | Idempotent upsert ([0008](0008-data-storage.md)) |
-| Live push broadcaster | `func-signallog-ingestion` | Service Bus topic subscription `live-push` | SignalR output binding ([0015](0015-ui-and-real-time-push.md)) |
+| Live push broadcaster | `func-signallog-ingestion` | none yet | Postponed; the web UI polls ([0015](0015-ui-and-real-time-push.md), revision 1) |
 | Admin/Query API (Minimal-API style HTTP functions) | `func-signallog-api` | HTTP | Behind Entra ID; consumed by the UI ([0015](0015-ui-and-real-time-push.md)) |
 
 Separate function apps give separate managed identities and least-privilege role assignments ([0005](0005-identity-and-access.md)), and allow the adapters to be stopped without affecting ingestion.

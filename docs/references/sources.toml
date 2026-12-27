@@ -3505,7 +3505,7 @@ url       = "https://learn.microsoft.com/azure/service-bus-messaging/service-bus
 accessed  = "2026-12-22"
 tier      = 1
 stability = "living"
-note      = "Standard: 1,000 credits per second per namespace, one credit per message of a data operation"
+note      = "Standard: 1,000 credits per second per namespace, one credit per started 8 KB of each message sent or received, and one to settle it"
 
 [[source]]
 id        = "azure-retail-prices"
@@ -3751,3 +3751,117 @@ accessed  = "2026-12-26"
 tier      = 1
 stability = "living"
 note      = "Service Bus: maxConcurrentCalls is 16 by default; without Manage rights the scaling is incremental"
+
+# --- Ingestion of envelopes (AB#112) ---
+
+[[source]]
+id        = "cloudevents-json-format"
+type      = "standard"
+title     = "JSON Event Format for CloudEvents"
+publisher = "Cloud Native Computing Foundation"
+version   = "1.0.2"
+url       = "https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats/json-format.md"
+tier      = 1
+stability = "pinned"
+note      = "section JSON Batch Format: a JSON array of events, media type application/cloudevents-batch+json"
+
+[[source]]
+id        = "rfc-9110"
+type      = "standard"
+title     = "HTTP Semantics"
+author    = ["R. Fielding", "M. Nottingham", "J. Reschke"]
+publisher = "RFC Editor (Internet Standard)"
+number    = "RFC 9110"
+issued    = "2022-06"
+url       = "https://www.rfc-editor.org/rfc/rfc9110.html"
+tier      = 1
+stability = "pinned"
+note      = "section 8.4.1: the content codings, gzip among them"
+
+[[source]]
+id        = "ms-cosmos-transactional-batch"
+type      = "webpage"
+title     = "Transactional batch operations in Azure Cosmos DB"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/transactional-batch"
+accessed  = "2026-12-27"
+tier      = 1
+stability = "living"
+note      = "one partition key, at most 100 operations and 2 MB; all or nothing; an item that exists gives HTTP 409, the others HTTP 424"
+
+[[source]]
+id        = "cosmos-sdk-batch-response"
+type      = "software"
+title     = "Azure Cosmos DB .NET SDK v3, TransactionalBatchResponse.cs"
+publisher = "Microsoft"
+url       = "https://github.com/Azure/azure-cosmos-dotnet-v3/blob/master/Microsoft.Azure.Cosmos/src/Batch/TransactionalBatchResponse.cs"
+accessed  = "2026-12-27"
+tier      = 1
+stability = "living"
+note      = "an HTTP 207 response takes the status of the operation that failed, after the retries of the request"
+
+[[source]]
+id        = "ms-functions-service-bus-host-json"
+type      = "webpage"
+title     = "Azure Service Bus bindings for Azure Functions"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-functions/functions-bindings-service-bus"
+accessed  = "2026-12-27"
+tier      = 1
+stability = "living"
+note      = "section host.json settings: maxMessageBatchSize; the lock is renewed only for a function that receives one message"
+
+[[source]]
+id        = "ms-service-bus-metrics"
+type      = "webpage"
+title     = "Supported metrics for Microsoft.ServiceBus/Namespaces"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-monitor/reference/supported-metrics/microsoft-servicebus-namespaces-metrics"
+accessed  = "2026-12-27"
+tier      = 1
+stability = "living"
+note      = "DeadletteredMessages, Size and ActiveMessages have the dimension EntityName only, not the subscription"
+
+[[source]]
+id        = "ms-action-groups"
+type      = "webpage"
+title     = "Azure Monitor action groups"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/azure-monitor/alerts/action-groups"
+accessed  = "2026-12-27"
+tier      = 1
+stability = "living"
+note      = "email to an Azure Resource Manager role: the members of the role at subscription scope"
+
+[[source]]
+id        = "ms-azure-monitor-pricing"
+type      = "webpage"
+title     = "Azure Monitor pricing"
+publisher = "Microsoft Azure"
+url       = "https://azure.microsoft.com/pricing/details/monitor/"
+accessed  = "2026-12-27"
+tier      = 1
+stability = "living"
+note      = "free per month: 10 monitored metric time series and 1,000 emails"
+
+[[source]]
+id        = "ms-service-bus-browsing"
+type      = "webpage"
+title     = "Azure Service Bus: message browsing"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/service-bus-messaging/message-browsing"
+accessed  = "2026-12-27"
+tier      = 1
+stability = "living"
+note      = "peek neither locks nor removes a message, and works on the dead-letter queue"
+
+[[source]]
+id        = "ms-cosmos-throughput-buckets"
+type      = "webpage"
+title     = "Throughput buckets in Azure Cosmos DB"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/throughput-buckets"
+accessed  = "2026-12-27"
+tier      = 1
+stability = "living"
+note      = "not supported for containers in a database with shared throughput"

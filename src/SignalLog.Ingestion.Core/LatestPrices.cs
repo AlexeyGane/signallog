@@ -12,6 +12,25 @@ namespace SignalLog.Ingestion.Core;
 public static class LatestPrices
 {
     /// <summary>
+    /// The document with the newest prices of <paramref name="ticks"/>, all of one instrument, or null when
+    /// <paramref name="current"/> already holds these prices or newer ones. The order of the ticks does not matter.
+    /// </summary>
+    public static LatestPriceDocument? Apply(
+        LatestPriceDocument? current,
+        IReadOnlyCollection<CloudEvent<PriceTickData>> ticks)
+    {
+        ArgumentNullException.ThrowIfNull(ticks);
+
+        LatestPriceDocument? updated = null;
+        foreach (CloudEvent<PriceTickData> tick in ticks)
+        {
+            updated = Apply(updated ?? current, tick) ?? updated;
+        }
+
+        return updated;
+    }
+
+    /// <summary>
     /// The document with the price of <paramref name="tick"/>, or null when <paramref name="current"/> already holds
     /// that price or a newer one.
     /// </summary>

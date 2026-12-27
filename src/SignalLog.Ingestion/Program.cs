@@ -20,7 +20,7 @@ builder.AddObservability();
 builder.Services.AddCosmosClient(AppSettings.Cosmos);
 builder.Services.AddSingleton<ITickStore>(static services => services.CreateCosmosStore(
     static (client, databaseName) => new CosmosTickStore(client, databaseName)));
-builder.Services.AddSingleton<TickPersistenceHandler>();
+builder.Services.AddSingleton<TickMessageHandler>();
 builder.Services.AddSingleton(TimeProvider.System);
 
 const string warmTarget = $"{AppSettings.TickAge}__{nameof(TickAgeOptions.WarmTarget)}";
@@ -39,5 +39,19 @@ builder.Services
     .Validate(static options => options.HasValidBucketBounds(), boundsMessage)
     .ValidateOnStart();
 builder.Services.AddSingleton<IngestionMetrics>();
+
+const string historyTimeLimit = $"{AppSettings.Persist}__{nameof(PersistOptions.HistoryTimeLimit)}";
+const string totalTimeLimit = $"{AppSettings.Persist}__{nameof(PersistOptions.TotalTimeLimit)}";
+const string maxBodyBytes = $"{AppSettings.Persist}__{nameof(PersistOptions.MaxBodyBytes)}";
+const string timeLimitsMessage =
+    $"The app settings {historyTimeLimit} and {totalTimeLimit} must be positive time spans, the second one longer.";
+const string maxBodyBytesMessage = $"The app setting {maxBodyBytes} must be positive.";
+
+builder.Services
+    .AddOptions<PersistOptions>()
+    .BindConfiguration(AppSettings.Persist)
+    .Validate(static options => options.HasValidTimeLimits(), timeLimitsMessage)
+    .Validate(static options => options.MaxBodyBytes > 0, maxBodyBytesMessage)
+    .ValidateOnStart();
 
 builder.Build().Run();

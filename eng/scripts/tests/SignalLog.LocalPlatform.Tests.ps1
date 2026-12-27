@@ -33,8 +33,8 @@ Describe 'Service Bus emulator config' {
         foreach ($value in $values) { [System.Xml.XmlConvert]::ToTimeSpan($value) | Should -BeLessOrEqual ([TimeSpan]::FromHours(1)) }
     }
 
-    It 'declares the persist and live-push subscriptions' {
-        ($topic.Subscriptions.Name | Sort-Object) | Should -Be @('live-push', 'persist')
+    It 'declares only the subscription that has a consumer (ADR 0009)' {
+        ($topic.Subscriptions.Name | Sort-Object) | Should -Be @('persist')
     }
 
     It 'configures logging, which the emulator requires' {

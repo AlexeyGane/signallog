@@ -10,19 +10,22 @@ namespace SignalLog.Ingestion.Tests;
 // The documents as Cosmos DB stores them: written with the contract's JSON options (CosmosClients)
 public sealed class DocumentJsonTests
 {
+    private const string EnvelopeId = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
     [Fact]
     public void A_tick_document_has_the_id_and_partition_key_properties_of_its_container()
     {
         CloudEvent<PriceTickData> tick = Ticks.NewEvent();
 
         JsonObject json = JsonSerializer
-            .SerializeToNode(PriceTickDocument.From(tick), ContractJson.Options)!
+            .SerializeToNode(PriceTickDocument.From(tick, EnvelopeId), ContractJson.Options)!
             .AsObject();
 
         Assert.Equal(tick.Id, json["id"]!.GetValue<string>());
         Assert.Equal("NDEX.TFM.2027-01|2026-11", json["pk"]!.GetValue<string>());
         Assert.Equal("LAST", json["priceType"]!.GetValue<string>());
         Assert.Equal("2026-11-29T09:15:02.123Z", json["eventTimeUtc"]!.GetValue<string>());
+        Assert.Equal(EnvelopeId, json["envelopeId"]!.GetValue<string>());
     }
 
     [Fact]

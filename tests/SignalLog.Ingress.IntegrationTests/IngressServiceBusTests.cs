@@ -25,15 +25,14 @@ public sealed class IngressServiceBusTests : IClassFixture<ServiceBusFixture>
         _fixture = fixture;
     }
 
-    [Theory]
-    [InlineData(ServiceBusEntities.PersistSubscription)]
-    [InlineData(ServiceBusEntities.LivePushSubscription)]
-    public async Task An_accepted_tick_reaches_the_subscription_unchanged(string subscription)
+    [Fact]
+    public async Task An_accepted_tick_reaches_the_subscription_unchanged()
     {
         ServiceBusClient client = _fixture.RequireClient();
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         await using ServiceBusSender sender = client.CreateSender(TickMessages.Topic);
-        await using ServiceBusReceiver receiver = client.CreateReceiver(TickMessages.Topic, subscription);
+        await using ServiceBusReceiver receiver =
+            client.CreateReceiver(TickMessages.Topic, ServiceBusEntities.PersistSubscription);
         CloudEvent<PriceTickData> tick = NewEvent();
         byte[] body = JsonSerializer.SerializeToUtf8Bytes(tick, ContractJson.Options);
 

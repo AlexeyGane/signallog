@@ -118,7 +118,7 @@ Rule 3 answers D2: if the `OPEN` message after a halt is lost, alerts are suppre
 | Element | Decision |
 |---|---|
 | Topic | `market-status` in the existing Service Bus namespace ([0009](0009-event-driven-ingestion.md)), duplicate detection on `MessageId` (10 minutes), same delivery semantics as `price-ticks` |
-| Subscriptions | `persist` → ingestion function; `live-push` → SignalR broadcaster ([0015](0015-ui-and-real-time-push.md)) |
+| Subscriptions | `persist` → ingestion function; no subscription for push until it has a consumer ([0009](0009-event-driven-ingestion.md)) |
 | Ingress | same gateway and ingress function; the function routes by CloudEvents `type` to the matching topic |
 | Container | `market-status` in Cosmos DB ([0008](0008-data-storage.md)): partition key `/scopeId`, document id `scopeId` (for example `NDEX.TFM`), one document per scope, upserted only when the incoming `eventTimeUtc` is newer. No history is kept; the event log in Application Insights is the audit trail |
 | UI | the status badge (`Open`, `Paused`, `Closed`) is shown next to each price, so that a frozen price during a halt is explained on screen |

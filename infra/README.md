@@ -141,7 +141,8 @@ The function apps write warnings, errors and exceptions, a sample of their reque
 |---|---|---|
 | `signallog.adapter.ticks` | none | Ticks published |
 | `signallog.ingress.ticks` | `outcome` | `Accepted`, `Invalid`, `UnsupportedMediaType` |
-| `signallog.ingestion.ticks` | `outcome` | `Stored`, `Duplicate`, `Invalid` (dead-lettered) |
+| `signallog.ingestion.ticks` | `outcome` | `Stored`, `Duplicate` (the same message again), `Resent` (the tick in another message), `Invalid` (dead-lettered), `NotStored` (delivered again) |
+| `signallog.ingestion.messages` | `settlement` | `Complete`, `DeadLetter`, `LeaveForRedelivery` |
 | `signallog.tick.age_seconds` | `target` | The target that the age met: `warm`, `cold-start`, `over` |
 
 Ticks per minute at each hop:
@@ -180,6 +181,19 @@ union requests, traces, exceptions, customMetrics, performanceCounters, dependen
 ```
 
 To see every log record of one function for a while, add two app settings to its app in the portal, for example for `PersistTick`: `Logging__LogLevel__SignalLog.Ingestion` and `AzureFunctionsJobHost__logging__logLevel__Function.PersistTick.User`, both `Information`. Each change restarts the app. The next deployment of the infrastructure removes them.
+
+### Alerts
+
+Three alert rules watch Service Bus and send mail to the owners of the subscription: a message in a dead-letter queue, more than 5 MB in the topic `price-ticks`, and more than 10 messages that wait for 5 minutes ([ADR 0009, Alerts](../docs/adr/0009-event-driven-ingestion.md#alerts)). They cost nothing. The mail goes to the address in the Entra profile of each owner, so check that yours is filled in. The two thresholds are in `main.bicep`.
+
+After a dead-letter alert, look at the ticks and keep a copy, signed in with the Azure CLI:
+
+```powershell
+pwsh -File eng/messages/Get-TickMessage.ps1 -SnapshotPath dead-letter.json
+./eng/messages/Get-TickMessage.ps1 -Path dead-letter.json | Out-GridView
+```
+
+The script changes nothing in Service Bus. `Get-Help ./eng/messages/Get-TickMessage.ps1 -Full` has more examples.
 
 ### Live demo
 

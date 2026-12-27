@@ -104,7 +104,7 @@ The rest of this page is about the script and the function apps without the AppH
 
 | Part | Runs as | Address |
 | --- | --- | --- |
-| Service Bus emulator, topic `price-ticks` with the subscriptions `persist` and `live-push`, queue `replay-demo` of the live demo | Docker container `signallog-servicebus` | AMQP `localhost:5672`, health `http://localhost:5300/health` |
+| Service Bus emulator, topic `price-ticks` with the subscription `persist`, queue `replay-demo` of the live demo | Docker container `signallog-servicebus` | AMQP `localhost:5672`, health `http://localhost:5300/health` |
 | SQL Server for the Service Bus emulator | Docker container `signallog-servicebus-sql` | not published on the host |
 | Cosmos DB emulator, database `signallog` with the containers `price-ticks`, `latest-prices`, `business-calendars` and `demo` | Windows application | `https://localhost:8081` |
 | Azurite (Blob, Queue, Table storage) | Visual Studio component | ports 10000, 10001, 10002 |
@@ -214,10 +214,11 @@ The ingestion function `PersistTick` reads the subscription `persist` and writes
    port 7073.
 3. Start it as a third startup project, or with `func start` in its folder.
 
-Each tick is logged as `Stored tick <event id> of <instrument> in trace <trace id>`, with the same trace id as the
+Each tick is logged as `Stored tick <event id> of <instrument> from envelope <id> in trace <trace id>`, with the same trace id as the
 ingress and the adapter; a tick that is already stored is logged as `was already stored`. A message that does not
-match the contract goes to the dead-letter queue of `persist` with the schema errors as its reason. The documents are
-in the Data Explorer, database `signallog`.
+match the contract goes to the dead-letter queue of `persist` with the schema errors as its reason;
+`./eng/messages/Get-TickMessage.ps1 -Environment Local` shows its ticks. The documents are in the Data Explorer, database
+`signallog`.
 
 The example settings of both function apps keep only these lines in the window. The host's own lines for each call
 (`Executing`, `Trigger Details`, `Executed`) are at Information level under `Function.<name>`. The ingress also logs
@@ -312,7 +313,7 @@ while waiting for start call` instead. Continue, or clear
 ## Integration tests
 
 `tests/SignalLog.Ingress.IntegrationTests` sends ticks through the ingress code to the Service Bus emulator and
-receives them from the subscriptions `persist` and `live-push`; it also checks that a tick sent twice is delivered
+receives them from the subscription `persist`; it also checks that a tick sent twice is delivered
 once. The tests skip themselves unless the environment variable `SIGNALLOG_SERVICEBUS_CONNECTION` holds a connection
 string, so CI, which has no broker, reports them as skipped:
 

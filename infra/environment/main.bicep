@@ -95,6 +95,25 @@ module messaging 'modules/messaging.bicep' = {
   }
 }
 
+// Mail to the owners of the subscription when ticks are dead-lettered, pile up or are not taken (ADR 0009)
+module alerts 'modules/alerts.bicep' = {
+  name: 'alerts'
+  params: {
+    actionGroupName: 'ag-${workload}-${environment}'
+    ruleNamePrefix: 'alert-${workload}'
+    ruleNameSuffix: environment
+    tags: tags
+    serviceBusNamespaceId: messaging.outputs.namespaceId
+    topicName: messaging.outputs.topicName
+    replayDemoQueueName: messaging.outputs.replayDemoQueueName
+    // 5 MB of 1 GB: over an hour of ticks at 5 per second that nobody took, and days before the topic is full
+    // https://alexeygane.github.io/signallog/adr/0009-event-driven-ingestion/#alerts
+    topicSizeThresholdBytes: 5242880
+    // With 32 messages per run the ingestion empties the topic within seconds, so 10 that stay for minutes mean a stop
+    waitingMessagesThreshold: 10
+  }
+}
+
 module database 'modules/database.bicep' = {
   name: 'database'
   params: {
@@ -193,8 +212,8 @@ module ingestion 'modules/function-app.bicep' = {
     tags: tags
     storageAccountName: storage.outputs.name
     insightsName: monitoring.outputs.insightsName
-    // One instance: it takes up to 16 messages at a time, and 5 ticks per second need less than one. With 10 the app ran
-    // on 2 to 5 instances, each billed, and the start of a new one held prices back. A higher rate needs a new
+    // One instance: one run takes up to 32 messages (host.json), and 5 ticks per second need less than one. With 10 the
+    // app ran on 2 to 5 instances, each billed, and the start of a new one held prices back. A higher rate needs a new
     // measurement: https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#ingestion-instances
     // [ms-functions-event-driven-scaling]: https://learn.microsoft.com/azure/azure-functions/event-driven-scaling
     maximumInstanceCount: 1
@@ -211,6 +230,12 @@ module ingestion 'modules/function-app.bicep' = {
       { name: 'TickAge__WarmTarget', value: '00:00:02' }
       { name: 'TickAge__ColdStartTarget', value: '00:00:10' }
       { name: 'TickAge__BucketBounds', value: '0.05, 0.1, 0.25, 0.5, 1, 5, 30, 60' }
+      // The limits of one run: less than the lock of the subscription, 1 minute (messaging.bicep), and no body larger
+      // than 100 KiB, above what the gateway lets through. Why these values:
+      // https://alexeygane.github.io/signallog/adr/0026-market-activity-model-and-load-targets/#ingestion-limits
+      { name: 'Persist__HistoryTimeLimit', value: '00:00:40' }
+      { name: 'Persist__TotalTimeLimit', value: '00:00:50' }
+      { name: 'Persist__MaxBodyBytes', value: '102400' }
     ]
     serviceBusNamespaceName: messaging.outputs.name
     serviceBusReceiverSubscription: '${messaging.outputs.topicName}/persist'
