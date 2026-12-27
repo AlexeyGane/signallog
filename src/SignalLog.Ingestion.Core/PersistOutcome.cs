@@ -12,12 +12,14 @@ public enum PersistOutcome
     Duplicate,
 
     /// <summary>
-    /// The tick was already in the history from another message: a success too, but something before Service Bus sent the
-    /// tick twice.
+    /// The tick was already in the history from another message: a success too, but something before Service Bus sent
+    /// the tick twice.
     /// </summary>
     Resent,
 
-    /// <summary>The tick does not match the contract; its message goes to the dead-letter queue with the reasons.</summary>
+    /// <summary>
+    /// The tick does not match the contract; its message goes to the dead-letter queue with the reasons.
+    /// </summary>
     Invalid,
 
     /// <summary>The store failed or the time was over; Service Bus delivers the message again.</summary>

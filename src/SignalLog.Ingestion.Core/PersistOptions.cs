@@ -1,14 +1,14 @@
 namespace SignalLog.Ingestion.Core;
 
 /// <summary>
-/// The limits of one run of the ingestion (ADR 0008, ADR 0026). They depend on the lock of the subscription, the hardware
-/// and the throughput of the database, so they are settings.
+/// The limits of one run of the ingestion (ADR 0008, ADR 0026). They depend on the lock of the subscription, the
+/// hardware and the throughput of the database, so they are settings.
 /// </summary>
 public sealed class PersistOptions
 {
     /// <summary>
-    /// The default of <see cref="HistoryTimeLimit"/>: 40 seconds. A full run, 32 envelopes of 100 ticks at 7 request units
-    /// each, takes about 22 seconds of the 1,000 request units per second of the database (ADR 0026).
+    /// The default of <see cref="HistoryTimeLimit"/>: 40 seconds. A full run, 32 envelopes of 100 ticks at 7 request
+    /// units each, takes about 22 seconds of the 1,000 request units per second of the database (ADR 0026).
     /// </summary>
     public static readonly TimeSpan DefaultHistoryTimeLimit = TimeSpan.FromSeconds(40);
 
@@ -21,8 +21,8 @@ public sealed class PersistOptions
     public static readonly TimeSpan DefaultTotalTimeLimit = TimeSpan.FromSeconds(50);
 
     /// <summary>
-    /// The default of <see cref="MaxBodyBytes"/>: 102,400 bytes (100 KiB). The gateway lets at most 65,536 bytes through
-    /// (ticks-policy.xml), so a good message is always smaller; the rest is room to raise that limit first.
+    /// The default of <see cref="MaxBodyBytes"/>: 102,400 bytes (100 KiB). The gateway lets at most 65,536 bytes
+    /// through (ticks-policy.xml), so a good message is always smaller; the rest is room to raise that limit first.
     /// </summary>
     public const int DefaultMaxBodyBytes = 102_400;
 

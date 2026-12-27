@@ -6,8 +6,9 @@ namespace SignalLog.Contracts.Validation;
 /// </summary>
 /// <param name="Ticks">The ticks that match the contract, in the order of the body.</param>
 /// <param name="Errors">
-/// Why the body or some of its ticks do not match, at most <see cref="PriceTickContract.MaxReportedErrors"/> reasons and
-/// a count of the rest; empty when everything matches. A reason about one tick of an envelope starts with its index.
+/// Why the body or some of its ticks do not match, at most <see cref="PriceTickContract.MaxReportedErrors"/> reasons
+/// and a count of the rest; empty when everything matches. A reason about one tick of an envelope starts with its
+/// index.
 /// </param>
 /// <param name="InvalidTicks">
 /// How many ticks do not match. A body that cannot be read as ticks at all counts as one.

@@ -1,5 +1,5 @@
-# Pester 5 tests for eng/messages (ADR 0009, AB#112): what Get-TickMessage.ps1 shows of a kept snapshot, without Service Bus
-# or a sign-in. Run: Invoke-Pester -Path eng/scripts/tests -Output Detailed
+# Pester 5 tests for eng/messages (ADR 0009, AB#112): what Get-TickMessage.ps1 shows of a kept snapshot, without Service
+# Bus or a sign-in. Run: Invoke-Pester -Path eng/scripts/tests -Output Detailed
 
 BeforeAll {
     $root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
@@ -47,8 +47,10 @@ Describe 'Get-TickMessage (AB#112)' {
     }
 
     It 'only peeks: no code of the reader takes, settles or sends a message' {
-        $code = Get-ChildItem -LiteralPath (Join-Path -Path $messages -ChildPath 'SignalLog.MessageReader') -Filter *.cs |
+        $project = Join-Path -Path $messages -ChildPath 'SignalLog.MessageReader'
+        $code = Get-ChildItem -LiteralPath $project -Filter *.cs |
             Get-Content -Raw
-        $code | Should -Not -Match 'ReceiveMessage|CompleteMessage|AbandonMessage|DeferMessage|CreateSender|PurgeMessages'
+        $code | Should -Not -Match 'ReceiveMessage|CompleteMessage|AbandonMessage|DeferMessage'
+        $code | Should -Not -Match 'CreateSender|PurgeMessages|DeleteMessages'
     }
 }

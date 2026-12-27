@@ -105,8 +105,8 @@ public sealed partial class PersistTick(
         }
         catch (RpcException exception) when (!cancellationToken.IsCancellationRequested)
         {
-            // The worker settles through the host over gRPC. A lost lock is the usual reason; the message comes again and
-            // is a duplicate then, so the other messages of the run go on
+            // The worker settles through the host over gRPC. A lost lock is the usual reason; the message comes again
+            // and is a duplicate then, so the other messages of the run go on
             LogNotSettled(_logger, exception, message.MessageId);
         }
     }

@@ -97,7 +97,8 @@ public sealed class TickMessageHandler
             _ = activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
         }
 
-        // A second tick with the same id in one body gets the outcome of the first one, and is a duplicate if that is stored
+        // A second tick with the same id in one body gets the outcome of the first, and is a duplicate if that is
+        // stored
         HashSet<string> seen = new(StringComparer.Ordinal);
         List<TickOutcome> ticks = new(body.Ticks.Count);
         foreach (CloudEvent<PriceTickData> tick in body.Ticks)
@@ -112,9 +113,9 @@ public sealed class TickMessageHandler
         return new MessageResult(envelopeId, ticks, body.InvalidTicks, body.Errors, failure);
     }
 
-    // The ticks of one message that go into one transactional batch: one instrument and month, each id once, in the order
-    // of the body. The ids must differ, because a repeated one would refuse every batch; the order must stay the same at
-    // every delivery, because StoreGroupAsync draws a conclusion from the last tick
+    // The ticks of one message that go into one transactional batch: one instrument and month, each id once, in the
+    // order of the body. The ids must differ, because a repeated one would refuse every batch; the order must stay the
+    // same at every delivery, because StoreGroupAsync draws a conclusion from the last tick
     private static IEnumerable<PriceTickDocument[]> GroupByPartition(
         IReadOnlyList<CloudEvent<PriceTickData>> ticks,
         string envelopeId)
@@ -126,9 +127,10 @@ public sealed class TickMessageHandler
             .SelectMany(static group => group.Chunk(ITickStore.MaxGroupSize));
     }
 
-    // A single tick needs no batch. Several go first all at once. When one is already there, the last tick of the group tells why (ADR 0008):
-    //  - it is there from this message: a batch writes all or nothing, and the writes one by one below go in this order, so
-    //    everything before the last tick is there too, and the group is done after one read;
+    // A single tick needs no batch. Several go first all at once. When one is already there, the last tick of the group
+    // tells why (ADR 0008):
+    //  - it is there from this message: a batch writes all or nothing, and the writes one by one below go in this
+    //    order, so everything before the last tick is there too, and the group is done after one read;
     //  - it is not there, or came with another message: some ticks may be new, so each is written on its own.
     private async Task StoreGroupAsync(
         PriceTickDocument[] group,
@@ -199,8 +201,8 @@ public sealed class TickMessageHandler
         }
     }
 
-    // Also for duplicates: an earlier delivery may have stopped between the history and the latest prices. A message whose
-    // history failed is left out; its ticks count when they are stored
+    // Also for duplicates: an earlier delivery may have stopped between the history and the latest prices. A message
+    // whose history failed is left out; its ticks count when they are stored
     private async Task UpdateLatestAsync(MessageResult[] results, CancellationToken cancellationToken)
     {
         IEnumerable<IGrouping<string, CloudEvent<PriceTickData>>> byInstrument = results

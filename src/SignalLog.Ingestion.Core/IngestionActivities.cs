@@ -17,7 +17,9 @@ public static class IngestionActivities
     /// <summary>Name of the span.</summary>
     public const string StoreMessageName = "store ticks";
 
-    /// <summary>Attribute with the number of ticks, from the semantic conventions of OpenTelemetry for messaging.</summary>
+    /// <summary>
+    /// Attribute with the number of ticks, from the semantic conventions of OpenTelemetry for messaging.
+    /// </summary>
     public const string TickCountTag = "messaging.batch.message_count";
 
     private static readonly ActivitySource Source = new(SourceName);
@@ -57,6 +59,8 @@ public static class IngestionActivities
 
     private static ActivityContext? Parse(string? traceParent)
     {
-        return ActivityContext.TryParse(traceParent, null, isRemote: true, out ActivityContext context) ? context : null;
+        return ActivityContext.TryParse(traceParent, null, isRemote: true, out ActivityContext context)
+            ? context
+            : null;
     }
 }

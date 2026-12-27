@@ -51,7 +51,9 @@ public sealed class TickMessageHandlerTests
         Assert.Equal(MessageSettlement.Complete, result.Settlement);
         Assert.Equal(20, _store.Ticks.Count);
         Assert.All(_store.Ticks.Values, document => Assert.Equal(result.EnvelopeId, document.EnvelopeId));
-        Assert.Equal(single.Ticks.Values.Select(ToJsonWithoutEnvelope), _store.Ticks.Values.Select(ToJsonWithoutEnvelope));
+        Assert.Equal(
+            single.Ticks.Values.Select(ToJsonWithoutEnvelope),
+            _store.Ticks.Values.Select(ToJsonWithoutEnvelope));
         Assert.Equal(20m, Assert.Single(_store.Latest.Values).Prices[PriceType.Last].Price);
         Assert.Equal(["add 20", "latest"], _store.Calls);
     }
@@ -292,7 +294,7 @@ public sealed class TickMessageHandlerTests
     public async Task A_bad_tick_in_an_envelope_is_dead_lettered_after_the_good_ones_are_stored()
     {
         CloudEvent<PriceTickData>[] ticks = Ticks.NewEvents(3);
-        string bad = Encoding.UTF8.GetString(Ticks.Serialize(ticks[1])).Replace(Euro, NotACurrency, StringComparison.Ordinal);
+        string bad = Json(ticks[1]).Replace(Euro, NotACurrency, StringComparison.Ordinal);
         string json = $"[{Json(ticks[0])},{bad},{Json(ticks[2])}]";
 
         MessageResult result = await HandleOneAsync(Ticks.Envelope(json));

@@ -47,8 +47,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $connectionVariable = 'SIGNALLOG_SERVICEBUS_CONNECTION'
-# The fixed connection string of the emulator [ms-service-bus-emulator]; SAS_KEY_VALUE is no secret, it stands there as is
-# https://learn.microsoft.com/azure/service-bus-messaging/test-locally-with-service-bus-emulator
+# The fixed connection string of the emulator [ms-service-bus-emulator]; SAS_KEY_VALUE is no secret, it stands there
+# as is. https://learn.microsoft.com/azure/service-bus-messaging/test-locally-with-service-bus-emulator
 $emulatorConnection = 'Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;' +
     'SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;'
 

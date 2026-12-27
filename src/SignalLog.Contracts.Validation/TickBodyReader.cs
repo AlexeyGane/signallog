@@ -12,9 +12,9 @@ public static class TickBodyReader
     private static readonly JsonDocumentOptions Strict = new() { AllowDuplicateProperties = false };
 
     /// <summary>
-    /// The ticks of <paramref name="body"/>, which is not compressed. <paramref name="contentType"/> decides the format,
-    /// not the first character of the body: any other content type than the envelope's is read as one event, as every
-    /// message was before envelopes existed.
+    /// The ticks of <paramref name="body"/>, which is not compressed. <paramref name="contentType"/> decides the
+    /// format, not the first character of the body: any other content type than the envelope's is read as one event, as
+    /// every message was before envelopes existed.
     /// </summary>
     public static TickBody Read(ReadOnlyMemory<byte> body, string? contentType)
     {

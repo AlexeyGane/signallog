@@ -651,7 +651,8 @@ Describe 'Alerts on Service Bus (AB#112)' {
 Describe 'Limits of one run of the ingestion (AB#112)' {
     # A run that outlives the lock would write what another delivery writes too (ADR 0009, ADR 0026)
     It 'ends before the lock of the subscription' {
-        $call = [regex]::Match($environmentTemplate, "(?s)module ingestion 'modules/function-app.bicep' = \{.+?\n\}").Value
+        $call = [regex]::Match(
+            $environmentTemplate, "(?s)module ingestion 'modules/function-app.bicep' = \{.+?\n\}").Value
         $history = [timespan][regex]::Match($call, "'Persist__HistoryTimeLimit', value: '([\d:]+)'").Groups[1].Value
         $total = [timespan][regex]::Match($call, "'Persist__TotalTimeLimit', value: '([\d:]+)'").Groups[1].Value
         $lock = [System.Xml.XmlConvert]::ToTimeSpan(
@@ -1585,7 +1586,8 @@ Describe 'Live demo (AB#97)' {
         $functionApp | Should -Match '(?s)resource queueReceiver .+?scope: namespace::receiverQueue'
         $functionApp | Should -Match '(?s)resource queueSender .+?serviceBusDataSenderRoleId'
         $functionApp | Should -Match '(?s)resource queueReceiver .+?serviceBusDataReceiverRoleId'
-        # An empty queue and an empty topic resolve to the ID of the namespace: a switched-off queue assignment needs its own name
+        # An empty queue and an empty topic resolve to the ID of the namespace: a switched-off queue assignment needs its
+        # own name
         $functionApp | Should -Match "senderQueueId = empty\(serviceBusSenderQueue\) \? '\$\{namespace\.id\}/queues' : namespace::senderQueue\.id"
         $functionApp | Should -Match "receiverQueueId = empty\(serviceBusReceiverQueue\) \? '\$\{namespace\.id\}/queues' : namespace::receiverQueue\.id"
         $functionApp | Should -Match '(?s)resource queueSender .+?name: guid\(senderQueueId, site\.id'

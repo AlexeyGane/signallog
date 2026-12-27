@@ -7,16 +7,20 @@ using SignalLog.Contracts.Validation;
 
 namespace SignalLog.MessageReader;
 
-/// <summary>Turns messages into one <see cref="TickRow"/> per tick, with the code that the ingestion reads them with.</summary>
+/// <summary>
+/// Turns messages into one <see cref="TickRow"/> per tick, with the code that the ingestion reads them with.
+/// </summary>
 public static class TickRows
 {
-    // Far above the limit of the ingestion, because a body that was too large for it has to be shown too; only a body that
-    // would fill the memory is refused
+    // Far above the limit of the ingestion, because a body that was too large for it has to be shown too; only a body
+    // that would fill the memory is refused
     private const int MaxBodyBytes = 64 * 1024 * 1024;
 
     private const string Separator = "; ";
 
-    /// <summary>The ticks of <paramref name="message"/>; one row with the reason for a body that cannot be read.</summary>
+    /// <summary>
+    /// The ticks of <paramref name="message"/>; one row with the reason for a body that cannot be read.
+    /// </summary>
     public static IEnumerable<TickRow> Create(MessageSnapshot message)
     {
         ArgumentNullException.ThrowIfNull(message);

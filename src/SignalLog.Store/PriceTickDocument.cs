@@ -61,7 +61,9 @@ public sealed record PriceTickDocument
     /// </summary>
     public string? EnvelopeId { get; init; }
 
-    /// <summary>The document of <paramref name="tick"/>, which came in the message <paramref name="envelopeId"/>.</summary>
+    /// <summary>
+    /// The document of <paramref name="tick"/>, which came in the message <paramref name="envelopeId"/>.
+    /// </summary>
     public static PriceTickDocument From(CloudEvent<PriceTickData> tick, string envelopeId)
     {
         ArgumentNullException.ThrowIfNull(tick);

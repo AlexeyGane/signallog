@@ -212,8 +212,8 @@ module ingestion 'modules/function-app.bicep' = {
     tags: tags
     storageAccountName: storage.outputs.name
     insightsName: monitoring.outputs.insightsName
-    // One instance: one run takes up to 32 messages (host.json), and 5 ticks per second need less than one. With 10 the app ran
-    // on 2 to 5 instances, each billed, and the start of a new one held prices back. A higher rate needs a new
+    // One instance: one run takes up to 32 messages (host.json), and 5 ticks per second need less than one. With 10 the
+    // app ran on 2 to 5 instances, each billed, and the start of a new one held prices back. A higher rate needs a new
     // measurement: https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#ingestion-instances
     // [ms-functions-event-driven-scaling]: https://learn.microsoft.com/azure/azure-functions/event-driven-scaling
     maximumInstanceCount: 1
