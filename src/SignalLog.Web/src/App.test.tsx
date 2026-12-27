@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import type { BarSeries } from './contracts/bar-series-v1';
@@ -6,7 +6,15 @@ import type { PriceBar } from './contracts/bars-v1';
 import type { DemoApi } from './demoApi';
 import { barSeriesSample, barsSample, demoSpentSample, latestPricesSample } from './fixture';
 import type { ComparedLine } from './lines';
-import { heartbeatIntervalMilliseconds, lastReadDelayMilliseconds, pricePollMilliseconds } from './liveDemo';
+import {
+  firstAnswerMilliseconds,
+  firstPriceMilliseconds,
+  heartbeatIntervalMilliseconds,
+  lastReadDelayMilliseconds,
+  pauseNoticeMilliseconds,
+  pricePollMilliseconds,
+  waitNoticeMilliseconds,
+} from './liveDemo';
 import { QueryApiError, type QueryApi } from './queryApi';
 
 // Lightweight Charts draws on a canvas, which jsdom does not have; the chart has its own tests of its data (bars.ts)
@@ -79,8 +87,8 @@ describe('App', () => {
     render(<App api={fakeApi()} demoApi={fakeDemoApi()} />);
 
     const notice = await screen.findByRole('note');
-    expect(notice.textContent).toContain('The prices are frozen.');
-    expect(notice.textContent).toContain('No source has sent a price since 2026-12-17 09:15 UTC.');
+    expect(notice.textContent).toContain('The prices are not moving now.');
+    expect(notice.textContent).toContain('The last one arrived on 2026-12-17 at 09:15 UTC.');
   });
 
   it('shows no notice while the prices are fresh', async () => {
@@ -284,11 +292,21 @@ describe('App with the live demo', () => {
     };
   }
 
-  /** Starts the demo on the page and waits until it runs. */
+  /** Starts the demo on the page and waits until it runs; the sample prices are not new, so the page still waits. */
   async function startDemo() {
     fireEvent.click(await screen.findByRole('button', { name: 'Start live demo' }));
-    expect(await screen.findByText('The live demo is running.')).toBeDefined();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText('Waking up the live demo.')).toBeDefined();
   }
+
+  /** The texts of the event log, the oldest first, without their times. */
+  const logTexts = () =>
+    screen
+      .getAllByRole('listitem')
+      .map((item) => item.textContent.slice('00:00:00'.length))
+      .reverse();
 
   /** The sample prices with another price of TTF. */
   const pricesAt = (price: number, eventTimeUtc: string) => ({
@@ -459,7 +477,7 @@ describe('App with the live demo', () => {
     await startDemo();
     await vi.advanceTimersByTimeAsync(heartbeatIntervalMilliseconds);
     await vi.waitFor(() => {
-      expect(screen.queryByText('The live demo is running.')).toBeNull();
+      expect(logTexts().at(-1)).toBe('The live demo stopped before a new price arrived.');
     });
     const reads = api.getLatestPrices.mock.calls.length;
 
@@ -530,8 +548,7 @@ describe('App with the live demo', () => {
     const idleAfterSeconds = 60;
     const demoApi = runningDemoApi(idleAfterSeconds);
     render(<App api={fakeApi()} demoApi={demoApi} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Start live demo' }));
-    expect(await screen.findByText('The live demo is running.')).toBeDefined();
+    await startDemo();
 
     await vi.advanceTimersByTimeAsync(1.5 * idleAfterSeconds * 1000);
     expect(await screen.findByRole('button', { name: 'Resume live demo' })).toBeDefined();
@@ -541,7 +558,9 @@ describe('App with the live demo', () => {
     expect(demoApi.heartbeat).toHaveBeenCalledTimes(heartbeats);
 
     fireEvent.pointerMove(window);
-    expect(await screen.findByText('The live demo is running.')).toBeDefined();
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Resume live demo' })).toBeNull();
+    });
     await vi.waitFor(() => {
       expect(demoApi.heartbeat).toHaveBeenCalledTimes(heartbeats + 1);
     });
@@ -558,5 +577,152 @@ describe('App with the live demo', () => {
 
     expect(api.getLatestPrices).toHaveBeenCalledOnce();
     expect(demoApi.heartbeat).not.toHaveBeenCalled();
+  });
+
+  /** Lets the page run for a while, with its clock and its reads. */
+  const pass = (milliseconds: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(milliseconds);
+    });
+
+  it('waits for the first new price with a countdown, and says that the demo runs when it arrives', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = fakeApi();
+    render(<App api={api} demoApi={runningDemoApi()} />);
+    await startDemo();
+    const firstSeconds = firstPriceMilliseconds / 1000;
+    expect(screen.getByText(`First new price in about ${firstSeconds} s.`)).toBeDefined();
+
+    await pass(2 * pricePollMilliseconds);
+    expect(screen.queryByText('The live demo is running.')).toBeNull();
+
+    api.getLatestPrices.mockResolvedValue(pricesAt(38.5, '2026-12-17T09:15:40.000Z'));
+    await pass(pricePollMilliseconds);
+    expect(screen.getByText('The live demo is running.')).toBeDefined();
+    expect(logTexts()).toEqual([
+      'You started the live demo.',
+      expect.stringMatching(/^The first new price arrived after \d seconds\.$/),
+    ]);
+  });
+
+  it('keeps the spinner without a number when the first price comes later than the estimate', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<App api={fakeApi()} demoApi={runningDemoApi()} />);
+    await startDemo();
+
+    await pass(firstPriceMilliseconds + 1000);
+
+    expect(screen.getByText(/^This takes longer than usual\./)).toBeDefined();
+    expect(screen.queryByText(/in about/)).toBeNull();
+    expect(logTexts()).toEqual([
+      'You started the live demo.',
+      'The first price takes longer than usual. The page is still waiting.',
+    ]);
+  });
+
+  it('makes no request for the countdown and the event log, also when a read is slow', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = fakeApi();
+    const demoApi = runningDemoApi();
+    render(<App api={api} demoApi={demoApi} />);
+    await startDemo();
+    const reads = api.getLatestPrices.mock.calls.length;
+    // The slowest read measured on prod took 11 seconds
+    const slowMilliseconds = 11 * 1000;
+    api.getLatestPrices.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          setTimeout(() => {
+            resolve(latestPricesSample);
+          }, slowMilliseconds);
+        }),
+    );
+
+    await pass(pricePollMilliseconds + pauseNoticeMilliseconds + 1000);
+    expect(logTexts().at(-1)).toBe('The prices are slow to load. The page is still waiting.');
+    expect(screen.getByText(/^First new price in about \d+ s\.$/)).toBeDefined();
+    expect(api.getLatestPrices).toHaveBeenCalledTimes(reads + 1);
+
+    await pass(slowMilliseconds - pauseNoticeMilliseconds);
+    expect(logTexts().at(-1)).toBe('The prices loaded after 11 seconds.');
+    expect(demoApi.getStatus).toHaveBeenCalledOnce();
+    expect(demoApi.start).toHaveBeenCalledOnce();
+    expect(demoApi.heartbeat).not.toHaveBeenCalled();
+  });
+
+  it('does not cancel a slow read of the bars when a new minute starts', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = fakeApi();
+    render(<App api={api} demoApi={runningDemoApi()} />);
+    await startDemo();
+    let answer: (value: typeof barsSample) => void = () => undefined;
+    api.getBars.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: ttf }));
+    const signal = api.getBars.mock.calls[0]?.[2];
+
+    api.getLatestPrices.mockResolvedValue(pricesAt(38.6, '2026-12-17T09:16:10.000Z'));
+    await pass(2 * pricePollMilliseconds);
+    expect(api.getBars).toHaveBeenCalledOnce();
+    expect(signal?.aborted).toBe(false);
+
+    answer(barsSample);
+    await pass(0);
+    expect(screen.getByText('Chart of 3 bars')).toBeDefined();
+    expect(api.getBars).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('App when it opens', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Opens the page with prices that arrive after a time, and lets it run for another one. */
+  async function openFor(answerMilliseconds: number, milliseconds: number) {
+    vi.useFakeTimers();
+    const api = fakeApi();
+    api.getLatestPrices.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          setTimeout(() => {
+            resolve(latestPricesSample);
+          }, answerMilliseconds);
+        }),
+    );
+    render(<App api={api} demoApi={fakeDemoApi()} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(milliseconds);
+    });
+  }
+
+  it('shows no wait for a fast answer', async () => {
+    await openFor(waitNoticeMilliseconds / 2, waitNoticeMilliseconds / 4);
+    expect(screen.queryByText('Waking up the service.')).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2 * waitNoticeMilliseconds);
+    });
+    expect(screen.queryByText('Waking up the service.')).toBeNull();
+    expect(screen.getByRole('button', { name: ttf })).toBeDefined();
+  });
+
+  it('counts down to a slow answer', async () => {
+    await openFor(firstAnswerMilliseconds / 2, 2 * waitNoticeMilliseconds);
+
+    const secondsLeft = (firstAnswerMilliseconds - 2 * waitNoticeMilliseconds) / 1000;
+    expect(screen.getByRole('status').textContent).toBe('Waking up the service.');
+    expect(screen.getByText(`Answer in about ${secondsLeft} s.`)).toBeDefined();
+  });
+
+  it('says that it takes longer when the estimate runs out', async () => {
+    await openFor(2 * firstAnswerMilliseconds, firstAnswerMilliseconds + 1000);
+
+    expect(screen.getByRole('status').textContent).toMatch(/^This takes longer than usual\./);
+    expect(screen.queryByText(/in about/)).toBeNull();
   });
 });

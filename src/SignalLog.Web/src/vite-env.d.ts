@@ -17,4 +17,19 @@ interface ImportMetaEnv {
 
   /** Seconds from the end of the demo to the last read of the prices (.env). */
   readonly VITE_LAST_READ_DELAY_SECONDS: string;
+
+  /** Seconds that the first answer of the APIs is expected to take when the page opens (.env). */
+  readonly VITE_FIRST_ANSWER_SECONDS: string;
+
+  /** Seconds that the first new price is expected to take after the start of the demo (.env). */
+  readonly VITE_FIRST_PRICE_SECONDS: string;
+
+  /** Seconds before the page shows that it waits for the first answer (.env). */
+  readonly VITE_WAIT_NOTICE_SECONDS: string;
+
+  /** Seconds without an answer or a new price after which the event log says so (.env). */
+  readonly VITE_PAUSE_NOTICE_SECONDS: string;
+
+  /** Lines that the event log shows (.env). */
+  readonly VITE_LOG_LINES: string;
 }

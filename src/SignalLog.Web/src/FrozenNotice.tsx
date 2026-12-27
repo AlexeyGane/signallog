@@ -9,8 +9,8 @@ export function FrozenNotice({ newest }: { readonly newest: Date }) {
   const [date, time] = toUtcParts(newest);
   return (
     <aside className="notice" role="note">
-      <strong>The prices are frozen.</strong> They are synthetic prices from the replay adapter, not market prices. No
-      source has sent a price since {date} {time} UTC.
+      <strong>The prices are not moving now.</strong> The last one arrived on {date} at {time} UTC. They are synthetic
+      prices, not market prices.
     </aside>
   );
 }

@@ -64,11 +64,32 @@ describe('reduceMarketData', () => {
     expect(failed.prices).toMatchObject({ failure: 'a' });
     expect(failed.prices.value).not.toBeNull();
     expect(failed.bars).toEqual({ value: barsSample.bars, failure: 'b' });
-    expect(next.barsAttempt).toBe(failed.barsAttempt + 1);
-    expect(later.barsAttempt).toBe(next.barsAttempt);
-    expect(reduceMarketData(failedAgain, { type: 'pricesRead', prices: latestPricesSample.prices }).barsAttempt).toBe(
-      next.barsAttempt + 1,
-    );
+    expect(next.barsRequest).not.toBe(failed.barsRequest);
+    expect(later.barsRequest).toBe(next.barsRequest);
+    expect(
+      reduceMarketData(failedAgain, { type: 'pricesRead', prices: latestPricesSample.prices }).barsRequest,
+    ).not.toBe(next.barsRequest);
+  });
+});
+
+describe('the request of the bars', () => {
+  it('stays while the prices are in the same bar', () => {
+    const data = reduce(...opened);
+
+    expect(reduceMarketData(data, pricesRead(38.5, '2026-12-17T09:15:59.000Z')).barsRequest).toBe(data.barsRequest);
+  });
+
+  it('is not replaced when a new bar starts during the read, and follows once after the answer', () => {
+    const reading = reduce(...opened.slice(0, 2));
+    const nextMinute = reduceMarketData(reading, pricesRead(38.6, '2026-12-17T09:16:01.000Z'));
+    const answered = reduceMarketData(nextMinute, { type: 'barsRead', bars: barsSample.bars });
+    const answeredAgain = reduceMarketData(answered, { type: 'barsRead', bars: barsSample.bars });
+
+    expect(nextMinute.barsRequest).toBe(reading.barsRequest);
+    expect(answered.barsRequest).not.toBe(reading.barsRequest);
+    expect(answered.barsReading).toBe(true);
+    expect(answeredAgain.barsRequest).toBe(answered.barsRequest);
+    expect(answeredAgain.barsReading).toBe(false);
   });
 });
 

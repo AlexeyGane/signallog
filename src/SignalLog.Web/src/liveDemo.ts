@@ -39,6 +39,53 @@ export const lastReadDelayMilliseconds = readSeconds(
   import.meta.env.VITE_LAST_READ_DELAY_SECONDS,
 );
 
+/**
+ * How long the first answer of the APIs is expected to take when the page opens: VITE_FIRST_ANSWER_SECONDS in .env.
+ * See https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#demo-numbers.
+ */
+export const firstAnswerMilliseconds = readSeconds(
+  'VITE_FIRST_ANSWER_SECONDS',
+  import.meta.env.VITE_FIRST_ANSWER_SECONDS,
+);
+
+/**
+ * How long the first new price is expected to take after "Start live demo": VITE_FIRST_PRICE_SECONDS in .env.
+ * See https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#demo-numbers.
+ */
+export const firstPriceMilliseconds = readSeconds('VITE_FIRST_PRICE_SECONDS', import.meta.env.VITE_FIRST_PRICE_SECONDS);
+
+/**
+ * How long the page waits for the first answer before it shows the wait: VITE_WAIT_NOTICE_SECONDS in .env.
+ * See https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#demo-numbers.
+ */
+export const waitNoticeMilliseconds = readSeconds('VITE_WAIT_NOTICE_SECONDS', import.meta.env.VITE_WAIT_NOTICE_SECONDS);
+
+/**
+ * After how long without an answer, or without a new price while the demo runs, the event log says so:
+ * VITE_PAUSE_NOTICE_SECONDS in .env.
+ * See https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#demo-numbers.
+ */
+export const pauseNoticeMilliseconds = readSeconds(
+  'VITE_PAUSE_NOTICE_SECONDS',
+  import.meta.env.VITE_PAUSE_NOTICE_SECONDS,
+);
+
+/** The whole number of a setting; a value that is not a positive whole number stops the page at once. */
+export function readCount(name: string, value: string): number {
+  const count = Number(value);
+  if (!(Number.isInteger(count) && count > 0)) {
+    throw new Error(`${name} must be a positive whole number, but it is '${value}'.`);
+  }
+
+  return count;
+}
+
+/**
+ * How many lines the event log shows: VITE_LOG_LINES in .env.
+ * See https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#demo-numbers.
+ */
+export const logLines = readCount('VITE_LOG_LINES', import.meta.env.VITE_LOG_LINES);
+
 /** The events that count as the visitor being active. */
 export const activityEvents = ['pointermove', 'pointerdown', 'keydown', 'scroll', 'touchstart', 'wheel'] as const;
 
