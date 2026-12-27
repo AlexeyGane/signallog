@@ -1,0 +1,46 @@
+[
+  {
+    "sequenceNumber": 1,
+    "messageId": "message-1",
+    "enqueuedTimeUtc": "2026-12-27T09:15:02+00:00",
+    "deliveryCount": 1,
+    "contentType": "application/cloudevents-batch+json",
+    "contentEncoding": "gzip",
+    "deadLetterReason": "Not a signallog.price.tick.v1 event",
+    "deadLetterErrorDescription": "[1] /data/currency: ...",
+    "body": "H4sIAAAAAAAC/+2US28bIRSF/wtrAxfmlZmdpbpVlaSq0omSJuriDoNt0nkJGLdWlP8esN3suqqUdJEd4n4cjg5H3D8SN2m109aZcSAVEQzIgpg2LEGgaLIUaZLnDS2U1LTEVNBsDfpMSSwaEIF142yVDjzHFicflLjVU4f7MPP7KU6c2QzYdeOGTdYozbxRP9kuHvamj4AEmVMhKBQ1lJXIKpBMyOQuEC16VOPg9eBPajhNnVHog2H+4ILrI+TUVvcY5lvvJ1dxbvEX2xi/nZvZaXvSYGrs+bLTv/X+Ew6av1jjPZqBR8qi8o4f5Rw/OKbRMd8JdrovMnpCGwRjUEDTZl3KdZIVRZOkLeaYKF3KsgUNOi2SnAKsIS8QocESZFPQQ3bRN6keiRmct3Mf5D7H5L98WN2y+uMlO+YiA3mwQarkjKUiWxA123C52gd4dX0V5vNgopXLm+0fuD6mdbH8VoctvQvidUj72qu/BA4Ady/veW6G6ORq9fVi+Z08PS3+rSjyvShvXhQ92/H/b0ry3pTXbQpJBEvJG3wpP54BLZWnnX0GAAA="
+  },
+  {
+    "sequenceNumber": 2,
+    "messageId": "message-2",
+    "enqueuedTimeUtc": "2026-12-27T09:15:02+00:00",
+    "deliveryCount": 1,
+    "contentType": "application/cloudevents+json",
+    "contentEncoding": null,
+    "deadLetterReason": "Not a signallog.price.tick.v1 event",
+    "deadLetterErrorDescription": "/data/currency: ...",
+    "body": "eyJzcGVjdmVyc2lvbiI6IjEuMCIsImlkIjoiMDFhMWI1NGEtMzY2Yi03YzJlLTlhNDEtNWYwZThjMmE3YjA0Iiwic291cmNlIjoiL2FkYXB0ZXJzL3JlcGxheSIsInR5cGUiOiJzaWduYWxsb2cucHJpY2UudGljay52MSIsInRpbWUiOiIyMDI2LTExLTA3VDA5OjE1OjAyLjEyM1oiLCJkYXRhY29udGVudHR5cGUiOiJhcHBsaWNhdGlvbi9qc29uIiwiZGF0YXNjaGVtYSI6Imh0dHBzOi8vcmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbS9BbGV4ZXlHYW5lL3NpZ25hbGxvZy9tYWluL2NvbnRyYWN0cy9zY2hlbWFzL3ByaWNlLXRpY2svdjEuanNvbiIsInRyYWNlcGFyZW50IjoiMDAtNGJmOTJmMzU3N2IzNGRhNmEzY2U5MjlkMGUwZTQ3MzYtMDBmMDY3YWEwYmE5MDJiNy0wMSIsImRhdGEiOnsiaW5zdHJ1bWVudElkIjoiTkRFWC5URk0uMjAyNi0xMiIsInByaWNlIjozOC40MTUsImN1cnJlbmN5IjoiZXVybyIsInVuaXQiOiJNV2giLCJwcmljZVR5cGUiOiJMQVNUIiwiZXZlbnRUaW1lVXRjIjoiMjAyNi0xMS0wN1QwOToxNTowMi4wMDBaIiwic291cmNlS2luZCI6IlJFUExBWSJ9fQ=="
+  },
+  {
+    "sequenceNumber": 3,
+    "messageId": "message-3",
+    "enqueuedTimeUtc": "2026-12-27T09:15:02+00:00",
+    "deliveryCount": 1,
+    "contentType": "application/cloudevents+json",
+    "contentEncoding": null,
+    "deadLetterReason": "Not a signallog.price.tick.v1 event",
+    "deadLetterErrorDescription": "The body is not JSON",
+    "body": "bm90IGpzb24="
+  },
+  {
+    "sequenceNumber": 4,
+    "messageId": "message-4",
+    "enqueuedTimeUtc": "2026-12-27T09:15:02+00:00",
+    "deliveryCount": 1,
+    "contentType": "application/cloudevents-batch+json",
+    "contentEncoding": "gzip",
+    "deadLetterReason": "Not a signallog.price.tick.v1 event",
+    "deadLetterErrorDescription": "damaged",
+    "body": "bm90IGd6aXA="
+  }
+]
