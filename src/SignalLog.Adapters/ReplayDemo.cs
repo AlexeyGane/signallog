@@ -47,6 +47,10 @@ public sealed partial class ReplayDemo(
         // Locally the trace id is coloured by its value, the same colour as in the ingress window
         string traceId = LocalConsole.Highlight(result.TraceId);
         LogRun(_logger, result.Published, traceId, message.MessageId);
+        if (result.Rejected > 0)
+        {
+            LogRejected(_logger, result.Rejected, result.TraceId);
+        }
     }
 
     [LoggerMessage(
@@ -55,6 +59,13 @@ public sealed partial class ReplayDemo(
         Level = LogLevel.Information,
         Message = "Live demo published {Count} price ticks in trace {TraceId} for {Slot}")]
     private static partial void LogRun(ILogger logger, int count, string traceId, string slot);
+
+    [LoggerMessage(
+        EventId = LogEvents.TicksRejectedId,
+        EventName = LogEvents.TicksRejected,
+        Level = LogLevel.Warning,
+        Message = "The ingress rejected {Count} ticks of the live demo in trace {TraceId}: they break the contract")]
+    private static partial void LogRejected(ILogger logger, int count, string traceId);
 
     [LoggerMessage(
         EventId = LogEvents.ReplayDemoStoppedId,

@@ -48,6 +48,25 @@ public sealed class TickMessageBodyTests
         Assert.Equal(TickMessageBody.ComputeId(body), TickMessageBody.ComputeId(decompressed.Span));
     }
 
+    // The ingress compresses and the ingestion decompresses
+    [Theory]
+    [InlineData(ContentEncodings.Identity)]
+    [InlineData(ContentEncodings.Gzip)]
+    public void What_is_compressed_for_a_message_comes_back(string encoding)
+    {
+        byte[] body = "[{\"id\":1},{\"id\":2}]"u8.ToArray();
+
+        ReadOnlyMemory<byte> sent = TickMessageBody.Compress(body, encoding);
+
+        Assert.Equal(body, TickMessageBody.Decompress(sent, encoding, MaxBytes).ToArray());
+    }
+
+    [Fact]
+    public void Compressing_with_an_unknown_encoding_is_refused()
+    {
+        Assert.ThrowsAny<ArgumentException>(static () => TickMessageBody.Compress("{}"u8.ToArray(), "br"));
+    }
+
     [Theory]
     [InlineData(ContentEncodings.Identity)]
     [InlineData(ContentEncodings.Gzip)]

@@ -34,14 +34,31 @@ public static class TickBodyReader
         return mediaType.Trim().Equals(CloudEventMediaTypes.BatchJson, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static TickBody ReadEvent(ReadOnlyMemory<byte> body)
+    /// <summary>A body that holds one event.</summary>
+    public static CheckedTick ReadElement(ReadOnlyMemory<byte> body)
     {
-        CloudEvent<PriceTickData>? tick = ReadTick(body, out IReadOnlyList<string> errors);
-
-        return tick is null ? TickBody.Unreadable(errors) : new TickBody([tick], [], 0);
+        return ReadElement(body, 0);
     }
 
-    private static TickBody ReadEnvelope(ReadOnlyMemory<byte> body)
+    private static CheckedTick ReadElement(ReadOnlyMemory<byte> json, int index)
+    {
+        CloudEvent<PriceTickData>? tick = ReadTick(json, out IReadOnlyList<string> errors);
+
+        return new CheckedTick(index, json, tick, errors);
+    }
+
+    private static TickBody ReadEvent(ReadOnlyMemory<byte> body)
+    {
+        CheckedTick element = ReadElement(body);
+
+        return element.Tick is null ? TickBody.Unreadable(element.Errors) : new TickBody([element.Tick], [], 0);
+    }
+
+    /// <summary>
+    /// The elements of an envelope, each checked on its own; null, and the reason in <paramref name="error"/>, when
+    /// <paramref name="body"/> is no JSON array or an empty one.
+    /// </summary>
+    public static IReadOnlyList<CheckedTick>? ReadElements(ReadOnlyMemory<byte> body, out string? error)
     {
         List<ReadOnlyMemory<byte>> elements;
         try
@@ -50,34 +67,52 @@ public static class TickBodyReader
         }
         catch (JsonException exception)
         {
-            return TickBody.Unreadable([$"The envelope is not a JSON array of events: {exception.Message}"]);
+            error = $"The envelope is not a JSON array of events: {exception.Message}";
+
+            return null;
         }
 
         if (elements.Count == 0)
         {
-            return TickBody.Unreadable(["The envelope holds no event."]);
+            error = "The envelope holds no event.";
+
+            return null;
+        }
+
+        List<CheckedTick> ticks = new(elements.Count);
+        foreach (ReadOnlyMemory<byte> element in elements)
+        {
+            ticks.Add(ReadElement(element, ticks.Count));
+        }
+
+        error = null;
+
+        return ticks;
+    }
+
+    private static TickBody ReadEnvelope(ReadOnlyMemory<byte> body)
+    {
+        IReadOnlyList<CheckedTick>? elements = ReadElements(body, out string? error);
+        if (elements is null)
+        {
+            return TickBody.Unreadable([error!]);
         }
 
         List<CloudEvent<PriceTickData>> ticks = new(elements.Count);
         List<string> errors = [];
-        int invalidTicks = 0;
         int unreported = 0;
-        for (int index = 0; index < elements.Count; index++)
+        foreach (CheckedTick element in elements)
         {
-            CloudEvent<PriceTickData>? tick = ReadTick(elements[index], out IReadOnlyList<string> tickErrors);
-            if (tick is not null)
+            if (element.Tick is not null)
             {
-                ticks.Add(tick);
-
-                continue;
+                ticks.Add(element.Tick);
             }
 
-            invalidTicks++;
-            foreach (string error in tickErrors)
+            foreach (string tickError in element.Errors)
             {
                 if (errors.Count < PriceTickContract.MaxReportedErrors)
                 {
-                    errors.Add($"[{index}] {error}");
+                    errors.Add($"[{element.Index}] {tickError}");
                 }
                 else
                 {
@@ -91,7 +126,7 @@ public static class TickBodyReader
             errors.Add($"... and {unreported} more.");
         }
 
-        return new TickBody(ticks, errors, invalidTicks);
+        return new TickBody(ticks, errors, elements.Count - ticks.Count);
     }
 
     // The bytes of each element as they stand in the body, without a copy: the contract check parses them again and

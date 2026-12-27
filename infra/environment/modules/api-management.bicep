@@ -19,6 +19,13 @@ param publisherEmail string
 @description('Name of the global schema of a tick, which validate-content uses.')
 param schemaName string
 
+@description('Name of the global schema of an envelope of ticks, which validate-content uses.')
+param envelopeSchemaName string
+
+@description('The most ticks of one envelope, the same number that the adapters get.')
+@minValue(1)
+param envelopeMaxTicks int
+
 resource service 'Microsoft.ApiManagement/service@2024-05-01' = {
   name: name
   location: location
@@ -44,6 +51,20 @@ resource schema 'Microsoft.ApiManagement/service/schemas@2024-05-01' = {
     schemaType: 'json'
     description: 'signallog.price.tick.v1, contracts/schemas/price-tick/v1.json (ADR 0012).'
     document: loadJsonContent('../../../contracts/schemas/price-tick/v1.json')
+  }
+}
+
+// The shape of an envelope only, a list of 1 to envelopeMaxTicks events: with the schema of a tick for each event, one
+// bad tick would refuse its neighbours (ADR 0026). The ingress checks the ticks one by one (ADR 0010 revision 3)
+resource envelopeSchema 'Microsoft.ApiManagement/service/schemas@2024-05-01' = {
+  parent: service
+  name: envelopeSchemaName
+  properties: {
+    schemaType: 'json'
+    description: 'An envelope of ticks, contracts/schemas/price-tick-envelope/v1.json (ADR 0012).'
+    document: union(loadJsonContent('../../../contracts/schemas/price-tick-envelope/v1.json'), {
+      maxItems: envelopeMaxTicks
+    })
   }
 }
 

@@ -86,6 +86,54 @@ account every 5 minutes; that request belongs to the first trace, so its duratio
 
 The spans of Service Bus are experimental in the Azure SDK, so their names can change with a version.
 
+### Run the load of the demo modes
+
+The rate of the live demo is `SIGNALLOG_DEMO_TICKS_PER_SECOND` in `SignalLog.AppHost/Properties/launchSettings.json`: 5
+as in Azure, 25 for the realistic mode and 80 for the mean of the peak mode (ADR 0026). Do not commit another value.
+
+1. Change the value, start the AppHost with F5 and press **Start live demo** on `http://localhost:5173`. Check in the
+   address bar that it is the local page, and that `src/SignalLog.Web/.env.development.local` does not exist: with that
+   file the local page starts the demo of prod.
+2. Let the demo run for three minutes and move the pointer now and then: without activity it stops after a minute.
+3. Take one full minute of it in UTC, from the second minute on, and wait until ten seconds after its end. Open the Data
+   Explorer of the emulator, `https://localhost:8081/_explorer/index.html`, database `signallog`, container `price-ticks`,
+   and run this with your minute:
+
+   ```sql
+   SELECT VALUE COUNT(1)
+   FROM c
+   WHERE c.eventTimeUtc >= '2026-12-28T12:01:00.000Z' AND c.eventTimeUtc < '2026-12-28T12:02:00.000Z'
+   ```
+
+   The demo sends 60 times the rate, and the timer of the adapter 12 more. A smaller number means that ticks are lost or
+   still wait. A larger one means that a tick was created twice, because a tick that is only delivered twice keeps its ID
+   and is stored once.
+
+   | Ticks per second | Ticks of a minute | Ticks per envelope |
+   | --- | --- | --- |
+   | 5 | 312 | 2 |
+   | 25 | 1,512 | 7 |
+   | 80 | 4,812 | 20 |
+
+4. Look at the queue while the demo runs. Copy the connection string of the resource `servicebus` from the dashboard:
+
+   ```powershell
+   $env:SIGNALLOG_SERVICEBUS_CONNECTION = '<connection string>'
+   ./eng/messages/Get-TickMessage.ps1 -Environment Local -Queue Active | Measure-Object
+   ./eng/messages/Get-TickMessage.ps1 -Environment Local | Measure-Object
+   ```
+
+   The first number is that of the waiting ticks and must not grow from call to call. The second is that of the
+   dead-letter queue and must be 0.
+5. Read the request units in the dashboard: **Traces**, resource `adapters`, a trace of the demo, one `PersistTick`. Its
+   spans on `price-ticks` divided by the ticks of the run are the RU per tick of the history; those on `latest-prices`
+   are paid once per instrument and run.
+
+The emulators do not show everything. There is no API Management, so its policy, its schema of the envelope and its
+limits are not tested. The Service Bus emulator has no credits, so it never slows down. The Cosmos DB emulator is no
+measure of time or of throttling. The function apps run on your machine and not on 512 MB. Alerts and managed identities
+exist only in Azure.
+
 ### When something does not start
 
 | What you see | Reason and fix |
@@ -248,7 +296,7 @@ from <n> documents in <n> partitions for <n> RU`.
 
 The live demo runs locally too: `POST http://localhost:7074/v1/demo/start` takes the lease in the container `demo` and
 schedules the first slot on the queue `replay-demo` of the emulator, and the function `ReplayDemo` of the adapter
-publishes 5 ticks per second (`Demo__TicksPerSecond` of the adapter, at most 10) until the lease ends 3 minutes after
+publishes 5 ticks per second (`Demo__TicksPerSecond` of the adapter, at most 80), packed into envelopes, until the lease ends 3 minutes after
 the last start or heartbeat. The timer of the replay adapter runs locally as well and adds 2 ticks every 10 seconds.
 `GET http://localhost:7074/v1/demo/status` shows the lease and the quota left today. Locally the page stops its heartbeats
 after 1 minute without activity (`Demo__IdleMinutes` in `local.settings.example.json`; 5 in Azure), so the end of an
@@ -313,7 +361,7 @@ while waiting for start call` instead. Continue, or clear
 ## Integration tests
 
 `tests/SignalLog.Ingress.IntegrationTests` sends ticks through the ingress code to the Service Bus emulator and
-receives them from the subscription `persist`; it also checks that a tick sent twice is delivered
+receives them from the subscription `persist`; it also checks that a tick and an envelope sent twice are delivered
 once. The tests skip themselves unless the environment variable `SIGNALLOG_SERVICEBUS_CONNECTION` holds a connection
 string, so CI, which has no broker, reports them as skipped:
 

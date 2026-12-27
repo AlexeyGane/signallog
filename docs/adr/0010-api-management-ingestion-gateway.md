@@ -2,15 +2,17 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-11-05 (revision 1, 2026-11-29; revision 2, 2026-12-11) |
+| Status | Accepted 2026-11-05 (revision 1, 2026-11-29; revision 2, 2026-12-11; revision 3, 2026-12-28) |
 | Date | 2026-10-18 (revised same day after tier verification) |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
-| Related | [0000](0000-cost-optimization-strategy.md), [0005](0005-identity-and-access.md), [0006](0006-compute-hosting.md), [0009](0009-event-driven-ingestion.md), [0012](0012-message-contract-and-versioning.md) |
+| Related | [0000](0000-cost-optimization-strategy.md), [0005](0005-identity-and-access.md), [0006](0006-compute-hosting.md), [0009](0009-event-driven-ingestion.md), [0012](0012-message-contract-and-versioning.md), [0026](0026-market-activity-model-and-load-targets.md) |
 | Traces to | NFR-SEC-01, NFR-SEC-04 (input validation at the boundary), C4 L2: Ingestion Gateway, Ingress Function |
 
 **Revision 1** (2026-11-29): the decision is unchanged. The ingress function also checks every tick against the JSON Schema the gateway uses, so the local path, which has no API Management, refuses what the gateway would refuse, and a call that bypasses the gateway in Azure cannot put a malformed tick on the topic ([Ingress function](#ingress-function-revision-1)). Authentication stays with the gateway and App Service authentication; it is tested against API Management in Azure.
 
 **Revision 2** (2026-12-11): the decision is unchanged. The revision records how the environment template deploys the gateway, how its policy is written, how a tick keeps its trace through the gateway, and how the replay adapter is turned on for a test ([The gateway in Azure](#gateway-in-azure-revision-2)).
+
+**Revision 3** (2026-12-28, AB#112): the decision is unchanged. The route takes an envelope of ticks next to one tick. The gateway checks the shape, the size and the number of ticks of an envelope, and the ingress checks each tick ([An envelope of ticks](#envelope-revision-3)).
 
 ## Context and Problem Statement
 
@@ -94,6 +96,26 @@ Adapter ──(MI token, app role Prices.Publish)──► APIM Consumption
 - **Trace.** An adapter sends the `traceparent` of the tick as an HTTP header too, not only in the body. `HttpClient` adds its own trace context only to a request that has none[^dotnet-diagnostics-handler], so the header is the one of the tick. The gateway passes the other headers to the ingress, whose request joins the trace of the tick; `Send-TestTick.ps1` fails when the request of the ingress isn't in that trace.
 - **Replay adapter.** The template keeps the function `ReplayAdapter` disabled (`AzureWebJobs.ReplayAdapter.Disabled`), so it costs nothing while nobody watches ([0000](0000-cost-optimization-strategy.md)). `eng/azure/Set-ReplayAdapter.ps1` turns it on for a number of minutes and then off; changing the app setting restarts the app[^ms-functions-disable], and the next deployment turns it off too. On, it publishes 6 ticks a minute, 8,640 a day: far below the 1 million operations a month that the Consumption tier includes.
 
+<a id="envelope-revision-3"></a>
+
+### An envelope of ticks (revision 3)
+
+An adapter collects ticks for a quarter of a second and sends them in one request ([0026](0026-market-activity-model-and-load-targets.md#packing)). The route stays `POST /v1/ticks`; the content type tells the two forms apart.
+
+| | One tick | Envelope |
+|---|---|---|
+| Content type | `application/cloudevents+json` | `application/cloudevents-batch+json` |
+| The gateway checks | The tick, against `price-tick/v1.json` | A list of 1 to 100 objects, against `price-tick-envelope/v1.json` |
+| The ingress checks | The same schema again | Each tick, against `price-tick/v1.json` |
+| A bad tick | HTTP 400, nothing is sent | HTTP 202; the good ticks go on, and the bad one goes to the dead-letter queue with its reason ([0009](0009-event-driven-ingestion.md#envelopes)) |
+| A body that is not JSON, no list, or empty | HTTP 400 | HTTP 400 |
+| Answer | HTTP 202 without a body | HTTP 202 with `{"accepted": 7, "rejected": 1}` |
+
+- **Why the gateway does not check the ticks of an envelope.** `validate-content` accepts or refuses a body as a whole. With the schema of a tick inside, one bad tick would refuse up to 99 good ones, which [0026](0026-market-activity-model-and-load-targets.md#packing) rules out, and the reason would name only the first errors. The adapter would also repeat the request without a chance of success.
+- **Why HTTP 202 for an envelope with a bad tick.** The ingress has taken charge of every tick, good or bad, so there is nothing to send again. The adapter logs a warning with the number of rejected ticks and counts them in a metric.
+- **Two numbers, one place.** `envelopeMaxTicks` (100) in `main.bicep` is `maxItems` of the schema in the gateway and `Demo__EnvelopeMaxTicks` of the adapters. `maxRequestBytes` (65,536) is `max-size` of the policy. It can rise to 102,400 bytes without a change of the ingestion, which refuses larger bodies; that is a limit of ours and not of the gateway, which allows 4 MB.[^ms-apim-validate-content]
+- **Open point: a schema whose root is a list.** The page on `validate-content` neither promises nor excludes it.[^ms-apim-validate-content] `Send-TestTick.ps1` checks it on every run: a body that is no list must get HTTP 400 from the gateway, and an envelope with one tick HTTP 202. It runs after the deployment and before the first demo.
+
 ### Consequences
 
 - Good, because there is no fixed gateway charge; Consumption includes the first 1 million operations per month[^ms-apim-pricing] (to re-check with [0000](0000-cost-optimization-strategy.md)).
@@ -105,6 +127,7 @@ Adapter ──(MI token, app role Prices.Publish)──► APIM Consumption
 ### Confirmation
 
 - Contract test: an invalid payload is rejected with HTTP 400 and never appears in Service Bus, both by the gateway in Azure and by the ingress function alone (unit tests and the integration tests against the Service Bus emulator).
+- An envelope with a bad tick is accepted, its good ticks are sent, and the bad one travels apart (unit tests and the integration test against the Service Bus emulator).
 - A call without the `Prices.Publish` role is rejected with HTTP 401 or HTTP 403.
 - A direct call to the ingress function without APIM's token is rejected with HTTP 401.
 

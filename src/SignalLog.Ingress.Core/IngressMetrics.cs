@@ -11,11 +11,18 @@ public sealed class IngressMetrics
     /// <summary>Name of the meter.</summary>
     public const string MeterName = "SignalLog.Ingress";
 
-    /// <summary>Requests that the ingress answered, by <see cref="OutcomeTag"/>.</summary>
+    /// <summary>Ticks of the requests that the ingress answered, by <see cref="OutcomeTag"/>.</summary>
     public const string TicksName = "signallog.ingress.ticks";
 
-    /// <summary>Tag with the outcome, one of the names of <see cref="IngressOutcome"/>.</summary>
+    /// <summary>
+    /// Tag with the outcome: one of the names of <see cref="IngressOutcome"/>, or <see cref="Rejected"/>.
+    /// </summary>
     public const string OutcomeTag = "outcome";
+
+    /// <summary>
+    /// Outcome of a bad tick in an accepted envelope, which goes to the dead-letter queue (ADR 0009).
+    /// </summary>
+    public const string Rejected = "Rejected";
 
     private readonly Counter<long> _ticks;
 
@@ -28,9 +35,30 @@ public sealed class IngressMetrics
         _ticks = meter.CreateCounter<long>(TicksName, "{tick}", "Ticks that the ingress accepted or refused.");
     }
 
-    /// <summary>Counts one answered request.</summary>
-    public void Record(IngressOutcome outcome)
+    /// <summary>
+    /// Counts the ticks of one answered request. A refused request counts as one, because nobody knows how many ticks
+    /// it holds.
+    /// </summary>
+    public void Record(IngressResult result)
     {
-        _ticks.Add(1, new KeyValuePair<string, object?>(OutcomeTag, outcome.ToString()));
+        ArgumentNullException.ThrowIfNull(result);
+
+        if (result.Outcome != IngressOutcome.Accepted)
+        {
+            Record(result.Outcome.ToString(), 1);
+
+            return;
+        }
+
+        Record(nameof(IngressOutcome.Accepted), result.AcceptedTicks);
+        Record(Rejected, result.RejectedTicks);
+    }
+
+    private void Record(string outcome, int count)
+    {
+        if (count > 0)
+        {
+            _ticks.Add(count, new KeyValuePair<string, object?>(OutcomeTag, outcome));
+        }
     }
 }

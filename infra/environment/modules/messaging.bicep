@@ -35,7 +35,8 @@ resource priceTicks 'Microsoft.ServiceBus/namespaces/topics@2024-01-01' = {
   parent: namespace
   name: 'price-ticks'
   properties: {
-    // The ingress sets MessageId to the event id, so a retried send within 10 minutes is dropped (ADR 0009)
+    // The ingress sets MessageId to the event id of one tick, or to the hash of an envelope, so a retried send within
+    // 10 minutes is dropped (ADR 0009, Envelopes)
     requiresDuplicateDetection: true
     duplicateDetectionHistoryTimeWindow: 'PT10M'
     // A tick that no consumer took within a week is of no use any more
@@ -56,8 +57,8 @@ resource priceTickSubscriptions 'Microsoft.ServiceBus/namespaces/topics/subscrip
   }
 ]
 
-// The scheduled messages that run the replay adapter while the live demo runs, one per slot, Demo__SlotLength (ADR 0024).
-// The message ID names the slot, so duplicate detection keeps one message per slot whoever schedules it
+// The scheduled messages that run the replay adapter while the live demo runs, one per slot, Demo__SlotLength (ADR
+// 0024). The message ID names the slot, so duplicate detection keeps one message per slot whoever schedules it
 resource replayDemo 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
   parent: namespace
   name: 'replay-demo'

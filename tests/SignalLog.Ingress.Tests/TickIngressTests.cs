@@ -1,7 +1,10 @@
 using System.Text;
 
+using Azure.Messaging.ServiceBus;
+
+using Microsoft.Extensions.Options;
+
 using SignalLog.Contracts;
-using SignalLog.Contracts.Validation;
 using SignalLog.Ingress.Core;
 
 namespace SignalLog.Ingress.Tests;
@@ -21,11 +24,10 @@ public sealed class TickIngressTests
         IngressResult result = await HandleAsync(sender, MediaType, body);
 
         Assert.Equal(IngressOutcome.Accepted, result.Outcome);
-        AcceptedTick sent = Assert.Single(sender.Sent);
-        Assert.Same(sent, result.Tick);
-        Assert.Equal(tick.Id, sent.Id);
-        Assert.Equal(PriceTickEvents.EventType, sent.Type);
-        Assert.Equal(Ticks.TraceParent, sent.TraceParent);
+        Assert.False(result.IsEnvelope);
+        Assert.Equal(tick, Assert.Single(result.Ticks).Tick);
+        ServiceBusMessage sent = Assert.Single(sender.Sent);
+        Assert.Equal(tick.Id, sent.MessageId);
         Assert.Equal(body, sent.Body.ToArray());
     }
 
@@ -35,7 +37,7 @@ public sealed class TickIngressTests
     public async Task The_contract_samples_are_accepted_with_their_unknown_fields(string sample)
     {
         FakeTickSender sender = new();
-        byte[] body = Ticks.Sample(sample);
+        byte[] body = Ticks.Sample("price-tick", sample);
 
         IngressResult result = await HandleAsync(sender, MediaType, body);
 
@@ -61,8 +63,8 @@ public sealed class TickIngressTests
     [InlineData("")]
     [InlineData("application/json")]
     [InlineData("text/plain")]
-    [InlineData("application/cloudevents-batch+json")]
     [InlineData("application/cloudevents+json; charset=utf-16")]
+    [InlineData("application/cloudevents-batch+json; charset=utf-16")]
     public async Task Another_media_type_is_refused_and_nothing_is_sent(string? contentType)
     {
         FakeTickSender sender = new();
@@ -70,7 +72,7 @@ public sealed class TickIngressTests
         IngressResult result = await HandleAsync(sender, contentType, Ticks.Serialize(Ticks.NewEvent()));
 
         Assert.Equal(IngressOutcome.UnsupportedMediaType, result.Outcome);
-        Assert.Null(result.Tick);
+        Assert.Empty(result.Ticks);
         Assert.Empty(sender.Sent);
     }
 
@@ -95,7 +97,7 @@ public sealed class TickIngressTests
 
         Assert.Equal(IngressOutcome.Invalid, result.Outcome);
         Assert.NotEmpty(result.Errors);
-        Assert.Null(result.Tick);
+        Assert.Empty(result.Ticks);
         Assert.Empty(sender.Sent);
     }
 
@@ -112,8 +114,68 @@ public sealed class TickIngressTests
 
         Assert.Equal(IngressOutcome.Invalid, result.Outcome);
         Assert.NotEmpty(result.Errors);
-        Assert.Null(result.Tick);
+        Assert.Empty(result.Ticks);
         Assert.Empty(sender.Sent);
+    }
+
+    [Fact]
+    public async Task The_envelope_sample_is_accepted_as_one_message()
+    {
+        FakeTickSender sender = new();
+        byte[] body = Ticks.Sample("price-tick-envelope", "valid-two-ticks.json");
+
+        IngressResult result = await HandleAsync(sender, CloudEventMediaTypes.BatchJson, body);
+
+        Assert.Equal(IngressOutcome.Accepted, result.Outcome);
+        Assert.True(result.IsEnvelope);
+        Assert.Equal(2, result.AcceptedTicks);
+        Assert.Equal(0, result.RejectedTicks);
+        Assert.Single(sender.Sent);
+    }
+
+    // ADR 0026: one bad tick does not refuse its neighbours; the ingestion dead-letters it with its reason
+    [Fact]
+    public async Task A_bad_tick_of_an_envelope_is_sent_apart_and_counted()
+    {
+        FakeTickSender sender = new();
+        byte[] good = Ticks.Serialize(Ticks.NewEvent());
+        byte[] bad = Ticks.Mutate(good, "data.price", "\"38.415\"");
+
+        IngressResult result = await HandleAsync(sender, CloudEventMediaTypes.BatchJson, Ticks.Envelope(good, bad));
+
+        Assert.Equal(IngressOutcome.Accepted, result.Outcome);
+        Assert.Equal(1, result.AcceptedTicks);
+        Assert.Equal(1, result.RejectedTicks);
+        Assert.NotEmpty(result.Ticks[1].Errors);
+        Assert.Equal(2, sender.Sent.Count);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("[{")]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    public async Task A_body_that_is_no_envelope_is_refused_and_nothing_is_sent(string json)
+    {
+        FakeTickSender sender = new();
+
+        IngressResult result =
+            await HandleAsync(sender, CloudEventMediaTypes.BatchJson, Encoding.UTF8.GetBytes(json));
+
+        Assert.Equal(IngressOutcome.Invalid, result.Outcome);
+        Assert.True(result.IsEnvelope);
+        Assert.Single(result.Errors);
+        Assert.Empty(sender.Sent);
+    }
+
+    [Theory]
+    [InlineData(ContentEncodings.Gzip, true)]
+    [InlineData(ContentEncodings.Identity, true)]
+    [InlineData("GZIP", false)]
+    [InlineData("br", false)]
+    public void Only_the_encodings_that_the_ingestion_reads_are_valid(string encoding, bool valid)
+    {
+        Assert.Equal(valid, new EnvelopeOptions { EnvelopeEncoding = encoding }.HasValidEnvelopeEncoding());
     }
 
     [Fact]
@@ -129,6 +191,7 @@ public sealed class TickIngressTests
     // The handler under test with the cancellation token of the running test
     private static Task<IngressResult> HandleAsync(FakeTickSender sender, string? contentType, byte[] body)
     {
-        return new TickIngressHandler(sender).HandleAsync(contentType, body, TestContext.Current.CancellationToken);
+        return new TickIngressHandler(sender, Options.Create(new EnvelopeOptions()))
+            .HandleAsync(contentType, Ticks.TraceParent, body, TestContext.Current.CancellationToken);
     }
 }

@@ -48,6 +48,9 @@ _ = builder
     .WithCosmosDb(cosmos)
     .WithEnvironment(AppSettingNames.IngressBaseAddress, $"{ingress.GetEndpoint("http")}/")
     .WithEnvironment(AppSettingNames.ReplayAdapterSchedule, LocalValues.ReplayAdapterSchedule)
+    .WithEnvironment(
+        AppSettingNames.DemoTicksPerSecond,
+        builder.Configuration[LocalValues.DemoTicksPerSecondVariable] ?? LocalValues.DefaultDemoTicksPerSecond)
     .WaitFor(ingress);
 
 // Reads the prices and the bars, and keeps the state of the live demo

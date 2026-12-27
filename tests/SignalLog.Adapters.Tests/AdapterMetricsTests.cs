@@ -12,10 +12,26 @@ public sealed class AdapterMetricsTests
         using MetricRecorder recorder = new();
         AdapterMetrics metrics = new(recorder);
 
-        metrics.RecordPublished(2);
+        metrics.RecordPublished(accepted: 2, rejected: 0);
 
         Assert.Equal(
             new MetricRecorder.Measured("signallog.adapter.ticks", 2, string.Empty),
             Assert.Single(recorder.Measurements));
+    }
+
+    [Fact]
+    public void Rejected_ticks_have_a_count_of_their_own()
+    {
+        using MetricRecorder recorder = new();
+        AdapterMetrics metrics = new(recorder);
+
+        metrics.RecordPublished(accepted: 6, rejected: 1);
+
+        Assert.Equal(
+            [
+                new MetricRecorder.Measured("signallog.adapter.ticks", 6, string.Empty),
+                new MetricRecorder.Measured("signallog.adapter.rejected_ticks", 1, string.Empty),
+            ],
+            recorder.Measurements);
     }
 }

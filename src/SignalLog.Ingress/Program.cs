@@ -4,6 +4,7 @@ using Microsoft.Azure.Functions.Worker.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+using SignalLog.Contracts;
 using SignalLog.Ingress;
 using SignalLog.Ingress.Core;
 using SignalLog.Messaging;
@@ -24,6 +25,16 @@ builder.Services.AddServiceBusClient(builder.Configuration, AppSettings.ServiceB
 
 builder.Services.AddSingleton(static s => s.GetRequiredService<ServiceBusClient>().CreateSender(TickMessages.Topic));
 builder.Services.AddSingleton<ITickSender, ServiceBusTickSender>();
+
+const string envelopeEncoding = $"{AppSettings.Ingress}__{nameof(EnvelopeOptions.EnvelopeEncoding)}";
+const string encodingMessage =
+    $"The app setting {envelopeEncoding} must be {ContentEncodings.Gzip} or {ContentEncodings.Identity}.";
+
+builder.Services
+    .AddOptions<EnvelopeOptions>()
+    .BindConfiguration(AppSettings.Ingress)
+    .Validate(static options => options.HasValidEnvelopeEncoding(), encodingMessage)
+    .ValidateOnStart();
 builder.Services.AddSingleton<TickIngressHandler>();
 builder.Services.AddSingleton<IngressMetrics>();
 

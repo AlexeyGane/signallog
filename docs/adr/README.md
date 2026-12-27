@@ -38,7 +38,7 @@ Tables written before 2026-11-04 (ADR 0001, 0003, 0008) carry a note that they p
 | [0006](0006-compute-hosting.md) | Compute and hosting model | Accepted (revision) | ADR-006 + ADR-007 (merged) |
 | [0007](0007-observability.md) | Observability platform | Accepted (revision 1) | ADR-008 |
 | [0008](0008-data-storage.md) | Operational data store | Proposed (revision 2) | ADR-009 |
-| [0009](0009-event-driven-ingestion.md) | Event-driven ingestion via Azure Service Bus | Accepted (revision 1) | new |
+| [0009](0009-event-driven-ingestion.md) | Event-driven ingestion via Azure Service Bus | Accepted (revision 2) | new |
 | [0010](0010-api-management-ingestion-gateway.md) | API Management in the ingestion path | Accepted | new |
 | [0011](0011-market-data-sourcing-and-licensing.md) | Market data sourcing and licensing | Accepted | new |
 | [0012](0012-message-contract-and-versioning.md) | Message contract and versioning | Accepted | new |
@@ -55,7 +55,7 @@ Tables written before 2026-11-04 (ADR 0001, 0003, 0008) carry a note that they p
 | [0023](0023-deployment-pipelines.md) | Deployment pipelines: the infrastructure and the code of each part apart | Accepted (revision 3) | new |
 | [0024](0024-public-demo-and-cost-guard.md) | Public demo, fault injection and cost guard | Accepted (revision 6) | new (supersedes 0005 and 0015 in part) |
 | [0025](0025-reference-data-and-market-calendars.md) | Reference data store and market calendars | Accepted (revision 1) | new |
-| [0026](0026-market-activity-model-and-load-targets.md) | Market activity model and load targets | Accepted (revision 1) | new |
+| [0026](0026-market-activity-model-and-load-targets.md) | Market activity model and load targets | Accepted (revision 2) | new |
 | [0027](0027-agent-branches-and-local-folders.md) | Where a change is made: agent branches on GitHub and one local folder per story | Accepted | new |
 | [0028](0028-local-orchestration-with-aspire.md) | Local orchestration with Aspire | Accepted | new |
 

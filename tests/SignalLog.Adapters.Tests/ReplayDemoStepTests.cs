@@ -20,10 +20,13 @@ public sealed class ReplayDemoStepTests
     private static readonly int SlotSeconds = (int)Slot.TotalSeconds;
 
     [Theory]
-    [InlineData(1)]
-    [InlineData(ReplayDemoOptions.DefaultTicksPerSecond)]
-    [InlineData(ReplayDemoOptions.MaxTicksPerSecond)]
-    public async Task While_the_lease_lasts_it_schedules_the_next_slot_and_sends_the_ticks_of_the_slot(int rate)
+    [InlineData(1, 1)]
+    [InlineData(ReplayDemoOptions.DefaultTicksPerSecond, 2)]
+    [InlineData(25, 7)]
+    [InlineData(ReplayDemoOptions.MaxTicksPerSecond, 20)]
+    public async Task While_the_lease_lasts_it_schedules_the_next_slot_and_sends_the_ticks_of_the_slot(
+        int rate,
+        int ticksPerEnvelope)
     {
         SkippingTimeProvider time = new(SlotStart);
         RecordingScheduler scheduler = new();
@@ -36,14 +39,71 @@ public sealed class ReplayDemoStepTests
         Assert.Equal(rate * SlotSeconds, result.Published);
         Assert.Equal([SlotStart + Slot], scheduler.Slots);
 
-        // Every tick has its own event time, is sent at that time, and the products take turns
+        // The ticks of 250 ms travel together; only the last envelope of the slot may hold fewer (ADR 0026)
+        Assert.All(publisher.Envelopes.SkipLast(1), count => Assert.Equal(ticksPerEnvelope, count));
+        Assert.InRange(publisher.Envelopes[^1], 1, ticksPerEnvelope);
+
+        // Every tick has its own event time, waits no longer than the interval, and the products take turns
         Assert.Equal(rate * SlotSeconds, publisher.Sent.Select(static tick => tick.EventTime).Distinct().Count());
-        Assert.All(publisher.Sent, static tick => Assert.Equal(tick.EventTime, tick.SentAt));
+        Assert.All(publisher.Sent, static tick => Assert.InRange(
+            tick.SentAt - tick.EventTime, TimeSpan.Zero, ReplayDemoOptions.DefaultEnvelopeInterval));
         Assert.All(publisher.Sent, static tick => Assert.InRange(tick.EventTime, SlotStart, SlotStart + Slot));
         IEnumerable<KeyValuePair<string, int>> perInstrument =
             publisher.Sent.CountBy(static tick => tick.InstrumentId);
         int half = rate * SlotSeconds / 2;
         Assert.Equal([half, half], perInstrument.Select(static count => count.Value));
+    }
+
+    // A zero interval is the way of the demo before the envelopes, to compare the cost of a tick
+    [Fact]
+    public async Task Without_an_interval_every_tick_travels_alone_at_the_time_of_its_event()
+    {
+        SkippingTimeProvider time = new(SlotStart);
+        RecordingPublisher publisher = new(time);
+        ReplayDemoOptions options = new() { MaxInFlight = 1, EnvelopeInterval = TimeSpan.Zero };
+
+        _ = await NewStep(SlotStart.AddMinutes(2), new RecordingScheduler(), publisher, time, options)
+            .RunAsync(enabled: true, TestContext.Current.CancellationToken);
+
+        Assert.Equal(Rate * SlotSeconds, publisher.Envelopes.Count);
+        Assert.All(publisher.Sent, static tick => Assert.Equal(tick.EventTime, tick.SentAt));
+    }
+
+    [Fact]
+    public async Task A_full_envelope_is_sent_before_its_interval_ends()
+    {
+        const int maxTicks = 3;
+        SkippingTimeProvider time = new(SlotStart);
+        RecordingPublisher publisher = new(time);
+        ReplayDemoOptions options = new()
+        {
+            MaxInFlight = 1,
+            TicksPerSecond = ReplayDemoOptions.MaxTicksPerSecond,
+            EnvelopeMaxTicks = maxTicks,
+        };
+
+        _ = await NewStep(SlotStart.AddMinutes(2), new RecordingScheduler(), publisher, time, options)
+            .RunAsync(enabled: true, TestContext.Current.CancellationToken);
+
+        Assert.Equal(options.TicksPerSecond * SlotSeconds, publisher.Count);
+        Assert.All(publisher.Envelopes, static count => Assert.InRange(count, 1, maxTicks));
+        Assert.Equal(publisher.Sent[maxTicks - 1].EventTime, publisher.Sent[0].SentAt);
+    }
+
+    [Theory]
+    [InlineData(-1, 1)]
+    [InlineData(2001, 1)]
+    [InlineData(250, 0)]
+    public void An_interval_beyond_the_lateness_or_an_envelope_without_ticks_is_refused(int milliseconds, int maxTicks)
+    {
+        ReplayDemoOptions options = new()
+        {
+            EnvelopeInterval = TimeSpan.FromMilliseconds(milliseconds),
+            EnvelopeMaxTicks = maxTicks,
+        };
+
+        Assert.False(options.HasValidEnvelope());
+        Assert.True(new ReplayDemoOptions().HasValidEnvelope());
     }
 
     [Fact]
@@ -63,9 +123,9 @@ public sealed class ReplayDemoStepTests
 
     // The host cancels the step when the app restarts, as the kill switch makes it do
     [Fact]
-    public async Task A_cancelled_step_stops_between_two_ticks()
+    public async Task A_cancelled_step_stops_between_two_envelopes()
     {
-        const int ticksBeforeRestart = 7;
+        const int ticksBeforeRestart = 6;
         SkippingTimeProvider time = new(SlotStart);
         using CancellationTokenSource restart = new();
         using MetricRecorder recorder = new();
@@ -83,7 +143,7 @@ public sealed class ReplayDemoStepTests
 
         // The ticks sent before the restart are counted
         Assert.Equal(ticksBeforeRestart, publisher.Count);
-        Assert.Equal(ticksBeforeRestart, recorder.Measurements.Count);
+        Assert.Equal(ticksBeforeRestart, recorder.Measurements.Sum(static measured => measured.Value));
     }
 
     [Fact]
@@ -118,9 +178,9 @@ public sealed class ReplayDemoStepTests
         Assert.Equal(SlotSeconds * Rate, publisher.Count);
     }
 
-    // The first answers come only when several ticks are on their way: one at a time would never finish
+    // The first answers come only when several envelopes are on their way: one at a time would never finish
     [Fact]
-    public async Task A_slow_answer_does_not_hold_up_the_next_tick()
+    public async Task A_slow_answer_does_not_hold_up_the_next_envelope()
     {
         SkippingTimeProvider time = new(SlotStart);
         const int maxInFlight = ReplayDemoOptions.DefaultMaxInFlight;
@@ -208,10 +268,21 @@ public sealed class ReplayDemoStepTests
         int maxInFlight = 1,
         IMeterFactory? meters = null)
     {
-        TimeProvider time = timeProvider ?? new SkippingTimeProvider(Now);
+        ReplayDemoOptions options = new() { TicksPerSecond = ticksPerSecond, MaxInFlight = maxInFlight };
+
+        return NewStep(leaseEnd, scheduler, publisher, timeProvider ?? new SkippingTimeProvider(Now), options, meters);
+    }
+
+    private static ReplayDemoStep NewStep(
+        DateTimeOffset? leaseEnd,
+        RecordingScheduler scheduler,
+        ITickPublisher publisher,
+        TimeProvider time,
+        ReplayDemoOptions options,
+        IMeterFactory? meters = null)
+    {
         ReplaySource source = new(new ReplayOptions(), FixedCalendarSource.Uk, time);
         AdapterMetrics metrics = new(meters ?? new MetricRecorder());
-        ReplayDemoOptions options = new() { TicksPerSecond = ticksPerSecond, MaxInFlight = maxInFlight };
 
         return new ReplayDemoStep(new FixedLease(leaseEnd), scheduler, source, publisher, options, metrics, time);
     }
@@ -237,23 +308,29 @@ public sealed class ReplayDemoStepTests
 
     private sealed record SentTick(string InstrumentId, DateTimeOffset EventTime, DateTimeOffset SentAt);
 
-    private sealed class RecordingPublisher(TimeProvider? time = null, Action<int>? afterTick = null) : ITickPublisher
+    private sealed class RecordingPublisher(TimeProvider? time = null, Action<int>? afterEnvelope = null) : ITickPublisher
     {
         public List<SentTick> Sent { get; } = [];
 
+        // The number of ticks of each envelope
+        public List<int> Envelopes { get; } = [];
+
         public int Count => Sent.Count;
 
-        public Task PublishAsync(IReadOnlyList<CloudEvent<PriceTickData>> events, CancellationToken cancellationToken)
+        public Task<PublishResult> PublishAsync(
+            IReadOnlyList<CloudEvent<PriceTickData>> events,
+            CancellationToken cancellationToken)
         {
             DateTimeOffset now = time?.GetUtcNow() ?? Now;
             Sent.AddRange(events.Select(tick => new SentTick(tick.Data.InstrumentId, tick.Data.EventTimeUtc, now)));
-            afterTick?.Invoke(Count);
+            Envelopes.Add(events.Count);
+            afterEnvelope?.Invoke(Count);
 
-            return Task.CompletedTask;
+            return Task.FromResult(new PublishResult(events.Count, 0));
         }
     }
 
-    // Answers nobody until the given number of ticks wait, and then everybody
+    // Answers nobody until the given number of envelopes wait, and then everybody
     private sealed class WaitingPublisher(int count) : ITickPublisher
     {
         private readonly TaskCompletionSource _enough = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -262,7 +339,7 @@ public sealed class ReplayDemoStepTests
 
         public int MostInFlight { get; private set; }
 
-        public async Task PublishAsync(
+        public async Task<PublishResult> PublishAsync(
             IReadOnlyList<CloudEvent<PriceTickData>> events,
             CancellationToken cancellationToken)
         {
@@ -280,12 +357,16 @@ public sealed class ReplayDemoStepTests
             {
                 _inFlight--;
             }
+
+            return new PublishResult(events.Count, 0);
         }
     }
 
     private sealed class FailingPublisher : ITickPublisher
     {
-        public Task PublishAsync(IReadOnlyList<CloudEvent<PriceTickData>> events, CancellationToken cancellationToken)
+        public Task<PublishResult> PublishAsync(
+            IReadOnlyList<CloudEvent<PriceTickData>> events,
+            CancellationToken cancellationToken)
         {
             throw new HttpRequestException("The gateway is down.");
         }

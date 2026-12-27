@@ -39,7 +39,7 @@ A price tick crosses six hops: adapter → API Management → ingress function �
 |---|---|---|
 | Distributed trace | W3C `traceparent` propagated from the adapter, through APIM and the ingress function, into Service Bus application properties, and picked up by the ingestion function | End-to-end view of one tick |
 | `signallog.tick.age_seconds` (histogram) | Ingestion: `now − eventTimeUtc` when a tick is stored for the first time, with the tag `target`: `warm`, `cold-start` or `over` (revision 1) | NFR latency target |
-| `signallog.adapter.ticks`, `signallog.ingress.ticks`, `signallog.ingestion.ticks` (counters, revision 1) | Ticks published; ticks accepted or refused; ticks stored, already stored, not stored or dead-lettered. The last two carry the tag `outcome` | Rate per hop, and where ticks get lost |
+| `signallog.adapter.ticks`, `signallog.ingress.ticks`, `signallog.ingestion.ticks` (counters, revision 1) | Ticks published; ticks accepted, refused, or rejected inside an accepted envelope; ticks stored, already stored, not stored or dead-lettered. The last two carry the tag `outcome` | Rate per hop, and where ticks get lost |
 | `signallog.ingestion.messages` (counter, 2026-12-27) | Messages completed, dead-lettered or left for another delivery, by the tag `settlement` | How well ticks are packed ([0026](0026-market-activity-model-and-load-targets.md#packing)), and failures of the store |
 | `signallog.instrument.staleness_seconds` (gauge) | Admin API from heartbeats ([0013](0013-adapter-control-plane.md)) | Freshness alert during trading hours |
 | Adapter heartbeat | `adapter-heartbeats` topic | Adapter liveness vs. data flowing |

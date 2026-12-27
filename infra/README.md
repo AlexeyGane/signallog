@@ -139,8 +139,9 @@ The function apps write warnings, errors and exceptions, a sample of their reque
 
 | Metric | Tag | Values |
 |---|---|---|
-| `signallog.adapter.ticks` | none | Ticks published |
-| `signallog.ingress.ticks` | `outcome` | `Accepted`, `Invalid`, `UnsupportedMediaType` |
+| `signallog.adapter.ticks` | none | Ticks published and accepted by the ingress |
+| `signallog.adapter.rejected_ticks` | none | Ticks of an adapter that break the contract; anything above 0 is a defect of the adapter |
+| `signallog.ingress.ticks` | `outcome` | `Accepted`; `Rejected`, a bad tick in an accepted envelope, which goes to the dead-letter queue; `Invalid` and `UnsupportedMediaType`, which count refused requests |
 | `signallog.ingestion.ticks` | `outcome` | `Stored`, `Duplicate` (the same message again), `Resent` (the tick in another message), `Invalid` (dead-lettered), `NotStored` (delivered again) |
 | `signallog.ingestion.messages` | `settlement` | `Complete`, `DeadLetter`, `LeaveForRedelivery` |
 | `signallog.tick.age_seconds` | `target` | The target that the age met: `warm`, `cold-start`, `over` |
@@ -216,7 +217,7 @@ The script sets `Demo__Enabled` on the API and the adapters. The next deployment
 
 ### Ingestion gateway
 
-API Management on the Consumption tier is the only way in: it checks the token of the producer and its app role `Prices.Publish`, then the tick against the schema, and calls the ingress with its own identity, the only one that the ingress accepts ([ADR 0010, The gateway in Azure](../docs/adr/0010-api-management-ingestion-gateway.md#gateway-in-azure-revision-2)). As an owner of the directory, create the app registration *SignalLog Ingestion API*, which gives you the role too:
+API Management on the Consumption tier is the only way in: it checks the token of the producer and its app role `Prices.Publish`, then the tick against the schema, or the shape of an envelope of ticks, and calls the ingress with its own identity, the only one that the ingress accepts ([ADR 0010, The gateway in Azure](../docs/adr/0010-api-management-ingestion-gateway.md#gateway-in-azure-revision-2)). As an owner of the directory, create the app registration *SignalLog Ingestion API*, which gives you the role too:
 
 ```powershell
 pwsh -File eng/azure/Initialize-IngestionApi.ps1
@@ -224,7 +225,7 @@ pwsh -File eng/azure/Initialize-IngestionApi.ps1
 
 The script prints the client ID that `prod.bicepparam` names in `ingestionApiClientId`. After the deployment, run it again: it then gives the role to the identity of the adapter function app, which exists only from then on.
 
-To check the whole path, send one tick through the gateway with your own token and follow it into Cosmos DB through Application Insights. The script also checks that the ingress refuses a direct call, that the gateway refuses a call without a token and a tick that doesn't match the schema, and that the requests of the ingress and the ingestion are in the trace of the tick. Run it while the live demo is off, because then no request is left out by the sampling:
+To check the whole path, send one tick through the gateway with your own token and follow it into Cosmos DB through Application Insights. The script also checks that the ingress refuses a direct call, that the gateway refuses a call without a token and a tick that doesn't match the schema, that it takes an envelope with one tick, and that the requests of the ingress and the ingestion are in the trace of the tick. Run it while the live demo is off, because then no request is left out by the sampling:
 
 ```powershell
 pwsh -File eng/azure/Send-TestTick.ps1

@@ -1,10 +1,8 @@
 using Azure.Messaging.ServiceBus;
 
-using SignalLog.Contracts.Validation;
-
 namespace SignalLog.Ingress.Core;
 
-/// <summary>Sends accepted ticks to the topic <c>price-ticks</c> with one long-lived sender.</summary>
+/// <summary>Sends the messages of a request to the topic <c>price-ticks</c> with one long-lived sender.</summary>
 public sealed class ServiceBusTickSender : ITickSender
 {
     private readonly ServiceBusSender _sender;
@@ -18,8 +16,11 @@ public sealed class ServiceBusTickSender : ITickSender
     }
 
     /// <inheritdoc />
-    public Task SendAsync(AcceptedTick tick, CancellationToken cancellationToken)
+    public Task SendAsync(IReadOnlyCollection<ServiceBusMessage> messages, CancellationToken cancellationToken)
     {
-        return _sender.SendMessageAsync(TickMessages.Create(tick), cancellationToken);
+        // One transfer: Service Bus takes all messages of a call or none [ms-service-bus-sender]. The body of a request
+        // has at most 102,400 bytes (maxRequestBytes in main.bicep), so its messages stay below the 256 KB of the
+        // Standard tier [ms-service-bus-sender]: https://learn.microsoft.com/dotnet/api/azure.messaging.servicebus.servicebussender.sendmessagesasync
+        return _sender.SendMessagesAsync(messages, cancellationToken);
     }
 }
