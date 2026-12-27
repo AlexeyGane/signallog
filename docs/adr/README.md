@@ -37,15 +37,15 @@ Tables written before 2026-11-04 (ADR 0001, 0003, 0008) carry a note that they p
 | [0005](0005-identity-and-access.md) | Identity and access model | Accepted (revision); superseded in part by 0024 (human users) | ADR-005 |
 | [0006](0006-compute-hosting.md) | Compute and hosting model | Accepted (revision) | ADR-006 + ADR-007 (merged) |
 | [0007](0007-observability.md) | Observability platform | Accepted (revision 1) | ADR-008 |
-| [0008](0008-data-storage.md) | Operational data store | Proposed (revision) | ADR-009 |
-| [0009](0009-event-driven-ingestion.md) | Event-driven ingestion via Azure Service Bus | Proposed | new |
+| [0008](0008-data-storage.md) | Operational data store | Proposed (revision 2) | ADR-009 |
+| [0009](0009-event-driven-ingestion.md) | Event-driven ingestion via Azure Service Bus | Accepted (revision 1) | new |
 | [0010](0010-api-management-ingestion-gateway.md) | API Management in the ingestion path | Accepted | new |
 | [0011](0011-market-data-sourcing-and-licensing.md) | Market data sourcing and licensing | Accepted | new |
 | [0012](0012-message-contract-and-versioning.md) | Message contract and versioning | Accepted | new |
 | [0013](0013-adapter-control-plane.md) | Adapter control plane | Accepted | new |
 | [0014](0014-instrument-domain-model.md) | Instrument domain model and delivery periods | Accepted (revision 2) | new |
-| [0015](0015-ui-and-real-time-push.md) | User interface and real-time push | Accepted; superseded in part by 0022 (framework) and 0024 (sign-in) | new |
-| [0016](0016-environments-and-infrastructure-as-code.md) | Environments and infrastructure as code | Accepted (revision 8) | new |
+| [0015](0015-ui-and-real-time-push.md) | User interface and real-time push | Accepted (revision 1); superseded in part by 0022 (framework) and 0024 (sign-in) | new |
+| [0016](0016-environments-and-infrastructure-as-code.md) | Environments and infrastructure as code | Accepted (revision 9) | new |
 | [0017](0017-time-and-timezones.md) | Time, timezones and delivery periods | Accepted (revision 3) | new |
 | [0018](0018-latency-and-freshness-targets.md) | Latency and freshness targets: provisional values and calibration | Accepted | new |
 | [0019](0019-market-status-events.md) | Market status events | Accepted | new |
@@ -55,7 +55,7 @@ Tables written before 2026-11-04 (ADR 0001, 0003, 0008) carry a note that they p
 | [0023](0023-deployment-pipelines.md) | Deployment pipelines: the infrastructure and the code of each part apart | Accepted (revision 3) | new |
 | [0024](0024-public-demo-and-cost-guard.md) | Public demo, fault injection and cost guard | Accepted (revision 6) | new (supersedes 0005 and 0015 in part) |
 | [0025](0025-reference-data-and-market-calendars.md) | Reference data store and market calendars | Accepted (revision 1) | new |
-| [0026](0026-market-activity-model-and-load-targets.md) | Market activity model and load targets | Accepted | new |
+| [0026](0026-market-activity-model-and-load-targets.md) | Market activity model and load targets | Accepted (revision 1) | new |
 | [0027](0027-agent-branches-and-local-folders.md) | Where a change is made: agent branches on GitHub and one local folder per story | Accepted | new |
 | [0028](0028-local-orchestration-with-aspire.md) | Local orchestration with Aspire | Accepted | new |
 

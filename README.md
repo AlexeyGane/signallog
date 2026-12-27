@@ -19,7 +19,7 @@ Documentation site: **https://alexeygane.github.io/signallog/** (built from `doc
 ```text
 Adapters (Functions, timer) ─► API Management ─► Ingress (Functions, HTTP)
    ─► Service Bus topic price-ticks ─► Ingestion (Functions) ─► Cosmos DB
-                                      └► live-push ─► SignalR ─► React UI
+   ─► Query API (Functions) ─► API Management ─► React UI, which reads every 2 seconds
 ```
 
 ## Repository layout
@@ -33,7 +33,7 @@ src/
   SignalLog.Store           Cosmos DB documents and client shared by the ingestion and the API (ADR 0008)
   SignalLog.Adapters        func-signallog-adapters  — timer-triggered adapters
   SignalLog.Ingress         func-signallog-ingress   — HTTP → Service Bus behind APIM
-  SignalLog.Ingestion       func-signallog-ingestion — persist and live-push subscriptions
+  SignalLog.Ingestion       func-signallog-ingestion — persist subscription
   SignalLog.Api             func-signallog-api       — public Query API behind APIM (ADR 0024), later Admin
   SignalLog.Web             web UI: React with TypeScript, built by Vite (ADR 0022)
 tests/

@@ -15,7 +15,7 @@
 
 SignalLog is a portfolio project: it shows the author's skills to employers. That purpose was implicit when ADR 0015 was written. On 2026-12-04 the owner made it an explicit decision driver: the UI should use a framework that is in demand on the job market and that the author does not yet show. This changes the weight of the old driver "one language end to end", so the framework decision is taken again here.
 
-Only the framework changes. Static Web Apps Free, Azure SignalR Service in serverless mode, the `live-push` broadcaster, groups per instrument and the Query API for the initial state stay as ADR 0015 decided.
+Only the framework changes. Static Web Apps Free, Azure SignalR Service in serverless mode, the `live-push` broadcaster, groups per instrument and the Query API for the initial state stay as ADR 0015 decided. *Updated 2026-12-27: the broadcaster is postponed and the subscription removed ([0015](0015-ui-and-real-time-push.md), revision 1); the web UI polls the Query API.*
 
 The question is: **which framework does the web UI use?**
 

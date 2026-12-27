@@ -2,7 +2,7 @@
 
 **Cloud-native, event-driven commodity market data platform on Azure, built with .NET 10.**
 
-SignalLog ingests futures prices for crude oil, natural gas and LNG from ICE Futures Europe, ICE Endex and EEX through pluggable adapters, transports them over Azure Service Bus, stores them in Azure Cosmos DB and pushes live updates to a React and TypeScript UI. The name is an anagram: **OIL + GAS + LNG → SIGNAL LOG**.
+SignalLog ingests futures prices for crude oil, natural gas and LNG from ICE Futures Europe, ICE Endex and EEX through pluggable adapters, transports them over Azure Service Bus, stores them in Azure Cosmos DB and shows them in a React and TypeScript UI that reads them every 2 seconds. The name is an anagram: **OIL + GAS + LNG → SIGNAL LOG**.
 
 This site is the project's engineering record. It is built from the `docs/` folder of the [repository](https://github.com/AlexeyGane/signallog) on every merge to `main`.
 
@@ -15,9 +15,8 @@ flowchart LR
     I --> T[("Service Bus<br/>topic price-ticks")]
     T -->|persist| P["Ingestion<br/>Functions"]
     P --> C[("Cosmos DB")]
-    T -->|live-push| L["Broadcaster"]
-    L --> S["SignalR"]
-    S --> U["React UI<br/>TypeScript"]
+    C --> Q["Query API<br/>Functions"]
+    Q -->|"read every 2 s"| U["React UI<br/>TypeScript"]
 ```
 
 The design carries a W3C trace context across every arrow and authenticates every service with a managed identity ([ADR 0005](adr/0005-identity-and-access.md), [ADR 0007](adr/0007-observability.md)); the replay adapter is the default data source because live exchange data is licensed ([ADR 0011](adr/0011-market-data-sourcing-and-licensing.md)).
