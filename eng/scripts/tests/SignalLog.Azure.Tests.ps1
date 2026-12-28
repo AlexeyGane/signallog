@@ -1069,12 +1069,45 @@ Describe 'API Management (AB#67)' {
         Test-Path -LiteralPath $schema | Should -BeTrue
     }
 
+    It 'checks an envelope only as a list with the most ticks that the adapters pack (ADR 0026)' {
+        $schemaFile = "'\.\./\.\./\.\./contracts/schemas/price-tick-envelope/v1\.json'"
+        $document = "(?s)document: union\(loadJsonContent\($schemaFile\), \{\s+maxItems: envelopeMaxTicks"
+        $apiManagement | Should -Match $document
+        $contracts = Join-Path -Path (Join-Path -Path $root -ChildPath 'contracts') -ChildPath 'schemas'
+        $file = Join-Path -Path (Join-Path -Path $contracts -ChildPath 'price-tick-envelope') -ChildPath 'v1.json'
+        $schema = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json
+        $schema.type | Should -Be 'array'
+        $schema.minItems | Should -Be 1
+        # Nothing about the ticks themselves: one bad tick would refuse its neighbours
+        $schema.items.PSObject.Properties.Name | Should -Be @('type')
+
+        $environmentTemplate | Should -Match 'param envelopeMaxTicks int = 100'
+        $gatewayCall | Should -Match 'envelopeMaxTicks: envelopeMaxTicks'
+        $adaptersCall | Should -Match "\{ name: 'Demo__EnvelopeMaxTicks', value: string\(envelopeMaxTicks\) \}"
+        $adaptersCall | Should -Match "\{ name: 'Demo__EnvelopeInterval', value: '00:00:00.250' \}"
+    }
+
+    It 'lets no larger body through the gateway than the ingestion takes' {
+        $environmentTemplate | Should -Match '(?s)@maxValue\(102400\)\s+param maxRequestBytes int = 65536'
+        $environmentTemplate | Should -Match "name: 'Persist__MaxBodyBytes', value: '102400'"
+        $ticksApi | Should -Match '__MAX_REQUEST_BYTES__: string\(maxRequestBytes\)'
+    }
+
+    It 'publishes the readers of an envelope before its senders' {
+        $order = [regex]::Matches(
+            [regex]::Match($environmentTemplate, '(?s)output functionApps .+?\n\]').Value,
+            "project: 'src/SignalLog\.(\w+)'").ForEach({ $_.Groups[1].Value })
+        $order.IndexOf('Ingress') | Should -BeLessThan $order.IndexOf('Adapters')
+        $order.IndexOf('Ingestion') | Should -BeLessThan $order.IndexOf('Adapters')
+    }
+
     It 'publishes POST /v1/ticks without a subscription key, which would be a shared secret (ADR 0005)' {
         $ticksApi | Should -Match "path: 'v1'"
         $ticksApi | Should -Match 'subscriptionRequired: false'
         $ticksApi | Should -Match "(?s)method: 'POST'\s+urlTemplate: '/ticks'"
         $ticksApi | Should -Match "serviceUrl: 'https://\$\{ingressHostName\}/v1'"
         $ticksApi | Should -Match "contentType: 'application/cloudevents\+json'"
+        $ticksApi | Should -Match "contentType: 'application/cloudevents-batch\+json'"
         $ticksApi | Should -Match "loadTextContent\('ticks-policy.xml'\)"
     }
 
@@ -1087,11 +1120,16 @@ Describe 'API Management (AB#67)' {
         $identity | Should -BeGreaterThan $content
         $ticksPolicy | Should -Match '(?s)<claim name="roles" match="any">\s+<value>Prices.Publish</value>'
         $ticksPolicy | Should -Match '<audience>api://__API_CLIENT_ID__</audience>'
-        $ticksPolicy | Should -Match 'max-size="65536"'
-        $ticksPolicy | Should -Match 'schema-id="__SCHEMA_ID__" action="prevent"'
-        foreach ($placeholder in @('__TENANT_ID__', '__API_CLIENT_ID__', '__INGRESS_CLIENT_ID__', '__SCHEMA_ID__')) {
-            $ticksApi | Should -Match "'$placeholder'"
-        }
+        $ticksPolicy | Should -Match 'max-size="__MAX_REQUEST_BYTES__"'
+        $tick = 'type="application/cloudevents\+json" validate-as="json" schema-id="__SCHEMA_ID__" action="prevent"'
+        $envelope = 'type="application/cloudevents-batch\+json" validate-as="json" ' +
+            'schema-id="__ENVELOPE_SCHEMA_ID__" action="prevent"'
+        $ticksPolicy | Should -Match $tick
+        $ticksPolicy | Should -Match $envelope
+        # The template gives a value to every placeholder of the policy, and to nothing else
+        $used = [regex]::Matches($ticksPolicy, '__[A-Z_]+?__').Value | Sort-Object -Unique
+        $given = [regex]::Matches($ticksApi, '(?m)^  (__[A-Z_]+?__): ').ForEach({ $_.Groups[1].Value }) | Sort-Object
+        $given | Should -Be $used
     }
 
     It 'lets only the identity of the gateway call the ingress (ADR 0005)' {

@@ -3865,3 +3865,14 @@ accessed  = "2026-12-27"
 tier      = 1
 stability = "living"
 note      = "not supported for containers in a database with shared throughput"
+
+[[source]]
+id        = "ms-service-bus-sender"
+type      = "webpage"
+title     = "ServiceBusSender.SendMessagesAsync Method"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/dotnet/api/azure.messaging.servicebus.servicebussender.sendmessagesasync"
+accessed  = "2026-12-28"
+tier      = 1
+stability = "living"
+note      = "the send of several messages is atomic: all of them succeed or all fail"

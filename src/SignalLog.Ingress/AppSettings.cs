@@ -13,4 +13,7 @@ public static class AppSettings
     /// where the system-assigned managed identity signs in (ADR 0005).
     /// </summary>
     public const string ServiceBus = "ServiceBus";
+
+    /// <summary>How envelopes are sent, bound to <see cref="Core.EnvelopeOptions"/>.</summary>
+    public const string Ingress = "Ingress";
 }

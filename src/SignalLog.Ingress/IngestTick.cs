@@ -30,6 +30,7 @@ public sealed partial class IngestTick(
     // The key of the schema errors in the HTTP 400 answer, and its title, which names the event type of the schema
     private const string ProblemErrorsKey = "body";
     private const string InvalidTickTitle = $"The tick does not match the {PriceTickEvents.EventType} schema.";
+    private const string InvalidEnvelopeTitle = $"The envelope is not a list of {PriceTickEvents.EventType} events.";
 
     // For the local Debug log only: relaxed escaping keeps "+" and "/" readable instead of \u002B; never used to send
     private static readonly JsonSerializerOptions IndentedJson = new()
@@ -39,9 +40,10 @@ public sealed partial class IngestTick(
     };
 
     /// <summary>
-    /// HTTP 202 when the tick is on the topic, HTTP 415 for another media type, HTTP 400 with the schema errors for
-    /// an invalid body. Anonymous at the function level: in Azure, App Service authentication admits only the
-    /// gateway's token (ADR 0010); locally there is no gateway.
+    /// HTTP 202 when the ticks are on the topic, for an envelope with the numbers of good and bad ticks
+    /// (<see cref="PublishTicksResponse"/>); HTTP 415 for another media type; HTTP 400 with the errors for one invalid
+    /// tick or a body that is no envelope. Anonymous at the function level: in Azure, App Service authentication admits
+    /// only the gateway's token (ADR 0010); locally there is no gateway.
     /// </summary>
     [Function(nameof(IngestTick))]
     public async Task<IActionResult> RunAsync(
@@ -56,29 +58,24 @@ public sealed partial class IngestTick(
 
         Memory<byte> bodyContent = body.GetBuffer().AsMemory(0, (int)body.Length);
         IngressResult result = await _ingressHandler
-            .HandleAsync(request.ContentType, bodyContent, cancellationToken)
+            .HandleAsync(
+                request.ContentType,
+                request.Headers[CloudEventAttributes.TraceParent].FirstOrDefault(),
+                bodyContent,
+                cancellationToken)
             .ConfigureAwait(false);
-        _metrics.Record(result.Outcome);
+        _metrics.Record(result);
 
         switch (result.Outcome)
         {
             case IngressOutcome.Accepted:
-                AcceptedTick tick = result.Tick!;
-                if (_logger.IsEnabled(LogLevel.Information))
-                {
-                    string traceId = LocalConsole.Highlight(TraceParents.ExtractTraceId(tick.TraceParent));
-                    LogSent(_logger, tick.Id, tick.Type, traceId);
-                }
+                LogTicks(result);
 
-                if (_logger.IsEnabled(LogLevel.Debug))
-                {
-                    string json = ToReadableJson(tick);
-                    LogBody(_logger, tick.Id, json);
-                }
-
-                // A status code, not AcceptedResult: HTTP 202 has no body, and an ObjectResult with no value logs
-                // "writing value of type 'null'"
-                return new StatusCodeResult(StatusCodes.Status202Accepted);
+                // A status code, not AcceptedResult: HTTP 202 has no body for one tick, and an ObjectResult with no
+                // value logs "writing value of type 'null'"
+                return result.IsEnvelope
+                    ? CreateCounts(result)
+                    : new StatusCodeResult(StatusCodes.Status202Accepted);
 
             case IngressOutcome.UnsupportedMediaType:
                 LogUnsupportedMediaType(_logger, request.ContentType);
@@ -95,10 +92,52 @@ public sealed partial class IngestTick(
                 Dictionary<string, string[]> allErrors = new() { [ProblemErrorsKey] = [.. result.Errors] };
                 ValidationProblemDetails validationProblems = new(allErrors)
                 {
-                    Title = InvalidTickTitle,
+                    Title = result.IsEnvelope ? InvalidEnvelopeTitle : InvalidTickTitle,
                 };
 
                 return new BadRequestObjectResult(validationProblems);
+        }
+    }
+
+    // The JSON of the contract, whatever the options of the host are
+    private static JsonResult CreateCounts(IngressResult result)
+    {
+        PublishTicksResponse counts = new(result.AcceptedTicks, result.RejectedTicks);
+
+        return new JsonResult(counts, ContractJson.Options) { StatusCode = StatusCodes.Status202Accepted };
+    }
+
+    private void LogTicks(IngressResult result)
+    {
+        bool logsSent = _logger.IsEnabled(LogLevel.Information);
+        bool logsBody = _logger.IsEnabled(LogLevel.Debug);
+        bool logsRejected = result.RejectedTicks > 0 && _logger.IsEnabled(LogLevel.Warning);
+        if (!logsSent && !logsBody && !logsRejected)
+        {
+            return;
+        }
+
+        foreach (CheckedTick element in result.Ticks)
+        {
+            if (element.Tick is not { } tick)
+            {
+                string errors = string.Join("; ", element.Errors);
+                LogRejected(_logger, element.Index, errors);
+
+                continue;
+            }
+
+            if (logsSent)
+            {
+                string traceId = LocalConsole.Highlight(TraceParents.ExtractTraceId(tick.TraceParent));
+                LogSent(_logger, tick.Id, tick.Type, traceId);
+            }
+
+            if (logsBody)
+            {
+                string json = ToReadableJson(element.Json, tick.TraceParent);
+                LogBody(_logger, tick.Id, json);
+            }
         }
     }
 
@@ -128,15 +167,22 @@ public sealed partial class IngestTick(
         EventId = LogEvents.TickInvalidId,
         EventName = LogEvents.TickInvalid,
         Level = LogLevel.Warning,
-        Message = "Refused an invalid tick: {Errors}")]
+        Message = "Refused an invalid tick or envelope: {Errors}")]
     private static partial void LogInvalid(ILogger logger, string errors);
 
+    [LoggerMessage(
+        EventId = LogEvents.TickRejectedId,
+        EventName = LogEvents.TickRejected,
+        Level = LogLevel.Warning,
+        Message = "Tick {Index} of an envelope breaks the contract and goes to the dead-letter queue: {Errors}")]
+    private static partial void LogRejected(ILogger logger, int index, string errors);
+
     // The event indented on several lines, with the trace id coloured as in the adapter window (locally)
-    private static string ToReadableJson(AcceptedTick tick)
+    private static string ToReadableJson(ReadOnlyMemory<byte> body, string traceParent)
     {
-        using JsonDocument document = JsonDocument.Parse(tick.Body);
+        using JsonDocument document = JsonDocument.Parse(body);
         string json = JsonSerializer.Serialize(document.RootElement, IndentedJson);
-        string traceId = TraceParents.ExtractTraceId(tick.TraceParent);
+        string traceId = TraceParents.ExtractTraceId(traceParent);
 
         return Environment.NewLine + json.Replace(traceId, LocalConsole.Highlight(traceId), StringComparison.Ordinal);
     }

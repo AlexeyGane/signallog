@@ -23,6 +23,7 @@
             'ServiceBus__fullyQualifiedNamespace'   = 'servicebus.example.invalid'
             'Cosmos__AccountEndpoint'               = 'https://cosmos.example.invalid:443/'
             'Cosmos__DatabaseName'                  = 'signallog'
+            'Demo__EnvelopeMaxTicks'                = '100'
             'Ingress__BaseAddress'                  = 'https://gateway.example.invalid/'
             'Ingress__Audience'                     = 'api://00000000-0000-0000-0000-000000000000'
         }

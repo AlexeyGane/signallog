@@ -67,6 +67,34 @@ public static class TickMessageBody
         }
     }
 
+    /// <summary>
+    /// The body as it travels with <paramref name="encoding"/>, one of <see cref="ContentEncodings"/>: the counterpart
+    /// of <see cref="Decompress"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException">The encoding is not known.</exception>
+    public static ReadOnlyMemory<byte> Compress(ReadOnlyMemory<byte> body, string encoding)
+    {
+        switch (encoding)
+        {
+            case ContentEncodings.Identity:
+                return body;
+
+            case ContentEncodings.Gzip:
+                using (MemoryStream compressed = new())
+                {
+                    using (GZipStream gzip = new(compressed, CompressionLevel.Optimal, leaveOpen: true))
+                    {
+                        gzip.Write(body.Span);
+                    }
+
+                    return compressed.ToArray();
+                }
+
+            default:
+                throw new ArgumentException($"The content encoding '{encoding}' is not known.", nameof(encoding));
+        }
+    }
+
     private static ReadOnlyMemory<byte> Gunzip(ReadOnlyMemory<byte> body, int maxBytes)
     {
         using MemoryStream compressed = new(body.ToArray(), writable: false);

@@ -2,13 +2,15 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-12-27 (revision 1) |
+| Status | Accepted 2026-12-27 (revision 2, 2026-12-28) |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
 | Related | [0000](0000-cost-optimization-strategy.md), [0008](0008-data-storage.md), [0010](0010-api-management-ingestion-gateway.md), [0012](0012-message-contract-and-versioning.md), [0013](0013-adapter-control-plane.md) |
 | Traces to | NFR-REL-01 (no tick loss), NFR-DATA-01 (idempotent processing), C4 L2: Messaging |
 
 **Revision 1** (2026-12-27, AB#112): the owner accepted this ADR; the decision itself is unchanged. A message may hold many ticks, an envelope, and the ingestion reads both forms ([Envelopes](#envelopes)). The subscription `live-push` is removed, because nothing read it, and the queue `replay-demo` joins the topology. Dead-lettered messages, a growing topic and waiting messages raise alerts ([Alerts](#alerts)), and [Dead-letter messages](#dead-letter) says how they are read. The producer of the envelopes, the ingress, follows in the second pull request of the same story; until then every message holds one tick.
+
+**Revision 2** (2026-12-28, AB#112): the decision is unchanged. The ingress sends envelopes, with a `MessageId` and properties of their own, and a bad tick of an envelope as a message of its own ([Envelopes](#envelopes)).
 
 ## Context and Problem Statement
 
@@ -55,17 +57,22 @@ Adapters produce price ticks independently and at different rates. Persistence, 
 | Content type | `application/cloudevents+json` | `application/cloudevents-batch+json`, a JSON array of the same events[^cloudevents-json-format] |
 | Property `contentencoding` | none | `gzip`, a content coding of HTTP,[^rfc-9110] or none for a body that is not compressed |
 | Property `traceparent` | Trace of the tick | Trace of the run that sent it |
+| `MessageId` | The event ID | The id of the body, all 64 characters (revision 2) |
+| Properties `tickcount`, `firsteventtime`, `lasteventtime` | none | The number of ticks and the times of the oldest and the newest event, so that a person can tell messages apart without opening them (revision 2) |
 | Read by the ingestion | Since the first version | Since revision 1 |
+| Sent by the adapters | Until revision 2 | Since revision 2, also for a single tick |
 
 - **The body has an id:** the SHA-256 of the body before compression, 64 hexadecimal characters. The ingestion computes it for both forms and stores it with each tick ([0008](0008-data-storage.md#envelopes)). Logs and scripts show the first 12 characters; comparisons use all of them.
 - **Each message is settled on its own.** One run takes up to 32 messages. A message whose ticks are all stored is completed. One that the store did not take stays unsettled, and Service Bus delivers it again when its lock expires after a minute; the others of the run are completed all the same. The ingestion does not abandon a message: that would deliver it again at once and use up its ten deliveries within seconds while the database is not available. With one delivery per minute, an outage of the database up to about ten minutes passes unnoticed; after that the messages go to the dead-letter queue, with an alert.
-- **A bad tick does not take its neighbours along.** The ingestion stores the good ticks of the envelope first and then moves the whole envelope to the dead-letter queue; the description names the index of each bad tick. When the ingress sends envelopes, it takes bad ticks out before, so this is the second line of defence.
+- **A bad tick does not take its neighbours along.** The ingestion stores the good ticks of the envelope first and then moves the whole envelope to the dead-letter queue; the description names the index of each bad tick. This is the second line of defence, because the ingress takes bad ticks out before.
+- **The ingress sends a bad tick on its own** (revision 2). The good ticks go on in one envelope. Each bad one becomes a message that is not compressed, so a person can read it in the portal; its `MessageId` is the id of the request body, a slash and its index. The ingestion finds it invalid and moves it to the dead-letter queue with the reason, which raises the alert. All messages of one request are sent in one transfer, which Service Bus takes whole or not at all,[^ms-service-bus-sender] and a repeated request gives the same ids, so duplicate detection drops every part of it.
+- **The compression is a setting** (revision 2), `Ingress__EnvelopeEncoding`: `gzip` on `prod`, `identity` to read envelopes in the portal while looking for a fault. The ingestion reads both, so the setting can change at any time.
 - **A limit on the size.** A body that decompresses to more than 102,400 bytes goes to the dead-letter queue. A small compressed body can otherwise fill the memory of the function.
 
 ### Delivery semantics
 
 - **At-least-once.** Consumers are idempotent ([idempotent receiver](../standards/concepts-and-sources.md#eip)): the `eventId` is the Cosmos DB document id ([0008](0008-data-storage.md)).
-- **Duplicate detection** on `price-ticks` and `market-status` with `MessageId = eventId` and a 10-minute window, which removes most producer-side retry duplicates before they reach consumers.[^ms-service-bus-duplicate-detection]
+- **Duplicate detection** on `price-ticks` and `market-status` with `MessageId = eventId`, or the id of an envelope (revision 2), and a 10-minute window, which removes most producer-side retry duplicates before they reach consumers.[^ms-service-bus-duplicate-detection]
 - **Ordering is not relied upon.** `latest-prices` is updated only when the incoming `eventTimeUtc` is newer. Sessions are therefore not used, which keeps consumers simple and parallel.
 - **Dead-lettering** after the maximum delivery count;[^ms-service-bus-dead-letter] a DLQ message raises an alert ([Alerts](#alerts)) and is reprocessed by a runbook after the cause is fixed.
 
@@ -146,5 +153,6 @@ Desktop tools of the community were rejected: a third-party program with access 
 [^ms-eventgrid-pull-delivery]: [Microsoft Learn, Azure Event Grid pull delivery overview](../references/index.md#ms-eventgrid-pull-delivery).
 [^ms-eventgrid-namespace-dead-letter]: [Microsoft Learn, Dead lettering for event subscriptions to namespace topics in Azure Event Grid](../references/index.md#ms-eventgrid-namespace-dead-letter).
 [^ms-service-bus-tiers]: [Microsoft Learn, Service Bus Premium and Standard messaging tiers](../references/index.md#ms-service-bus-tiers), section Choosing a tier.
+[^ms-service-bus-sender]: [Microsoft Learn, ServiceBusSender.SendMessagesAsync](../references/index.md#ms-service-bus-sender), section Remarks.
 [^ms-service-bus-duplicate-detection]: [Microsoft Learn, Azure Service Bus duplicate message detection](../references/index.md#ms-service-bus-duplicate-detection).
 [^ms-service-bus-dead-letter]: [Microsoft Learn, Service Bus dead-letter queues](../references/index.md#ms-service-bus-dead-letter), section Maximum delivery count.

@@ -44,54 +44,58 @@ public sealed class AdapterRunner
             events.Add(PriceTickEvents.Create(tick, source, traceParent, _timeProvider));
         }
 
-        await _publisher.PublishAsync(events, cancellationToken).ConfigureAwait(false);
-        _ = activity.SetTag("signallog.published", events.Count);
-        return new AdapterRunResult(events.Count, activity.TraceId.ToHexString());
+        PublishResult result = await _publisher.PublishAsync(events, cancellationToken).ConfigureAwait(false);
+        _ = activity.SetTag("signallog.published", result.Accepted);
+
+        return new AdapterRunResult(result.Accepted, result.Rejected, activity.TraceId.ToHexString());
     }
 
     /// <summary>
-    /// Runs over a stream of ticks of the source: wraps and publishes each tick as it comes, in one trace for the run.
-    /// The first failure stops the run.
+    /// Runs over a stream of envelopes of the source: wraps the ticks of each and publishes it as it comes, in one
+    /// trace for the run. The first failure stops the run.
     /// </summary>
-    /// <param name="ticks">The ticks, each given when it is due.</param>
+    /// <param name="envelopes">The ticks of each envelope, given when the envelope is due.</param>
     /// <param name="maxInFlight">
-    /// How many ticks may be on their way at once, so that a slow answer does not hold up the next tick. They can then
-    /// arrive out of order, which the store allows: the order key decides which price is the latest (ADR 0008).
+    /// How many envelopes may be on their way at once, so that a slow answer does not hold up the next one. They can
+    /// then arrive out of order, which the store allows: the order key decides which price is the latest (ADR 0008).
     /// </param>
-    /// <param name="onPublished">Called after each published tick, from several threads at once.</param>
+    /// <param name="onPublished">Called after each published envelope, from several threads at once.</param>
     /// <param name="cancellationToken">Cancels the run.</param>
     public async Task<AdapterRunResult> RunAsync(
-        IAsyncEnumerable<PriceTickData> ticks,
+        IAsyncEnumerable<IReadOnlyList<PriceTickData>> envelopes,
         int maxInFlight,
-        Action onPublished,
+        Action<PublishResult> onPublished,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(ticks);
+        ArgumentNullException.ThrowIfNull(envelopes);
         ArgumentNullException.ThrowIfNull(onPublished);
 
         using Activity activity = StartRun();
         string traceParent = GetTraceParent(activity);
         string source = GetEventSource();
 
-        int published = 0;
+        int accepted = 0;
+        int rejected = 0;
         ParallelOptions options = new() { MaxDegreeOfParallelism = maxInFlight, CancellationToken = cancellationToken };
-        await Parallel.ForEachAsync(ticks, options, async (tick, cancellation) =>
+        await Parallel.ForEachAsync(envelopes, options, async (ticks, cancellation) =>
         {
-            CloudEvent<PriceTickData> tickEvent = PriceTickEvents.Create(tick, source, traceParent, _timeProvider);
-            await _publisher.PublishAsync([tickEvent], cancellation).ConfigureAwait(false);
+            CloudEvent<PriceTickData>[] events =
+                [.. ticks.Select(tick => PriceTickEvents.Create(tick, source, traceParent, _timeProvider))];
+            PublishResult result = await _publisher.PublishAsync(events, cancellation).ConfigureAwait(false);
 
             // Up to maxInFlight bodies run at once, on different threads of the pool [ms-parallel-foreachasync].
-            // published++ would be three steps: load, add, store. Two bodies that both load 7 would both store 8, and
-            // one tick would be missing from the count; Increment is one atomic operation [ms-interlocked]
+            // accepted += 2 would be three steps: load, add, store. Two bodies that both load 7 would both store 9, and
+            // two ticks would be missing from the count; Add is one atomic operation [ms-interlocked]
             // [ms-parallel-foreachasync]: https://learn.microsoft.com/dotnet/api/system.threading.tasks.parallel.foreachasync
             // [ms-interlocked]: https://learn.microsoft.com/dotnet/api/system.threading.interlocked
-            _ = Interlocked.Increment(ref published);
-            onPublished();
+            _ = Interlocked.Add(ref accepted, result.Accepted);
+            _ = Interlocked.Add(ref rejected, result.Rejected);
+            onPublished(result);
         }).ConfigureAwait(false);
 
-        _ = activity.SetTag("signallog.published", published);
+        _ = activity.SetTag("signallog.published", accepted);
 
-        return new AdapterRunResult(published, activity.TraceId.ToHexString());
+        return new AdapterRunResult(accepted, rejected, activity.TraceId.ToHexString());
     }
 
     private Activity StartRun()
