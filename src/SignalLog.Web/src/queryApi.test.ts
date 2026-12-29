@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { barSeriesSample, barsSample, latestPricesSample } from './fixture';
+import { firstAnswerMilliseconds } from './liveDemo';
 import { createQueryApi, QueryApiError, readTimeoutMilliseconds } from './queryApi';
 
 const baseUrl = 'https://apim.example.net/query/v1';
@@ -85,6 +86,12 @@ describe('createQueryApi', () => {
     await expect(read).rejects.toThrow('The operation timed out.');
     expect(createTimeout).toHaveBeenCalledExactlyOnceWith(readTimeoutMilliseconds);
     expect(caller.signal.aborted).toBe(false);
+  });
+
+  // On prod a start of the function app took longer than the timeout of 30 seconds that the page had: the prices were
+  // on their way when the page gave up (ADR 0024, Waits of a visitor). The page must outlast the wait that it announces
+  it('gives a read more time than the first answer after idle time is expected to take', () => {
+    expect(readTimeoutMilliseconds).toBeGreaterThan(firstAnswerMilliseconds);
   });
 
   it('fails with the HTTP status code of an answer other than HTTP 200', async () => {

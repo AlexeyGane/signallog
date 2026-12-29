@@ -21,6 +21,9 @@ interface ImportMetaEnv {
   /** Seconds that the first answer of the APIs is expected to take when the page opens (.env). */
   readonly VITE_FIRST_ANSWER_SECONDS: string;
 
+  /** Seconds after which the page gives up a read of the Query API (.env). */
+  readonly VITE_READ_TIMEOUT_SECONDS: string;
+
   /** Seconds that the first new price is expected to take after the start of the demo (.env). */
   readonly VITE_FIRST_PRICE_SECONDS: string;
 

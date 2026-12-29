@@ -2,12 +2,18 @@ import type { SignallogQueryBarSeriesV1 } from './contracts/bar-series-v1';
 import type { SignallogQueryBarsV1 } from './contracts/bars-v1';
 import type { SignallogQueryLatestPricesV1 } from './contracts/latest-prices-v1';
 import type { BarInterval } from './contracts/query-parameters-v1';
+import { readSeconds } from './liveDemo';
 
 /**
- * How long a read may take: 30 seconds, longer than a cold start of the function app should take. A read that hangs
- * then fails, so that the page can make it again; the page starts no other read of the prices while one is under way.
+ * How long a read may take: VITE_READ_TIMEOUT_SECONDS in .env, longer than the first answer after idle time takes. A
+ * read that hangs then fails, so that the page can make it again; the page starts no other read of the prices while one
+ * is under way.
+ * See https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#demo-numbers.
  */
-export const readTimeoutMilliseconds = 30 * 1000;
+export const readTimeoutMilliseconds = readSeconds(
+  'VITE_READ_TIMEOUT_SECONDS',
+  import.meta.env.VITE_READ_TIMEOUT_SECONDS,
+);
 
 /** The reads of the public Query API that the page makes, through API Management (ADR 0024). */
 export interface QueryApi {
