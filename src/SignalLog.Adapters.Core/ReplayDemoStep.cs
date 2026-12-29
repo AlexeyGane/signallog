@@ -6,9 +6,9 @@ namespace SignalLog.Adapters.Core;
 
 /// <summary>
 /// One step of the chain of messages that runs the replay adapter while the live demo runs (ADR 0024): if the lease
-/// has not ended, schedule the next slot, then send the ticks of the current slot, each at the time of its event. When
-/// the lease has ended, or the owner has turned the demo off, the step does nothing and the chain stops. No tick is
-/// sent after the end of the lease, and no timer runs while nobody watches, so the demo costs nothing then.
+/// has not ended, schedule the next slot, then send the ticks of the current slot, packed into envelopes (ADR 0026).
+/// When the lease has ended, or the owner has turned the demo off, the step does nothing and the chain stops. No tick
+/// is sent after the end of the lease, and no timer runs while nobody watches, so the demo costs nothing then.
 /// </summary>
 /// <remarks>
 /// Created once per process: the steps of a process share the number of the last tick, so messages that waited or were
@@ -82,22 +82,30 @@ public sealed class ReplayDemoStep
         DateTimeOffset nextSlot = ReplayDemoSlots.NextSlot(now, _options.SlotLength);
         await _scheduler.ScheduleAsync(nextSlot, cancellationToken).ConfigureAwait(false);
 
-        IAsyncEnumerable<PriceTickData> ticks = GetTicksAsync(nextSlot, end, cancellationToken);
+        IAsyncEnumerable<IReadOnlyList<PriceTickData>> envelopes = GetEnvelopesAsync(nextSlot, end, cancellationToken);
 
-        // Counted one by one: a run that fails or is cancelled in the middle of its slot has sent ticks too. The
+        // Counted by envelope: a run that fails or is cancelled in the middle of its slot has sent ticks too. The
         // callback runs on several threads at once
         return await _runner
-            .RunAsync(ticks, _options.MaxInFlight, () => _metrics.RecordPublished(1), cancellationToken)
+            .RunAsync(
+                envelopes,
+                _options.MaxInFlight,
+                result => _metrics.RecordPublished(result.Accepted, result.Rejected),
+                cancellationToken)
             .ConfigureAwait(false);
     }
 
-    // The ticks of the slot before nextSlot, each at the time of its event. A tick has the same number in every step,
-    // its place in the stream since 1970, so two steps of one slot see the same ticks
-    private async IAsyncEnumerable<PriceTickData> GetTicksAsync(
+    // The ticks of the slot before nextSlot, each taken at the time of its event, in envelopes. An envelope is due when
+    // its first tick has waited for EnvelopeInterval, when it is full, or when the slot or the lease has no tick left.
+    // A tick has the same number in every step, its place in the stream since 1970, so two steps of one slot see the
+    // same ticks. The time of the next tick is known, so one wait at a time is enough: no timer runs beside the stream
+    private async IAsyncEnumerable<IReadOnlyList<PriceTickData>> GetEnvelopesAsync(
         DateTimeOffset nextSlot,
         DateTimeOffset leaseEnd,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        List<PriceTickData> envelope = [];
+        DateTimeOffset due = default;
         long rate = _options.TicksPerSecond;
         long endNumber = nextSlot.ToUnixTimeSeconds() * rate;
         long firstNumber = (nextSlot - _options.SlotLength).ToUnixTimeSeconds() * rate;
@@ -106,28 +114,59 @@ public sealed class ReplayDemoStep
             // Whole milliseconds, as on the wire (ADR 0017); integer division rounds down
             DateTimeOffset eventTime =
                 DateTimeOffset.FromUnixTimeMilliseconds(number * TimeSpan.MillisecondsPerSecond / rate);
-            TimeSpan wait = eventTime - _timeProvider.GetUtcNow();
-            if (wait < -_options.MaxLateness)
+            if (eventTime >= leaseEnd)
+            {
+                break;
+            }
+
+            if (eventTime < _timeProvider.GetUtcNow() - _options.MaxLateness)
             {
                 continue;
             }
 
-            if (wait > TimeSpan.Zero && eventTime < leaseEnd)
+            if (envelope.Count > 0 && eventTime >= due)
             {
-                await Task.Delay(wait, _timeProvider, cancellationToken).ConfigureAwait(false);
+                await WaitUntilAsync(due, cancellationToken).ConfigureAwait(false);
+                if (_timeProvider.GetUtcNow() >= leaseEnd)
+                {
+                    yield break;
+                }
+
+                yield return envelope;
+                envelope = [];
             }
 
-            // Both checks: a late tick of the lease is not sent after the end of the lease either
-            if (eventTime >= leaseEnd || _timeProvider.GetUtcNow() >= leaseEnd)
+            await WaitUntilAsync(eventTime, cancellationToken).ConfigureAwait(false);
+            if (!TryTake(number))
             {
-                yield break;
+                continue;
             }
 
-            if (TryTake(number))
+            if (envelope.Count == 0)
             {
-                yield return await _source.GetTickAsync(number, eventTime, cancellationToken).ConfigureAwait(false);
+                due = _timeProvider.GetUtcNow() + _options.EnvelopeInterval;
+            }
+
+            envelope.Add(await _source.GetTickAsync(number, eventTime, cancellationToken).ConfigureAwait(false));
+            if (envelope.Count == _options.EnvelopeMaxTicks && _timeProvider.GetUtcNow() < leaseEnd)
+            {
+                yield return envelope;
+                envelope = [];
             }
         }
+
+        // Also after a pause: nothing is sent after the end of the lease, not even a late tick of the lease
+        if (envelope.Count > 0 && _timeProvider.GetUtcNow() < leaseEnd)
+        {
+            yield return envelope;
+        }
+    }
+
+    private Task WaitUntilAsync(DateTimeOffset time, CancellationToken cancellationToken)
+    {
+        TimeSpan wait = time - _timeProvider.GetUtcNow();
+
+        return wait > TimeSpan.Zero ? Task.Delay(wait, _timeProvider, cancellationToken) : Task.CompletedTask;
     }
 
     // True for the one step that may send the tick. Two messages can run steps of one slot at the same time, and both

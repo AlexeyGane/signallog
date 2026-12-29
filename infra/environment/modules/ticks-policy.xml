@@ -12,8 +12,9 @@
         </claim>
       </required-claims>
     </validate-azure-ad-token>
-    <validate-content unspecified-content-type-action="prevent" max-size="65536" size-exceeded-action="prevent">
+    <validate-content unspecified-content-type-action="prevent" max-size="__MAX_REQUEST_BYTES__" size-exceeded-action="prevent">
       <content type="application/cloudevents+json" validate-as="json" schema-id="__SCHEMA_ID__" action="prevent" />
+      <content type="application/cloudevents-batch+json" validate-as="json" schema-id="__ENVELOPE_SCHEMA_ID__" action="prevent" />
     </validate-content>
     <authentication-managed-identity resource="__INGRESS_CLIENT_ID__" />
   </inbound>

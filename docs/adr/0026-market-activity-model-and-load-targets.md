@@ -2,12 +2,16 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-12-23 |
+| Status | Accepted 2026-12-23; revision 1, 2026-12-27; revision 2, 2026-12-28 |
 | Date | 2026-12-22 |
 | Deciders | Solution Architect, Key Developer *(both roles held by one person — see README)* |
 | Supersedes | — (adds the choice of a mode to [0024](0024-public-demo-and-cost-guard.md), revision 3) |
 | Related | [0000](0000-cost-optimization-strategy.md), [0007](0007-observability.md), [0008](0008-data-storage.md), [0009](0009-event-driven-ingestion.md), [0010](0010-api-management-ingestion-gateway.md), [0011](0011-market-data-sourcing-and-licensing.md), [0012](0012-message-contract-and-versioning.md), [0018](0018-latency-and-freshness-targets.md), [0024](0024-public-demo-and-cost-guard.md) |
 | Traces to | NFR-COST-01 (monthly run cost), NFR-PERF-02 (tick-to-store latency), NFR-REL-01 (no tick loss), NFR-LEGAL-01 (licensed data only); C4 L2: Adapters, Ingress, Ingestion; Azure Boards Feature "Domain knowledge base" |
+
+**Revision 1** (2026-12-27, AB#112): the decision is unchanged. The ingestion can read envelopes, and [Limits of the ingestion](#ingestion-limits) records its numbers and the calculation behind them. The generator and the ingress send envelopes with the second pull request of the story; until then `prod` still sends one tick per message.
+
+**Revision 2** (2026-12-28, AB#112): the decision is unchanged. The generator and the ingress send envelopes, and the code accepts up to 80 ticks per second instead of 10. `prod` stays at 5 by the decision of the owner. [Packing as built](#packing-as-built) has the numbers and what is still to be measured.
 
 ## Context and Problem Statement
 
@@ -76,7 +80,7 @@ For four instruments together, in ticks per second:
 | Steady rate | up to 25 ticks per second | 40–70 ticks per second |
 | Bursts | none | 400–700 ticks per second for about 5 seconds, every 5 minutes |
 | Mean rate used for the cost | 25 ticks per second | 80 ticks per second |
-| Before packing is in place | At most 10 ticks per second | **Not available** |
+| Until AB#112 packed the ticks | At most 10 ticks per second | **Not available** |
 
 - **The caps are settings.** Each mode has a maximum steady rate, a maximum burst rate and a burst length, as app settings with the values of the table as first values. The generator never exceeds them, whatever the model computes.
 - **The quotas of [0024](0024-public-demo-and-cost-guard.md) stay.** Both modes spend the same demo minutes, at most 60 a day.
@@ -110,7 +114,7 @@ The limit of 100 ticks takes effect only in a burst: at 80 ticks per second an i
 
 **The rhythm of sending is not part of the model.** What makes the load realistic is the event time of each tick, which the generator sets from the model and which packing leaves unchanged. Exchanges separate the two as well: Binance pushes single trades, or the trades of one taker order together, in real time,[^binance-websocket-streams] and a client that wants fewer writes collects them itself.
 
-An envelope and not a batch of single messages, because throttling on Service Bus Standard counts messages: a namespace has 1,000 credits per second, and every message sent or received takes one.[^ms-service-bus-throttling]
+An envelope and not a batch of single messages, because throttling on Service Bus Standard counts messages: a namespace has 1,000 credits per second, and every message sent or received takes one for each started 8 KB, plus one to complete it.[^ms-service-bus-throttling] *Corrected 2026-12-27: the earlier text said one credit per message whatever its size.* An envelope of 100 ticks is about 55 KB as text and about 3.3 KB with gzip, so 7 credits become 1.
 
 Five rules for the story that builds it:
 
@@ -122,6 +126,33 @@ Five rules for the story that builds it:
 
 **Size.** A tick of the replay adapter is about 550 bytes. API Management accepts bodies of up to 65,536 bytes on this path today (`max-size` in `ticks-policy.xml`), which is about 118 ticks. The limit of 100 ticks per request therefore fits without a change, and a burst of 700 ticks per second becomes 7 requests. A Service Bus Standard message holds up to 256 KB.[^ms-service-bus-quotas]
 
+<a id="packing-as-built"></a>
+### Packing as built (revision 2)
+
+| Number | Value | Where | Why |
+|---|---|---|---|
+| Interval of the buffer | 250 ms | `Demo__EnvelopeInterval` | The table above: free, with a quarter of the delay of 1 s. Zero sends every tick alone, to compare |
+| Most ticks of an envelope | 100 | `envelopeMaxTicks` in `main.bicep`, which sets `Demo__EnvelopeMaxTicks` and the schema in the gateway | About 55 KB, below the limit of the gateway |
+| Largest body | 65,536 bytes | `maxRequestBytes` in `main.bicep`, at most 102,400 | Unchanged; the ingestion refuses more than 102,400 bytes |
+| Compression | gzip | `Ingress__EnvelopeEncoding` | 100 ticks take 1 credit of Service Bus and not 7 |
+| Rate on `prod` | 5 ticks per second | `Demo__TicksPerSecond` | Decision of the owner |
+| Highest rate that the code accepts | 80 ticks per second | Constant, `ReplayDemoOptions.MaxTicksPerSecond` | The mean of the peak mode |
+| Envelopes that wait for an answer | 4 | `Demo__MaxInFlight` | One leaves every 250 ms, so an answer may take 1 second; before, the setting counted ticks |
+
+- **The interval starts with the first tick.** An empty buffer waits for a tick, then for 250 ms. The number of ticks that fit follows from the rate. The last envelope of a slot leaves with its last tick.
+
+| Ticks per second | Ticks per envelope | Body | With gzip |
+|---|---|---|---|
+| 5 | 2 | 1.1 KB | 0.5 KB |
+| 25 | 7 | 3.9 KB | 0.6 KB |
+| 80 | 20 | 11 KB | 1.0 KB |
+
+- **The event times do not move.** A tick gets the time of its place in the stream, as without packing; only its sending waits.
+- **Nothing is sent after the lease.** An envelope that is due when the lease has ended is dropped, as single ticks were.
+- **A stop loses up to one envelope that was not sent yet,** a quarter of a second of ticks. They were never accepted, so the counts of sent, accepted and stored ticks still agree.
+
+**Not measured yet:** the RU per tick of packed ticks, on the emulator at 25 and 80 ticks per second and on `prod` at 5. The table of [Limits of the ingestion](#ingestion-limits) has the estimates that they are compared with.
+
 ### Bursts wait in Service Bus
 
 A burst is absorbed by the subscription `persist` of the topic `price-ticks`, which queues the envelopes, and not by more RU/s. The ingestion keeps its own pace, and ticks arrive later instead of costing more.
@@ -131,6 +162,31 @@ At an estimated 6 RU per stored tick, 700 ticks per second would need about 4,20
 *Measured 2026-12-26* at 5 ticks per second, one tick per message: about 19 RU per tick, 7 in `price-ticks` and 12 in `latest-prices`, the reads of the page included ([0024, First run](0024-public-demo-and-cost-guard.md#first-run)). At that price 800 RU/s store about 40 ticks per second and not 130, so a backlog lasts longer than computed above. The packing story has to lower the cost of the latest price, for example with one write per instrument and envelope, or lower the targets.
 
 The latency target of [NFR-PERF-02](../requirements/nfr.md#nfr-perf-02) (p95 ≤ 2 s) therefore cannot hold during a burst. The peak mode shows this as a growing and shrinking backlog.
+
+<a id="ingestion-limits"></a>
+### Limits of the ingestion (revision 1)
+
+| Number | Value | Where | Why |
+|---|---|---|---|
+| Messages per run | 32 | `maxMessageBatchSize` in `host.json` | 32 envelopes of 100 ticks at 7 RU take 22.4 s of 1,000 RU/s, less than half of the lock. The host does not renew the lock for a batch[^ms-functions-service-bus-host-json] |
+| Time for the history | 40 s | `Persist__HistoryTimeLimit` | The full run takes 28 s at the 800 RU/s that the reads of the page leave, with room for retries after HTTP 429 |
+| Time for the whole run | 50 s | `Persist__TotalTimeLimit` | 10 s before the lock of 60 s ends: time to settle the messages |
+| Size of a body, decompressed | 102,400 bytes | `Persist__MaxBodyBytes` | Above the 65,536 bytes of the gateway, so that limit can be raised first |
+| Ticks per transactional batch | 100 | Constant, `ITickStore.MaxGroupSize` | The limit of Cosmos DB |
+
+**Request units, computed from the 19 RU per tick that were measured** (7 for the history, 12 for the latest price with the reads of the page). An envelope leaves every 250 ms and is written once per instrument, so the latest prices of the two instruments of the demo are written at most 8 times per second, whatever the rate:
+
+| Ticks per second | One tick per message | Packed | Free allowance |
+|---|---|---|---|
+| 5 | 95 RU/s | ≈ 95 RU/s | 1,000 RU/s |
+| 25 | 475 RU/s | ≈ 271 RU/s | 1,000 RU/s |
+| 80 | 1,520 RU/s, more than the database has | ≈ 656 RU/s | 1,000 RU/s |
+
+At 5 ticks per second packing saves no RU. The steady limit is about 100 ticks per second if 96 RU/s go to the latest prices and the reads and 200 RU/s stay free. These are estimates: the RU of a transactional batch are to be measured by the second pull request.
+
+**After a stop.** One hour without the ingestion at 5 ticks per second leaves 18,000 ticks, which 1,000 RU/s store in about 2 minutes. At 80 ticks per second it leaves 288,000: about 34 minutes once the demo has ended, and between 1.6 hours (1,000 RU/s) and 3.9 hours (800 RU/s) while it goes on.
+
+**No rate limiter yet, and a condition.** Rule 5 of [Packing by level](#packing) wants the ingestion to write at a bounded rate, so that the Query API keeps its share. At the 5 ticks per second of `prod` a run uses a tenth of the database, and HTTP 429 with its retries is limit enough. While the ingestion works off a long backlog, the page can become slow. **A rate limiter of our own must therefore be in place before the realistic or the peak mode runs on `prod`.** The throughput buckets of Cosmos DB are no alternative: they are not available for a database whose containers share their throughput.[^ms-cosmos-throughput-buckets]
 
 ### Demo ticks expire earlier
 
@@ -244,6 +300,8 @@ Follow-up work, in this order: packing and the telemetry of the hot path; the ge
 [^ms-service-bus-throttling]: [Microsoft Learn, Throttling operations on Azure Service Bus](../references/index.md#ms-service-bus-throttling), credits of the Standard tier.
 [^ms-service-bus-quotas]: [Microsoft Learn, Service Bus quotas](../references/index.md#ms-service-bus-quotas), messaging quotas: message size.
 [^ms-cosmos-free-tier]: [Microsoft Learn, Lifetime free tier of Azure Cosmos DB](../references/index.md#ms-cosmos-free-tier).
+[^ms-functions-service-bus-host-json]: [Microsoft Learn, Azure Service Bus bindings for Azure Functions](../references/index.md#ms-functions-service-bus-host-json), section host.json settings: `maxAutoLockRenewalDuration`.
+[^ms-cosmos-throughput-buckets]: [Microsoft Learn, Throughput buckets in Azure Cosmos DB](../references/index.md#ms-cosmos-throughput-buckets), section Limitations.
 [^ms-cosmos-ttl]: [Microsoft Learn, Time to live in Azure Cosmos DB](../references/index.md#ms-cosmos-ttl).
 [^ms-flex-consumption-plan]: [Microsoft Learn, Azure Functions Flex Consumption plan hosting](../references/index.md#ms-flex-consumption-plan), section Billing.
 [^ms-functions-monitoring-reference]: [Microsoft Learn, Azure Functions monitoring data reference](../references/index.md#ms-functions-monitoring-reference), section Metrics.

@@ -14,6 +14,8 @@ public sealed class CosmosTickStoreTests(CosmosFixture fixture) : IClassFixture<
 {
     private static readonly DateTimeOffset PricedAt = new(2026, 12, 3, 9, 15, 2, 0, TimeSpan.Zero);
 
+    private const string EnvelopeId = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
     private readonly CosmosFixture _fixture = fixture;
 
     [Fact]
@@ -21,7 +23,7 @@ public sealed class CosmosTickStoreTests(CosmosFixture fixture) : IClassFixture<
     {
         CosmosTickStore store = CreateStore();
         CloudEvent<PriceTickData> tick = NewEvent(NewInstrument(), PricedAt, 31m);
-        PriceTickDocument document = PriceTickDocument.From(tick);
+        PriceTickDocument document = PriceTickDocument.From(tick, EnvelopeId);
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
 
         bool first = await store.AddAsync(document, cancellationToken);
@@ -35,6 +37,29 @@ public sealed class CosmosTickStoreTests(CosmosFixture fixture) : IClassFixture<
     }
 
     [Fact]
+    public async Task A_group_is_stored_whole_or_not_at_all()
+    {
+        CosmosTickStore store = CreateStore();
+        string instrumentId = NewInstrument();
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        PriceTickDocument[] ticks =
+        [
+            .. Enumerable
+                .Range(1, ITickStore.MaxGroupSize)
+                .Select(i => NewEvent(instrumentId, PricedAt.AddSeconds(i), i))
+                .Select(static tick => PriceTickDocument.From(tick, EnvelopeId)),
+        ];
+
+        bool first = await store.TryAddAllAsync(ticks[..^1], cancellationToken);
+        bool overlapping = await store.TryAddAllAsync(ticks[^2..], cancellationToken);
+
+        Assert.True(first);
+        Assert.False(overlapping);
+        Assert.Equal(EnvelopeId, (await store.FindAsync(ticks[0], cancellationToken))?.EnvelopeId);
+        Assert.Null(await store.FindAsync(ticks[^1], cancellationToken));
+    }
+
+    [Fact]
     public async Task Only_a_newer_tick_replaces_the_latest_price()
     {
         CosmosTickStore store = CreateStore();
@@ -44,9 +69,10 @@ public sealed class CosmosTickStoreTests(CosmosFixture fixture) : IClassFixture<
         CloudEvent<PriceTickData> newer = NewEvent(instrumentId, PricedAt.AddSeconds(10), 32m);
         CloudEvent<PriceTickData> older = NewEvent(instrumentId, PricedAt.AddSeconds(5), 30m);
 
-        bool firstApplied = await store.UpdateLatestAsync(NewEvent(instrumentId, PricedAt, 31m), cancellationToken);
-        bool newerApplied = await store.UpdateLatestAsync(newer, cancellationToken);
-        bool olderApplied = await store.UpdateLatestAsync(older, cancellationToken);
+        bool firstApplied = await store.UpdateLatestAsync(
+            instrumentId, [NewEvent(instrumentId, PricedAt, 31m)], cancellationToken);
+        bool newerApplied = await store.UpdateLatestAsync(instrumentId, [newer], cancellationToken);
+        bool olderApplied = await store.UpdateLatestAsync(instrumentId, [older], cancellationToken);
 
         Assert.True(firstApplied);
         Assert.True(newerApplied);
@@ -64,7 +90,8 @@ public sealed class CosmosTickStoreTests(CosmosFixture fixture) : IClassFixture<
         CloudEvent<PriceTickData>[] ticks =
             [.. Enumerable.Range(1, 8).Select(i => NewEvent(instrumentId, PricedAt.AddSeconds(i), i))];
 
-        _ = await Task.WhenAll(ticks.Select(tick => store.UpdateLatestAsync(tick, cancellationToken)));
+        _ = await Task.WhenAll(
+            ticks.Select(tick => store.UpdateLatestAsync(instrumentId, [tick], cancellationToken)));
 
         LatestPriceDocument latest = await ReadLatestAsync(instrumentId);
         Assert.Equal(8m, latest.Prices[PriceType.Last].Price);

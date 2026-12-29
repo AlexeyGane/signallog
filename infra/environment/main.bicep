@@ -34,6 +34,18 @@ param cosmosThroughput int = 1000
 
 // The app registrations come from eng/azure/Initialize-IngressApplication.ps1, Initialize-IngestionApi.ps1 and
 // Initialize-QueryApplication.ps1, which the owner runs: a deployment stack cannot create them (ADR 0005)
+// 100 ticks of about 550 bytes are 55 KB, so a full envelope stays below maxRequestBytes. The gateway and the adapters
+// get the same number: https://alexeygane.github.io/signallog/adr/0026-market-activity-model-and-load-targets/#packing
+@description('The most ticks of one envelope.')
+@minValue(1)
+param envelopeMaxTicks int = 100
+
+// 64 KiB, the limit of the gateway since its first version. More than 102,400 needs Persist__MaxBodyBytes of the
+// ingestion raised first, or it dead-letters what the gateway lets through
+@description('The largest request body in bytes that the gateway lets through to the ingress.')
+@maxValue(102400)
+param maxRequestBytes int = 65536
+
 @description('Client ID of the app registration SignalLog Ingress: the audience of the tokens the ingress accepts.')
 param ingressClientId string
 
@@ -95,6 +107,25 @@ module messaging 'modules/messaging.bicep' = {
   }
 }
 
+// Mail to the owners of the subscription when ticks are dead-lettered, pile up or are not taken (ADR 0009)
+module alerts 'modules/alerts.bicep' = {
+  name: 'alerts'
+  params: {
+    actionGroupName: 'ag-${workload}-${environment}'
+    ruleNamePrefix: 'alert-${workload}'
+    ruleNameSuffix: environment
+    tags: tags
+    serviceBusNamespaceId: messaging.outputs.namespaceId
+    topicName: messaging.outputs.topicName
+    replayDemoQueueName: messaging.outputs.replayDemoQueueName
+    // 5 MB of 1 GB: over an hour of ticks at 5 per second that nobody took, and days before the topic is full
+    // https://alexeygane.github.io/signallog/adr/0009-event-driven-ingestion/#alerts
+    topicSizeThresholdBytes: 5242880
+    // With 32 messages per run the ingestion empties the topic within seconds, so 10 that stay for minutes mean a stop
+    waitingMessagesThreshold: 10
+  }
+}
+
 module database 'modules/database.bicep' = {
   name: 'database'
   params: {
@@ -134,6 +165,7 @@ var demoSlotLengthSetting = { name: 'Demo__SlotLength', value: '00:00:10' }
 
 // The ingestion gateway (ADR 0010); its API follows the ingress, see ticks-api.bicep
 var tickSchemaName = 'price-tick-v1'
+var envelopeSchemaName = 'price-tick-envelope-v1'
 
 module apiManagement 'modules/api-management.bicep' = {
   name: 'api-management'
@@ -143,11 +175,13 @@ module apiManagement 'modules/api-management.bicep' = {
     tags: tags
     publisherEmail: apiManagementPublisherEmail
     schemaName: tickSchemaName
+    envelopeSchemaName: envelopeSchemaName
+    envelopeMaxTicks: envelopeMaxTicks
   }
 }
 
-// Accepts a tick and sends it to the topic price-ticks. Only API Management calls it: App Service authentication
-// accepts only tokens for SignalLog Ingress of the identity of the gateway (ADR 0005, ADR 0010)
+// Accepts a tick or an envelope of ticks and sends it to the topic price-ticks. Only API Management calls it: App
+// Service authentication accepts only tokens for SignalLog Ingress of the identity of the gateway (ADR 0005, ADR 0010)
 module ingress 'modules/function-app.bicep' = {
   name: 'function-app-ingress'
   params: {
@@ -162,6 +196,8 @@ module ingress 'modules/function-app.bicep' = {
     instanceMemoryMB: 512
     appSettings: [
       serviceBusNamespaceSetting
+      // Envelopes travel compressed; identity keeps them readable in the portal (ADR 0009, Envelopes)
+      { name: 'Ingress__EnvelopeEncoding', value: 'gzip' }
     ]
     serviceBusNamespaceName: messaging.outputs.name
     serviceBusSenderTopic: messaging.outputs.topicName
@@ -177,6 +213,8 @@ module ticksApi 'modules/ticks-api.bicep' = {
   params: {
     serviceName: apiManagement.outputs.name
     schemaName: tickSchemaName
+    envelopeSchemaName: envelopeSchemaName
+    maxRequestBytes: maxRequestBytes
     apiClientId: ingestionApiClientId
     ingressClientId: ingressClientId
     ingressHostName: ingress.outputs.hostName
@@ -193,8 +231,8 @@ module ingestion 'modules/function-app.bicep' = {
     tags: tags
     storageAccountName: storage.outputs.name
     insightsName: monitoring.outputs.insightsName
-    // One instance: it takes up to 16 messages at a time, and 5 ticks per second need less than one. With 10 the app ran
-    // on 2 to 5 instances, each billed, and the start of a new one held prices back. A higher rate needs a new
+    // One instance: one run takes up to 32 messages (host.json), and 5 ticks per second need less than one. With 10 the
+    // app ran on 2 to 5 instances, each billed, and the start of a new one held prices back. A higher rate needs a new
     // measurement: https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#ingestion-instances
     // [ms-functions-event-driven-scaling]: https://learn.microsoft.com/azure/azure-functions/event-driven-scaling
     maximumInstanceCount: 1
@@ -211,6 +249,12 @@ module ingestion 'modules/function-app.bicep' = {
       { name: 'TickAge__WarmTarget', value: '00:00:02' }
       { name: 'TickAge__ColdStartTarget', value: '00:00:10' }
       { name: 'TickAge__BucketBounds', value: '0.05, 0.1, 0.25, 0.5, 1, 5, 30, 60' }
+      // The limits of one run: less than the lock of the subscription, 1 minute (messaging.bicep), and no body larger
+      // than 100 KiB, above what the gateway lets through. Why these values:
+      // https://alexeygane.github.io/signallog/adr/0026-market-activity-model-and-load-targets/#ingestion-limits
+      { name: 'Persist__HistoryTimeLimit', value: '00:00:40' }
+      { name: 'Persist__TotalTimeLimit', value: '00:00:50' }
+      { name: 'Persist__MaxBodyBytes', value: '102400' }
     ]
     serviceBusNamespaceName: messaging.outputs.name
     serviceBusReceiverSubscription: '${messaging.outputs.topicName}/persist'
@@ -246,12 +290,17 @@ module adapters 'modules/function-app.bicep' = {
       serviceBusNamespaceSetting
       // The kill switch of the live demo; Set-LiveDemo.ps1 turns it off and on (ADR 0024)
       demoEnabledSetting
-      // The live demo: ticks per second for all instruments together, at most 10 (ADR 0026); how many of them may wait
-      // for the answer of the gateway at once; and how late a tick may be sent before it is left out. Why these
-      // values: https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#demo-numbers
+      // The live demo: ticks per second for all instruments together, 5 by the decision of the owner, although the code
+      // takes up to 80 (ADR 0026); how many envelopes may wait for the answer of the gateway at once; and how late a
+      // tick may be sent before it is left out. Why these values:
+      // https://alexeygane.github.io/signallog/adr/0024-public-demo-and-cost-guard/#demo-numbers
       { name: 'Demo__TicksPerSecond', value: '5' }
       { name: 'Demo__MaxInFlight', value: '4' }
       { name: 'Demo__MaxLateness', value: '00:00:02' }
+      // An envelope leaves 250 ms after its first tick, or full. Why these values:
+      // https://alexeygane.github.io/signallog/adr/0026-market-activity-model-and-load-targets/#packing
+      { name: 'Demo__EnvelopeInterval', value: '00:00:00.250' }
+      { name: 'Demo__EnvelopeMaxTicks', value: string(envelopeMaxTicks) }
       demoSlotLengthSetting
     ]
     cosmosAccountName: database.outputs.name

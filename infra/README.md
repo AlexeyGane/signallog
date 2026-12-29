@@ -139,9 +139,11 @@ The function apps write warnings, errors and exceptions, a sample of their reque
 
 | Metric | Tag | Values |
 |---|---|---|
-| `signallog.adapter.ticks` | none | Ticks published |
-| `signallog.ingress.ticks` | `outcome` | `Accepted`, `Invalid`, `UnsupportedMediaType` |
-| `signallog.ingestion.ticks` | `outcome` | `Stored`, `Duplicate`, `Invalid` (dead-lettered) |
+| `signallog.adapter.ticks` | none | Ticks published and accepted by the ingress |
+| `signallog.adapter.rejected_ticks` | none | Ticks of an adapter that break the contract; anything above 0 is a defect of the adapter |
+| `signallog.ingress.ticks` | `outcome` | `Accepted`; `Rejected`, a bad tick in an accepted envelope, which goes to the dead-letter queue; `Invalid` and `UnsupportedMediaType`, which count refused requests |
+| `signallog.ingestion.ticks` | `outcome` | `Stored`, `Duplicate` (the same message again), `Resent` (the tick in another message), `Invalid` (dead-lettered), `NotStored` (delivered again) |
+| `signallog.ingestion.messages` | `settlement` | `Complete`, `DeadLetter`, `LeaveForRedelivery` |
 | `signallog.tick.age_seconds` | `target` | The target that the age met: `warm`, `cold-start`, `over` |
 
 Ticks per minute at each hop:
@@ -181,6 +183,19 @@ union requests, traces, exceptions, customMetrics, performanceCounters, dependen
 
 To see every log record of one function for a while, add two app settings to its app in the portal, for example for `PersistTick`: `Logging__LogLevel__SignalLog.Ingestion` and `AzureFunctionsJobHost__logging__logLevel__Function.PersistTick.User`, both `Information`. Each change restarts the app. The next deployment of the infrastructure removes them.
 
+### Alerts
+
+Three alert rules watch Service Bus and send mail to the owners of the subscription: a message in a dead-letter queue, more than 5 MB in the topic `price-ticks`, and more than 10 messages that wait for 5 minutes ([ADR 0009, Alerts](../docs/adr/0009-event-driven-ingestion.md#alerts)). They cost nothing. The mail goes to the address in the Entra profile of each owner, so check that yours is filled in. The two thresholds are in `main.bicep`.
+
+After a dead-letter alert, look at the ticks and keep a copy, signed in with the Azure CLI:
+
+```powershell
+pwsh -File eng/messages/Get-TickMessage.ps1 -SnapshotPath dead-letter.json
+./eng/messages/Get-TickMessage.ps1 -Path dead-letter.json | Out-GridView
+```
+
+The script changes nothing in Service Bus. `Get-Help ./eng/messages/Get-TickMessage.ps1 -Full` has more examples.
+
 ### Live demo
 
 "Start live demo" on the web UI runs the replay adapter for everyone with the link, within a quota ([ADR 0024, revision 1](../docs/adr/0024-public-demo-and-cost-guard.md)). The function app of the API keeps the lease in the container `demo` (one document, Cosmos DB Built-in Data Contributor on that container only) and schedules the next slot of 10 seconds on the Service Bus queue `replay-demo`. The function `ReplayDemo` of the adapters runs once per message for the whole slot, sends each tick at the time of its event and, while the lease lasts, schedules the next slot; the message ID names the slot, so duplicate detection keeps one message per slot. The adapters read the container `demo` and receive and send on the queue, nothing more. Visitors call the API through API Management, under `demo/v1`, as they call the Query API under `query/v1`; the output `demoUrl` of the stack holds its base URL, which `web.yml` builds into the site.
@@ -191,7 +206,7 @@ To see every log record of one function for a while, add two app settings to its
 | `POST {demoUrl}/start` | Starts the demo, or joins the one that runs. HTTP 403 with the same body when the quota is spent or the demo is turned off |
 | `POST {demoUrl}/heartbeat` | Keeps the running demo running for 3 more minutes. HTTP 409 when no demo runs |
 
-The numbers are app settings of the API, which you may change without a deployment; each change restarts the app: `Demo__LinkMinutesPerDay` (60, the whole global cap), `Demo__GlobalMinutesPerDay` (60) and `Demo__IdleMinutes` (5, the minutes without activity after which the web UI stops its heartbeats; the status tells the web UI) in `main.bicep`, and `Demo__HeartbeatWindow` (00:03:00) and `Demo__LeaseLength` (01:00:00) by default in the code. The ticks are settings of the adapters in `main.bicep`: `Demo__TicksPerSecond` (5 for all instruments together, at most 10), `Demo__MaxInFlight` (4 ticks that wait for their answer at once) and `Demo__MaxLateness` (00:00:02, after which a late tick is left out). `Demo__SlotLength` (00:00:10) is on the API and the adapters: change it on both. [ADR 0024](../docs/adr/0024-public-demo-and-cost-guard.md#demo-numbers) says why each number has its value. How often the page reads the prices is in `src/SignalLog.Web/.env`, and a change needs a deployment of the site. To turn the demo off at once, and on again:
+The numbers are app settings of the API, which you may change without a deployment; each change restarts the app: `Demo__LinkMinutesPerDay` (60, the whole global cap), `Demo__GlobalMinutesPerDay` (60) and `Demo__IdleMinutes` (5, the minutes without activity after which the web UI stops its heartbeats; the status tells the web UI) in `main.bicep`, and `Demo__HeartbeatWindow` (00:03:00) and `Demo__LeaseLength` (01:00:00) by default in the code. The ticks are settings of the adapters in `main.bicep`: `Demo__TicksPerSecond` (5 for all instruments together, at most 80), `Demo__EnvelopeInterval` (00:00:00.250, how long the first tick of an envelope waits for others), `Demo__EnvelopeMaxTicks` (100, from the parameter `envelopeMaxTicks`, which the gateway checks too), `Demo__MaxInFlight` (4 envelopes that wait for their answer at once) and `Demo__MaxLateness` (00:00:02, after which a late tick is left out). `Demo__SlotLength` (00:00:10) is on the API and the adapters: change it on both. [ADR 0024](../docs/adr/0024-public-demo-and-cost-guard.md#demo-numbers) and [ADR 0026](../docs/adr/0026-market-activity-model-and-load-targets.md#packing-as-built) say why each number has its value. How often the page reads the prices is in `src/SignalLog.Web/.env`, and a change needs a deployment of the site. To turn the demo off at once, and on again:
 
 ```powershell
 pwsh -File eng/azure/Set-LiveDemo.ps1 -State Off
@@ -202,7 +217,7 @@ The script sets `Demo__Enabled` on the API and the adapters. The next deployment
 
 ### Ingestion gateway
 
-API Management on the Consumption tier is the only way in: it checks the token of the producer and its app role `Prices.Publish`, then the tick against the schema, and calls the ingress with its own identity, the only one that the ingress accepts ([ADR 0010, The gateway in Azure](../docs/adr/0010-api-management-ingestion-gateway.md#gateway-in-azure-revision-2)). As an owner of the directory, create the app registration *SignalLog Ingestion API*, which gives you the role too:
+API Management on the Consumption tier is the only way in: it checks the token of the producer and its app role `Prices.Publish`, then the tick against the schema, or the shape of an envelope of ticks, and calls the ingress with its own identity, the only one that the ingress accepts ([ADR 0010, The gateway in Azure](../docs/adr/0010-api-management-ingestion-gateway.md#gateway-in-azure-revision-2)). As an owner of the directory, create the app registration *SignalLog Ingestion API*, which gives you the role too:
 
 ```powershell
 pwsh -File eng/azure/Initialize-IngestionApi.ps1
@@ -210,7 +225,7 @@ pwsh -File eng/azure/Initialize-IngestionApi.ps1
 
 The script prints the client ID that `prod.bicepparam` names in `ingestionApiClientId`. After the deployment, run it again: it then gives the role to the identity of the adapter function app, which exists only from then on.
 
-To check the whole path, send one tick through the gateway with your own token and follow it into Cosmos DB through Application Insights. The script also checks that the ingress refuses a direct call, that the gateway refuses a call without a token and a tick that doesn't match the schema, and that the requests of the ingress and the ingestion are in the trace of the tick. Run it while the live demo is off, because then no request is left out by the sampling:
+To check the whole path, send one tick through the gateway with your own token and follow it into Cosmos DB through Application Insights. The script also checks that the ingress refuses a direct call, that the gateway refuses a call without a token and a tick that doesn't match the schema, that it takes an envelope with one tick, and that the requests of the ingress and the ingestion are in the trace of the tick. Run it while the live demo is off, because then no request is left out by the sampling:
 
 ```powershell
 pwsh -File eng/azure/Send-TestTick.ps1

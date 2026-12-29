@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-12-23 (revision 8) |
+| Status | Accepted 2026-12-23 (revision 9, 2026-12-27) |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
 | Related | [0000](0000-cost-optimization-strategy.md), [0004](0004-ci-cd-platform.md), [0005](0005-identity-and-access.md), [0008](0008-data-storage.md), [0015](0015-ui-and-real-time-push.md), [0022](0022-web-ui-framework.md), [0023](0023-deployment-pipelines.md), [0024](0024-public-demo-and-cost-guard.md) |
@@ -23,6 +23,8 @@
 **Revision 7** (2026-12-16): the decision is unchanged. The environment template also holds the function app of the Query API and its public route through API Management, and it sets the instance memory of each function app, as [0024](0024-public-demo-and-cost-guard.md) decides ([Query API](#query-api-revision-7)).
 
 **Revision 8** (2026-12-23, AB#105): the owner accepted this ADR; the decision itself is unchanged. On `main`, `iac.yml` no longer starts by itself: `deploy.yml` deploys the infrastructure, then the code of the function apps, then the web UI, as [0023](0023-deployment-pipelines.md#one-run-in-order-revision-2) decides. The section [One run in order](#one-run-in-order-revision-8) says what this changes in the earlier revisions, whose text stays as it was written.
+
+**Revision 9** (2026-12-27, AB#112): the decision is unchanged. The environment template also holds the alerts on Service Bus and the group of people who get them, and the subscription `live-push` leaves it ([0009](0009-event-driven-ingestion.md#alerts)). The stack keeps `detachAll`, so the owner deletes `live-push` in Azure by hand. *Confirmation* named an exercise on `dev`, which does not exist; it now says what is checked on `prod` until then, and lists the manual steps of a rebuild as debt.
 
 ## Context and Problem Statement
 
@@ -172,7 +174,16 @@ Until revision 4 the job `what-if (prod)` ran only on a pull request, so the run
 
 ### Confirmation
 
-- Deleting and recreating `dev` from `main` succeeds with no manual steps (quarterly exercise).
+- **Until `dev` exists (revision 9):** `deploy.yml` deploys `prod` from `main` without a manual step apart from the approval, and a what-if after the deployment shows no change.
+- **When `dev` exists:** deleting and recreating it from `main` succeeds with no manual steps (quarterly exercise).
+
+**Debt: a rebuild from nothing still has manual steps.** The owner has to run them once, before or after the first deployment:
+
+| Step | Why the pipeline cannot do it |
+|---|---|
+| `eng/azure/Deploy-AzureSubscription.ps1`: the resource groups, the budget, the identities of GitHub Actions and the resource providers | The identities of the pipeline are limited to a resource group |
+| `eng/azure/Initialize-IngressApplication.ps1`, `Initialize-IngestionApi.ps1` and `Initialize-QueryApplication.ps1`: the app registrations and their roles; then their client IDs in `prod.bicepparam` | A deployment stack cannot create app registrations ([0005](0005-identity-and-access.md)) |
+| Deleting a resource that left the template | `detachAll` keeps it in Azure on purpose |
 
 ## Pros and Cons of the Options
 

@@ -12,9 +12,6 @@ public static class ServiceBusEntities
     /// <summary>The subscription of <see cref="PriceTicksTopic"/> that the ingestion stores (ADR 0008).</summary>
     public const string PersistSubscription = "persist";
 
-    /// <summary>The subscription of <see cref="PriceTicksTopic"/> that the live push broadcasts (ADR 0015).</summary>
-    public const string LivePushSubscription = "live-push";
-
     /// <summary>
     /// The queue whose scheduled messages run the replay adapter while the live demo runs (ADR 0024); see
     /// <see cref="ReplayDemoSlots"/>.

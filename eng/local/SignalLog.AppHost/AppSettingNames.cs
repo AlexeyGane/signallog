@@ -26,6 +26,9 @@ internal static class AppSettingNames
     /// <summary>The NCRONTAB schedule of the replay adapter.</summary>
     public const string ReplayAdapterSchedule = "ReplayAdapterSchedule";
 
+    /// <summary>Ticks per second of the live demo, for all instruments together.</summary>
+    public const string DemoTicksPerSecond = "Demo__TicksPerSecond";
+
     /// <summary>The minutes without activity after which the page stops the heartbeats of the live demo.</summary>
     public const string DemoIdleMinutes = "Demo__IdleMinutes";
 

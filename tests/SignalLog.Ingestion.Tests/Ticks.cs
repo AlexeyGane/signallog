@@ -1,8 +1,11 @@
+using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
 
 using Microsoft.Extensions.Time.Testing;
 
 using SignalLog.Contracts;
+using SignalLog.Ingestion.Core;
 
 namespace SignalLog.Ingestion.Tests;
 
@@ -19,13 +22,15 @@ internal static class Ticks
         DateTimeOffset? eventTimeUtc = null,
         decimal price = 31.425m,
         PriceType priceType = PriceType.Last,
-        DateTimeOffset? createdAt = null)
+        DateTimeOffset? createdAt = null,
+        string instrumentId = InstrumentId,
+        string traceParent = TraceParent)
     {
         DateTimeOffset pricedAt = eventTimeUtc ?? PricedAt;
         FakeTimeProvider time = new(createdAt ?? pricedAt);
         PriceTickData data = new()
         {
-            InstrumentId = InstrumentId,
+            InstrumentId = instrumentId,
             Price = price,
             Currency = "EUR",
             Unit = "MWh",
@@ -34,12 +39,55 @@ internal static class Ticks
             EventTimeUtc = pricedAt,
         };
 
-        return PriceTickEvents.Create(data, "/adapters/replay", TraceParent, time);
+        return PriceTickEvents.Create(data, "/adapters/replay", traceParent, time);
     }
 
     public static byte[] Serialize(CloudEvent<PriceTickData> value)
     {
         return JsonSerializer.SerializeToUtf8Bytes(value, ContractJson.Options);
+    }
+
+    // Ticks one second apart, with prices 1, 2, 3 ...
+    public static CloudEvent<PriceTickData>[] NewEvents(int count, string instrumentId = InstrumentId)
+    {
+        return
+        [
+            .. Enumerable
+                .Range(1, count)
+                .Select(i => NewEvent(PricedAt.AddSeconds(i), i, instrumentId: instrumentId)),
+        ];
+    }
+
+    // One tick as the ingress sends it
+    public static TickMessage Message(CloudEvent<PriceTickData> tick)
+    {
+        return Message(Serialize(tick));
+    }
+
+    public static TickMessage Message(byte[] body)
+    {
+        return new TickMessage(body, CloudEventMediaTypes.StructuredJson, null, null);
+    }
+
+    // An envelope of ticks, compressed as in Azure
+    public static TickMessage Envelope(params CloudEvent<PriceTickData>[] ticks)
+    {
+        return Envelope(JsonSerializer.Serialize(ticks, ContractJson.Options));
+    }
+
+    public static TickMessage Envelope(string json)
+    {
+        using MemoryStream compressed = new();
+        using (GZipStream gzip = new(compressed, CompressionLevel.Fastest))
+        {
+            gzip.Write(Encoding.UTF8.GetBytes(json));
+        }
+
+        return new TickMessage(
+            compressed.ToArray(),
+            CloudEventMediaTypes.BatchJson,
+            ContentEncodings.Gzip,
+            TraceParent);
     }
 
     public static byte[] Sample(string name)

@@ -29,6 +29,34 @@ traceparent: {{$dotenv TRACEPARENT}}
   }
 }
 
+### An envelope with one tick: HTTP 202 with {"accepted":1,"rejected":0}
+POST {{$dotenv TICKS_URL}}
+Authorization: Bearer {{$dotenv GATEWAY_TOKEN}}
+Content-Type: application/cloudevents-batch+json
+traceparent: {{$dotenv TRACEPARENT}}
+
+[
+  {
+    "specversion": "1.0",
+    "id": "{{$dotenv EVENT_ID}}",
+    "source": "/adapters/replay",
+    "type": "signallog.price.tick.v1",
+    "time": "{{$dotenv EVENT_TIME}}",
+    "datacontenttype": "application/json",
+    "dataschema": "https://raw.githubusercontent.com/AlexeyGane/signallog/main/contracts/schemas/price-tick/v1.json",
+    "traceparent": "{{$dotenv TRACEPARENT}}",
+    "data": {
+      "instrumentId": "NDEX.TFM.2026-12",
+      "price": 38.415,
+      "currency": "EUR",
+      "unit": "MWh",
+      "priceType": "LAST",
+      "eventTimeUtc": "{{$dotenv EVENT_TIME}}",
+      "sourceKind": "REPLAY"
+    }
+  }
+]
+
 ### The same tick without its source: HTTP 400 from the schema check of the gateway
 POST {{$dotenv TICKS_URL}}
 Authorization: Bearer {{$dotenv GATEWAY_TOKEN}}

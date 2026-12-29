@@ -3,6 +3,8 @@ using System.Text.Json;
 
 using Azure.Messaging.ServiceBus;
 
+using Microsoft.Extensions.Options;
+
 using SignalLog.Contracts;
 using SignalLog.Ingress.Core;
 
@@ -25,28 +27,28 @@ public sealed class IngressServiceBusTests : IClassFixture<ServiceBusFixture>
         _fixture = fixture;
     }
 
-    [Theory]
-    [InlineData(ServiceBusEntities.PersistSubscription)]
-    [InlineData(ServiceBusEntities.LivePushSubscription)]
-    public async Task An_accepted_tick_reaches_the_subscription_unchanged(string subscription)
+    [Fact]
+    public async Task An_accepted_tick_reaches_the_subscription_unchanged()
     {
         ServiceBusClient client = _fixture.RequireClient();
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         await using ServiceBusSender sender = client.CreateSender(TickMessages.Topic);
-        await using ServiceBusReceiver receiver = client.CreateReceiver(TickMessages.Topic, subscription);
+        await using ServiceBusReceiver receiver =
+            client.CreateReceiver(TickMessages.Topic, ServiceBusEntities.PersistSubscription);
         CloudEvent<PriceTickData> tick = NewEvent();
         byte[] body = JsonSerializer.SerializeToUtf8Bytes(tick, ContractJson.Options);
 
-        TickIngressHandler ingress = new(new ServiceBusTickSender(sender));
+        TickIngressHandler ingress = NewIngress(sender);
 
-        IngressResult result = await ingress.HandleAsync(CloudEventMediaTypes.StructuredJson, body, cancellationToken);
+        IngressResult result = await ingress.HandleAsync(
+            CloudEventMediaTypes.StructuredJson, TraceParent, body, cancellationToken);
 
         Assert.Equal(IngressOutcome.Accepted, result.Outcome);
         ServiceBusReceivedMessage message = Assert.Single(await PeekAsync(receiver, tick.Id, Wait, cancellationToken));
         Assert.Equal(body, message.Body.ToArray());
         Assert.Equal(CloudEventMediaTypes.StructuredJson, message.ContentType);
         Assert.Equal(PriceTickEvents.EventType, message.Subject);
-        Assert.Equal(TraceParent, message.ApplicationProperties[TickMessages.TraceParentProperty]);
+        Assert.Equal(TraceParent, message.ApplicationProperties[TickMessageProperties.TraceParent]);
     }
 
     [Fact]
@@ -57,13 +59,15 @@ public sealed class IngressServiceBusTests : IClassFixture<ServiceBusFixture>
         await using ServiceBusSender sender = client.CreateSender(TickMessages.Topic);
         await using ServiceBusReceiver receiver =
             client.CreateReceiver(TickMessages.Topic, ServiceBusEntities.PersistSubscription);
-        TickIngressHandler ingress = new(new ServiceBusTickSender(sender));
+        TickIngressHandler ingress = NewIngress(sender);
         CloudEvent<PriceTickData> tick = NewEvent();
         byte[] body = JsonSerializer.SerializeToUtf8Bytes(tick, ContractJson.Options);
 
         // The adapter retries the same event after a failed answer; the topic keeps one copy within the window
-        IngressResult first = await ingress.HandleAsync(CloudEventMediaTypes.StructuredJson, body, cancellationToken);
-        IngressResult second = await ingress.HandleAsync(CloudEventMediaTypes.StructuredJson, body, cancellationToken);
+        IngressResult first = await ingress.HandleAsync(
+            CloudEventMediaTypes.StructuredJson, TraceParent, body, cancellationToken);
+        IngressResult second = await ingress.HandleAsync(
+            CloudEventMediaTypes.StructuredJson, TraceParent, body, cancellationToken);
         Assert.Equal(IngressOutcome.Accepted, first.Outcome);
         Assert.Equal(IngressOutcome.Accepted, second.Outcome);
 
@@ -83,12 +87,53 @@ public sealed class IngressServiceBusTests : IClassFixture<ServiceBusFixture>
         CloudEvent<PriceTickData> tick = NewEvent() with { Source = "replay" };
         byte[] body = JsonSerializer.SerializeToUtf8Bytes(tick, ContractJson.Options);
 
-        TickIngressHandler ingress = new(new ServiceBusTickSender(sender));
+        TickIngressHandler ingress = NewIngress(sender);
 
-        IngressResult result = await ingress.HandleAsync(CloudEventMediaTypes.StructuredJson, body, cancellationToken);
+        IngressResult result = await ingress.HandleAsync(
+            CloudEventMediaTypes.StructuredJson, TraceParent, body, cancellationToken);
 
         Assert.Equal(IngressOutcome.Invalid, result.Outcome);
         Assert.Empty(await PeekAsync(receiver, tick.Id, TimeSpan.FromSeconds(5), cancellationToken));
+    }
+
+    [Fact]
+    public async Task An_envelope_sent_twice_is_delivered_once_with_its_properties()
+    {
+        ServiceBusClient client = _fixture.RequireClient();
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using ServiceBusSender sender = client.CreateSender(TickMessages.Topic);
+        await using ServiceBusReceiver receiver =
+            client.CreateReceiver(TickMessages.Topic, ServiceBusEntities.PersistSubscription);
+        TickIngressHandler ingress = NewIngress(sender);
+        byte[] body = JsonSerializer.SerializeToUtf8Bytes(
+            new[] { NewEvent(), NewEvent() with { Source = "replay" }, NewEvent() },
+            ContractJson.Options);
+
+        // The second event breaks the contract: it travels apart, with an id made of the request and its index
+        IngressResult first = await ingress.HandleAsync(
+            CloudEventMediaTypes.BatchJson, TraceParent, body, cancellationToken);
+        _ = await ingress.HandleAsync(CloudEventMediaTypes.BatchJson, TraceParent, body, cancellationToken);
+        Assert.Equal(2, first.AcceptedTicks);
+        Assert.Equal(1, first.RejectedTicks);
+
+        string goodId = TickMessageBody.ComputeId(
+            JsonSerializer.SerializeToUtf8Bytes(
+                new[] { first.Ticks[0].Tick, first.Ticks[2].Tick }, ContractJson.Options));
+        string badId = $"{TickMessageBody.ComputeId(body)}/1";
+        Assert.NotEmpty(await PeekAsync(receiver, badId, Wait, cancellationToken));
+        await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken);
+        Assert.Single(await PeekAsync(receiver, badId, TimeSpan.Zero, cancellationToken));
+        ServiceBusReceivedMessage envelope =
+            Assert.Single(await PeekAsync(receiver, goodId, TimeSpan.Zero, cancellationToken));
+        Assert.Equal(CloudEventMediaTypes.BatchJson, envelope.ContentType);
+        Assert.Equal(ContentEncodings.Gzip, envelope.ApplicationProperties[TickMessageProperties.ContentEncoding]);
+        Assert.Equal(2, envelope.ApplicationProperties[TickMessageProperties.TickCount]);
+        Assert.Equal(TraceParent, envelope.ApplicationProperties[TickMessageProperties.TraceParent]);
+    }
+
+    private static TickIngressHandler NewIngress(ServiceBusSender sender)
+    {
+        return new TickIngressHandler(new ServiceBusTickSender(sender), Options.Create(new EnvelopeOptions()));
     }
 
     // Peeks the whole subscription until a message with this id shows up or the wait ends. Peeking neither locks nor

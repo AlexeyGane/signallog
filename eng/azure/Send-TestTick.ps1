@@ -13,9 +13,12 @@
     4. gets a token for api://<client ID>/user_impersonation, which the Azure CLI may request without consent;
     5. posts a tick without its source and expects HTTP 400 from the gateway, whose schema check names the body as
        not conforming;
-    6. posts the sample tick of contracts/samples/price-tick/v1 with a new event ID, the current time and a new
+    6. posts a body that is no list with the media type of an envelope and expects the same HTTP 400 from the gateway,
+       then an envelope with one good tick and expects HTTP 202 with the count 1 (ADR 0026). It never sends a bad tick
+       in an envelope: that one would reach the dead-letter queue and raise the alert (ADR 0009);
+    7. posts the sample tick of contracts/samples/price-tick/v1 with a new event ID, the current time and a new
        trace ID, in the body and in the traceparent header, and expects HTTP 202;
-    7. asks Application Insights every 20 seconds, for up to 5 minutes, for the telemetry of that trace ID and stops
+    8. asks Application Insights every 20 seconds, for up to 5 minutes, for the telemetry of that trace ID and stops
        when the successful requests of the ingress and the ingestion are in the trace, or when the ingestion logged
        that it dead-lettered the tick. The apps send their telemetry on their own, so one can arrive minutes after
        the other (AB#73). Azure keeps only a sample of the requests while many ticks arrive (ADR 0007), so run the
@@ -38,12 +41,24 @@ $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $resourceGroup = "rg-signallog-$Environment"
 $stack = "stack-signallog-$Environment"
 $mediaType = 'application/cloudevents+json'
+$envelopeMediaType = 'application/cloudevents-batch+json'
 
 function Write-Step([string] $Text) { Write-Host ''; Write-Host "==> $Text" -ForegroundColor Cyan }
 function Write-Ok([string] $Text) { Write-Host "    + $Text" -ForegroundColor Green }
 
-function Send-Tick([string] $Body, [hashtable] $Headers = @{}) {
-    Invoke-WebRequest -Uri $url -Method Post -Body $Body -ContentType $mediaType -Headers $Headers -SkipHttpErrorCheck
+function Send-Tick([string] $Body, [hashtable] $Headers = @{}, [string] $ContentType = $mediaType) {
+    Invoke-WebRequest -Uri $url -Method Post -Body $Body -ContentType $ContentType -Headers $Headers -SkipHttpErrorCheck
+}
+
+# The sample tick with an ID, a time and a trace of its own
+function New-TestTick {
+    $tick = $sampleText | ConvertFrom-Json
+    $now = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+    $tick.id = [Guid]::CreateVersion7().ToString()
+    $tick.time = $now
+    $tick.traceparent = "00-$([Guid]::NewGuid().ToString('N'))-$([Guid]::NewGuid().ToString('N').Substring(0, 16))-01"
+    $tick.data.eventTimeUtc = $now
+    $tick
 }
 
 Write-Step '1. Gateway and app registration'
@@ -97,14 +112,29 @@ if ($refused.StatusCode -ne 400 -or "$($refused.Content)" -notmatch 'does not co
 }
 Write-Ok 'HTTP 400 from the schema check of the gateway'
 
-Write-Step '6. A valid tick'
-$tick = $sampleText | ConvertFrom-Json
-$now = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
-$traceId = [Guid]::NewGuid().ToString('N')
-$tick.id = [Guid]::CreateVersion7().ToString()
-$tick.time = $now
-$tick.traceparent = "00-$traceId-$([Guid]::NewGuid().ToString('N').Substring(0, 16))-01"
-$tick.data.eventTimeUtc = $now
+Write-Step '6. An envelope'
+$noList = Send-Tick -Body '{}' -Headers $authorization -ContentType $envelopeMediaType
+if ($noList.StatusCode -ne 400 -or "$($noList.Content)" -notmatch 'does not conform') {
+    throw "The gateway answered HTTP $($noList.StatusCode) to an envelope that is no list: $($noList.Content)"
+}
+Write-Ok 'HTTP 400 from the shape check of the gateway'
+$envelopeTick = New-TestTick
+$envelope = ConvertTo-Json -InputObject @($envelopeTick) -Depth 5
+$envelopeHeaders = $authorization + @{ traceparent = $envelopeTick.traceparent }
+$answer = Send-Tick -Body $envelope -Headers $envelopeHeaders -ContentType $envelopeMediaType
+if ($answer.StatusCode -ne 202) {
+    throw "The gateway answered HTTP $($answer.StatusCode) to an envelope, not 202: $($answer.Content)"
+}
+# PowerShell gives the content as bytes when it does not take the media type for text
+$counts = [System.Text.Encoding]::UTF8.GetString($answer.RawContentStream.ToArray()) | ConvertFrom-Json
+if ($counts.accepted -ne 1 -or $counts.rejected -ne 0) {
+    throw "The ingress accepted $($counts.accepted) and rejected $($counts.rejected) ticks of an envelope with one."
+}
+Write-Ok "HTTP 202 for an envelope with the tick $($envelopeTick.id)"
+
+Write-Step '7. A valid tick'
+$tick = New-TestTick
+$traceId = $tick.traceparent.Split('-')[1]
 # The trace context in the header too, as the adapters send it, so the gateway and the ingress join the trace
 $headers = $authorization + @{ traceparent = $tick.traceparent }
 $response = Send-Tick -Body ($tick | ConvertTo-Json -Depth 5) -Headers $headers
@@ -113,7 +143,7 @@ if ($response.StatusCode -ne 202) {
 }
 Write-Ok "HTTP 202 for tick $($tick.id), trace $traceId"
 
-Write-Step '7. Application Insights'
+Write-Step '8. Application Insights'
 $extension = "$(Invoke-AzCli @('extension', 'list', '--query', "[?name=='application-insights'].name",
         '--output', 'tsv') | Select-Object -First 1)".Trim()
 if (-not $extension) { Invoke-AzCli @('extension', 'add', '--name', 'application-insights') | Out-Null }

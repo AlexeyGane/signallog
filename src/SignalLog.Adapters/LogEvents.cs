@@ -23,4 +23,10 @@ public static class LogEvents
     /// (Information).
     /// </summary>
     public const string ReplayDemoStopped = nameof(ReplayDemoStopped);
+
+    /// <summary>Id of <see cref="TicksRejected"/>.</summary>
+    public const int TicksRejectedId = 4;
+
+    /// <summary>The ingress took an envelope and found ticks in it that break the contract (Warning).</summary>
+    public const string TicksRejected = nameof(TicksRejected);
 }

@@ -2,11 +2,13 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-11-05; superseded in part by [0022](0022-web-ui-framework.md) on 2026-12-12 (the UI framework: React with TypeScript instead of Blazor WebAssembly) and by [0024](0024-public-demo-and-cost-guard.md) on 2026-12-16 (D3: the prices and the Query API are public, only the Admin signs in, and pushes are batched) |
+| Status | Accepted 2026-11-05; superseded in part by [0022](0022-web-ui-framework.md) on 2026-12-12 (the UI framework: React with TypeScript instead of Blazor WebAssembly) and by [0024](0024-public-demo-and-cost-guard.md) on 2026-12-16 (D3: the prices and the Query API are public, only the Admin signs in, and pushes are batched); revision 1, 2026-12-27 |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
 | Related | [0000](0000-cost-optimization-strategy.md), [0005](0005-identity-and-access.md), [0006](0006-compute-hosting.md), [0009](0009-event-driven-ingestion.md), [0013](0013-adapter-control-plane.md), [0024](0024-public-demo-and-cost-guard.md) |
 | Traces to | NFR-PERF-01 (tick-to-screen latency), NFR-SEC-02, C4 L2: Web UI |
+
+**Revision 1** (2026-12-27, AB#112): push is postponed, not cancelled. Today the web UI reads the latest prices every 2 seconds through the Query API ([0024](0024-public-demo-and-cost-guard.md#demo-numbers)), which is enough for the few visitors of the demo, and no SignalR resource exists. The subscription `live-push`, which was to feed the broadcaster, is removed ([0009](0009-event-driven-ingestion.md)). When push comes, the ingestion can send one snapshot of the changed prices every 1 or 2 seconds after it has stored them, so no second subscription is needed. The free tier of SignalR allows 20,000 messages a day for all visitors together. The text below is the original decision.
 
 ## Context and Problem Statement
 

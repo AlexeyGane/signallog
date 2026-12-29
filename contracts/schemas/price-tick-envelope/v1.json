@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/AlexeyGane/signallog/main/contracts/schemas/price-tick-envelope/v1.json",
+  "title": "Envelope of signallog.price.tick.v1 events",
+  "description": "The body of application/cloudevents-batch+json on POST /v1/ticks: a CloudEvents JSON batch. The gateway checks only this shape, so one bad event does not refuse its neighbours; the ingress checks every event against price-tick/v1.json (ADR 0010, ADR 0026). The gateway adds maxItems from the template.",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object"
+  }
+}

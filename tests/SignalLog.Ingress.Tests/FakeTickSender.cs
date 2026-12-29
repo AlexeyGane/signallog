@@ -1,4 +1,5 @@
-using SignalLog.Contracts.Validation;
+using Azure.Messaging.ServiceBus;
+
 using SignalLog.Ingress.Core;
 
 namespace SignalLog.Ingress.Tests;
@@ -13,16 +14,16 @@ internal sealed class FakeTickSender : ITickSender
         _failure = failure;
     }
 
-    public List<AcceptedTick> Sent { get; } = [];
+    public List<ServiceBusMessage> Sent { get; } = [];
 
-    public Task SendAsync(AcceptedTick tick, CancellationToken cancellationToken)
+    public Task SendAsync(IReadOnlyCollection<ServiceBusMessage> messages, CancellationToken cancellationToken)
     {
         if (_failure is not null)
         {
             return Task.FromException(_failure);
         }
 
-        Sent.Add(tick);
+        Sent.AddRange(messages);
 
         return Task.CompletedTask;
     }
