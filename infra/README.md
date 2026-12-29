@@ -181,6 +181,19 @@ union requests, traces, exceptions, customMetrics, performanceCounters, dependen
 | summarize megabytes = round(sum(_BilledSize) / 1000000.0, 1) by bin(timestamp, 1d), itemType
 ```
 
+The path of one tick, from the trace ID in its `traceparent` (the 32 characters after `00-`). The ingestion takes several messages in one run, so its request is in another trace and names the traces of its messages in `_MS.links` ([ADR 0007](../docs/adr/0007-observability.md#one-trace-for-an-envelope-2026-12-27)):
+
+```kusto
+let trace = "6545cb8acde1440db8b32345f24b30d1";
+let runs = requests
+    | where operation_Id == trace or tostring(customDimensions["_MS.links"]) has trace
+    | distinct operation_Id;
+union requests, traces, exceptions
+| where operation_Id in (runs)
+| project timestamp, cloud_RoleName, itemType, name, message, success
+| order by timestamp asc
+```
+
 To see every log record of one function for a while, add two app settings to its app in the portal, for example for `PersistTick`: `Logging__LogLevel__SignalLog.Ingestion` and `AzureFunctionsJobHost__logging__logLevel__Function.PersistTick.User`, both `Information`. Each change restarts the app. The next deployment of the infrastructure removes them.
 
 ### Alerts
@@ -225,7 +238,7 @@ pwsh -File eng/azure/Initialize-IngestionApi.ps1
 
 The script prints the client ID that `prod.bicepparam` names in `ingestionApiClientId`. After the deployment, run it again: it then gives the role to the identity of the adapter function app, which exists only from then on.
 
-To check the whole path, send one tick through the gateway with your own token and follow it into Cosmos DB through Application Insights. The script also checks that the ingress refuses a direct call, that the gateway refuses a call without a token and a tick that doesn't match the schema, that it takes an envelope with one tick, and that the requests of the ingress and the ingestion are in the trace of the tick. Run it while the live demo is off, because then no request is left out by the sampling:
+To check the whole path, send two test ticks through the gateway with your own token, one in an envelope and one alone. The script reads both back through the Query API, which shows that they are stored in Cosmos DB. It also checks that the ingress refuses a direct call, that the gateway refuses a call without a token and a tick that doesn't match the schema, that it takes an envelope with one tick, and that Application Insights has the request of the ingress in the trace of the tick and the request of the ingestion with a link to it. Run it while the live demo is off: its prices could be newer than the test tick, and the sampling could leave out a request:
 
 ```powershell
 pwsh -File eng/azure/Send-TestTick.ps1

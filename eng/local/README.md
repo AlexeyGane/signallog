@@ -94,7 +94,7 @@ as in Azure, 25 for the realistic mode and 80 for the mean of the peak mode (ADR
 1. Change the value, start the AppHost with F5 and press **Start live demo** on `http://localhost:5173`. Check in the
    address bar that it is the local page, and that `src/SignalLog.Web/.env.development.local` does not exist: with that
    file the local page starts the demo of prod.
-2. Let the demo run for three minutes and move the pointer now and then: without activity it stops after a minute.
+2. Let the demo run for three minutes. The page keeps it running for 10 minutes without activity.
 3. Take one full minute of it in UTC, from the second minute on, and wait until ten seconds after its end. Open the Data
    Explorer of the emulator, `https://localhost:8081/_explorer/index.html`, database `signallog`, container `price-ticks`,
    and run this with your minute:
@@ -299,8 +299,9 @@ schedules the first slot on the queue `replay-demo` of the emulator, and the fun
 publishes 5 ticks per second (`Demo__TicksPerSecond` of the adapter, at most 80), packed into envelopes, until the lease ends 3 minutes after
 the last start or heartbeat. The timer of the replay adapter runs locally as well and adds 2 ticks every 10 seconds.
 `GET http://localhost:7074/v1/demo/status` shows the lease and the quota left today. Locally the page stops its heartbeats
-after 1 minute without activity (`Demo__IdleMinutes` in `local.settings.example.json`; 5 in Azure), so the end of an
-unattended demo shows within minutes.
+after 10 minutes without activity (`Demo__IdleMinutes`: `LocalValues.cs` of the AppHost, and `local.settings.example.json`
+for a run without it; 5 in Azure). An existing `local.settings.json` keeps its own value. To see the end of an unattended
+demo sooner, set a smaller number.
 
 The quota counts UTC days and is charged in advance, so a few starts while debugging can spend it. To start again with
 full quotas and no lease, delete the state of the demo from the emulator:

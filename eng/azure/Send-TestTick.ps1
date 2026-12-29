@@ -1,8 +1,8 @@
 #Requires -Version 7.2
 <#
 .SYNOPSIS
-    Sends one tick through the ingestion gateway in Azure with the owner's token and follows it into Cosmos DB
-    through Application Insights (AB#66, AB#67).
+    Sends two test ticks through the ingestion gateway in Azure with the owner's token, reads them back through the
+    Query API, and follows one of them through Application Insights (AB#66, AB#67, AB#112).
 .DESCRIPTION
     Run by the owner, signed in with the Azure CLI, after Initialize-IngestionApi.ps1 gave the owner the app role
     Prices.Publish. The script:
@@ -14,15 +14,16 @@
     5. posts a tick without its source and expects HTTP 400 from the gateway, whose schema check names the body as
        not conforming;
     6. posts a body that is no list with the media type of an envelope and expects the same HTTP 400 from the gateway,
-       then an envelope with one good tick and expects HTTP 202 with the count 1 (ADR 0026). It never sends a bad tick
+       then an envelope with one good tick and expects HTTP 202 with the count 1 (ADR 0026), and the tick as the latest
+       price of its instrument in the Query API within a minute. It never sends a bad tick
        in an envelope: that one would reach the dead-letter queue and raise the alert (ADR 0009);
     7. posts the sample tick of contracts/samples/price-tick/v1 with a new event ID, the current time and a new
-       trace ID, in the body and in the traceparent header, and expects HTTP 202;
+       trace ID, in the body and in the traceparent header, and expects HTTP 202 and the tick in the Query API too;
     8. asks Application Insights every 20 seconds, for up to 5 minutes, for the telemetry of that trace ID and stops
-       when the successful requests of the ingress and the ingestion are in the trace, or when the ingestion logged
-       that it dead-lettered the tick. The apps send their telemetry on their own, so one can arrive minutes after
-       the other (AB#73). Azure keeps only a sample of the requests while many ticks arrive (ADR 0007), so run the
-       script while the live demo is off.
+       when it has the successful request of the ingress in the trace and that of the ingestion with a link to it, so
+       the path of a tick can still be followed (ADR 0007). The apps send their telemetry on their own, so one
+       can arrive minutes after the other (AB#73). Azure keeps only a sample of the requests while many ticks arrive
+       (ADR 0007), so run the script while the live demo is off.
     The query uses the Azure CLI extension application-insights; the script adds it when it is missing.
 .PARAMETER Environment
     The environment, prod by default.
@@ -50,6 +51,26 @@ function Send-Tick([string] $Body, [hashtable] $Headers = @{}, [string] $Content
     Invoke-WebRequest -Uri $url -Method Post -Body $Body -ContentType $ContentType -Headers $Headers -SkipHttpErrorCheck
 }
 
+# Waits until the Query API gives the tick as the latest price of its instrument. A cold start of the ingestion stores a
+# tick within 10 seconds (p99 of NFR-PERF-02); the API can start cold too, so a minute leaves room for both
+function Wait-StoredTick([object] $Tick) {
+    $deadline = [DateTime]::UtcNow.AddMinutes(1)
+    do {
+        Start-Sleep -Seconds 2
+        # Without an answer, such as during a cold start, ask again
+        $latest = Invoke-RestMethod -Uri "$queryUrl/prices/latest" -SkipHttpErrorCheck -StatusCodeVariable status
+        if ($status -eq 200 -and (Test-StoredTick -LatestPrices $latest -InstrumentId $Tick.data.instrumentId `
+                    -EventTime $Tick.data.eventTimeUtc)) {
+            Write-Ok "the Query API gives the tick $($Tick.id): it is stored in Cosmos DB"
+
+            return
+        }
+    } while ([DateTime]::UtcNow -lt $deadline)
+
+    throw ("The Query API does not give the tick $($Tick.id) within a minute (last answer: HTTP $status). Is the " +
+        'live demo running? If not, look for the tick in the dead-letter queue: eng/messages/Get-TickMessage.ps1.')
+}
+
 # The sample tick with an ID, a time and a trace of its own
 function New-TestTick {
     $tick = $sampleText | ConvertFrom-Json
@@ -65,6 +86,7 @@ Write-Step '1. Gateway and app registration'
 $outputs = (Invoke-AzCli @('stack', 'group', 'show', '--name', $stack, '--resource-group', $resourceGroup,
         '--query', 'outputs', '--output', 'json')) -join "`n" | ConvertFrom-Json
 $url = $outputs.ticksUrl.value
+$queryUrl = $outputs.queryUrl.value
 $ingressHost = $outputs.ingressHostName.value
 $insightsId = $outputs.insightsId.value
 $parameterFile = Join-Path -Path (Join-Path -Path (Join-Path -Path $root -ChildPath 'infra') -ChildPath 'environment') `
@@ -131,6 +153,7 @@ if ($counts.accepted -ne 1 -or $counts.rejected -ne 0) {
     throw "The ingress accepted $($counts.accepted) and rejected $($counts.rejected) ticks of an envelope with one."
 }
 Write-Ok "HTTP 202 for an envelope with the tick $($envelopeTick.id)"
+Wait-StoredTick -Tick $envelopeTick
 
 Write-Step '7. A valid tick'
 $tick = New-TestTick
@@ -142,14 +165,17 @@ if ($response.StatusCode -ne 202) {
     throw "The gateway answered HTTP $($response.StatusCode), not 202: $($response.Content)"
 }
 Write-Ok "HTTP 202 for tick $($tick.id), trace $traceId"
+Wait-StoredTick -Tick $tick
 
 Write-Step '8. Application Insights'
 $extension = "$(Invoke-AzCli @('extension', 'list', '--query', "[?name=='application-insights'].name",
         '--output', 'tsv') | Select-Object -First 1)".Trim()
 if (-not $extension) { Invoke-AzCli @('extension', 'add', '--name', 'application-insights') | Out-Null }
-$query = "union requests, dependencies, traces | where operation_Id == '$traceId' or message contains '$($tick.id)'" +
-    ' | project timestamp, itemType, role = cloud_RoleName, operation_Id, success, what = coalesce(name, message)' +
-    ' | order by timestamp asc'
+# A run of the ingestion names the traces of its messages in _MS.links (infra/README.md, section Telemetry)
+$query = "union requests, traces | extend links = tostring(customDimensions['_MS.links'])" +
+    " | where operation_Id == '$traceId' or links has '$traceId' or message contains '$($tick.id)'" +
+    ' | project timestamp, itemType, role = cloud_RoleName, operation_Id, success, what = coalesce(name, message),' +
+    ' links | order by timestamp asc'
 $deadline = [DateTime]::UtcNow.AddMinutes(5)
 $rows = @()
 do {
@@ -167,11 +193,12 @@ do {
     Write-Host "    . $($rows.Count) item(s) so far" -ForegroundColor DarkGray
 } while (-not $telemetry.Complete -and -not $telemetry.DeadLettered -and [DateTime]::UtcNow -lt $deadline)
 
-$rows | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+$rows | Format-Table -Property timestamp, itemType, role, operation_Id, success, what -AutoSize |
+    Out-String -Width 200 | Write-Host
 if ($telemetry.DeadLettered) { throw "The ingestion dead-lettered the tick $($tick.id)." }
-if (-not $telemetry.Stored) {
-    throw "No successful request of the ingestion is in trace $traceId within 5 minutes. Is the live demo running?"
+if (-not $telemetry.IngestionRequest) {
+    throw "No request of the ingestion links to trace $traceId within 5 minutes. Is the live demo running?"
 }
-Write-Ok "stored in Cosmos DB in trace $traceId"
+Write-Ok "the request of the ingestion links to trace $traceId"
 if (-not $telemetry.IngressRequest) { throw "The request of the ingress is not in trace $traceId within 5 minutes." }
-Write-Ok "the request of the ingress is in trace $traceId too"
+Write-Ok "the request of the ingress is in trace $traceId"
