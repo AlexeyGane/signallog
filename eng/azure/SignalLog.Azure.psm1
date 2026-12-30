@@ -471,14 +471,15 @@ function Invoke-GraphRequest {
 function Test-TickTelemetry {
     <#
     .SYNOPSIS
-        Tells from the telemetry rows of a test tick whether the ingestion stored it, whether it dead-lettered it, and
-        whether the request of the ingress is in the trace of the tick too (Send-TestTick.ps1).
+        Tells from the telemetry rows of a test tick whether the requests of the ingress and of the ingestion can be
+        found from its trace, and whether the ingestion dead-lettered it (Send-TestTick.ps1).
     .DESCRIPTION
-        Each app sends its telemetry on its own, so the row of the ingestion can come first; an app that has just
-        started, after a deployment, sends later. Complete is true only when both rows are there, so the caller
-        keeps asking until then (AB#73). In Azure the ingestion writes no record per stored tick (ADR 0007): a stored
-        tick is a successful request of the ingestion in the trace, without the warning about a dead-lettered message,
-        whose ID is the ID of the tick. A failed write is a failed request.
+        The request of the ingress is in the trace of the tick. The ingestion takes several messages in one run, so its
+        request has a trace of its own and names the traces of its messages as links (ADR 0007). Each app sends its
+        telemetry on its own, so the row of the ingestion can come first; an app that has just started, after a
+        deployment, sends later. Complete is true only when both rows are there, so the caller keeps asking until then
+        (AB#73). The rows do not tell whether the tick is stored: a run succeeds also when one of its messages is not.
+        Test-StoredTick tells it. The warning about a dead-lettered message has the ID of the tick.
     #>
     param(
         [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Rows,
@@ -486,23 +487,41 @@ function Test-TickTelemetry {
         [Parameter(Mandatory)] [string] $TraceId
     )
     $deadLettered = @($Rows | Where-Object { $_.what -like "Dead-lettered message $TickId*" })
-    $requests = @($Rows | Where-Object { $_.itemType -eq 'request' -and $_.operation_Id -eq $TraceId -and
-            "$($_.success)" -eq 'True' })
-    $ingestion = @($requests | Where-Object { $_.role -like '*ingestion*' })
-    $ingress = @($requests | Where-Object { $_.role -like '*ingress*' })
-    $isStored = $ingestion.Count -gt 0 -and $deadLettered.Count -eq 0
+    $requests = @($Rows | Where-Object { $_.itemType -eq 'request' -and "$($_.success)" -eq 'True' })
+    $ingestion = @($requests | Where-Object { $_.role -like '*ingestion*' -and "$($_.links)" -like "*$TraceId*" })
+    $ingress = @($requests | Where-Object { $_.role -like '*ingress*' -and $_.operation_Id -eq $TraceId })
 
     return [pscustomobject]@{
-        Stored         = $isStored
-        DeadLettered   = $deadLettered.Count -gt 0
-        IngressRequest = $ingress.Count -gt 0
-        Complete       = $isStored -and $ingress.Count -gt 0
+        DeadLettered     = $deadLettered.Count -gt 0
+        IngressRequest   = $ingress.Count -gt 0
+        IngestionRequest = $ingestion.Count -gt 0
+        Complete         = $ingestion.Count -gt 0 -and $ingress.Count -gt 0
     }
+}
+
+function Test-StoredTick {
+    <#
+    .SYNOPSIS
+        Tells from an answer of GET query/v1/prices/latest whether a test tick is stored (Send-TestTick.ps1).
+    .DESCRIPTION
+        The ingestion writes the latest price after the history (ADR 0008), so a latest price with the event time of
+        the tick, to the millisecond, means that both are stored. ConvertFrom-Json turns a time into a DateTime, so
+        times are compared and not texts.
+    #>
+    param(
+        [Parameter(Mandatory)] [object] $LatestPrices,
+        [Parameter(Mandatory)] [string] $InstrumentId,
+        [Parameter(Mandatory)] [DateTimeOffset] $EventTime
+    )
+    $found = @($LatestPrices.prices | Where-Object {
+            $_.instrumentId -eq $InstrumentId -and [DateTimeOffset]$_.eventTimeUtc -eq $EventTime })
+
+    return $found.Count -gt 0
 }
 
 Export-ModuleMember -Function @(
     'Invoke-AzCli', 'Get-AzureAccount', 'Resolve-BudgetContactEmail', 'Get-BudgetStartDate', 'Deploy-SubscriptionStack',
     'Get-StackOutput', 'Invoke-GhCli', 'Test-GitHubEnvironment', 'Set-GitHubEnvironmentSecret',
     'Register-ResourceProvider', 'Wait-SubscriptionStack', 'Set-ApiApplication', 'Add-AppRoleAssignment',
-    'Test-TickTelemetry'
+    'Test-TickTelemetry', 'Test-StoredTick'
 )
