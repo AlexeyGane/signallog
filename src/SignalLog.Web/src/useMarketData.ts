@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import type { BarInterval } from './contracts/query-parameters-v1';
+import { describeOutcome, type ReportEvent } from './demoTimeline';
 import { lastReadDelayMilliseconds, pricePollMilliseconds } from './liveDemo';
 import { describeFailure } from './load';
-import { currentBarNumber, initialMarketData, reduceMarketData, type MarketData } from './marketData';
+import { newestEventTime } from './freshness';
+import { initialMarketData, reduceMarketData, type MarketData } from './marketData';
 import type { QueryApi } from './queryApi';
 import type { LiveDemo } from './useLiveDemo';
 
@@ -23,12 +25,14 @@ export interface LiveMarketData {
 /**
  * The prices and the bars of the page. They are read when the page opens and an instrument is selected. While the live
  * demo runs and the tab is visible, one timer reads the latest prices, at once and then every pricePollMilliseconds,
- * and the bars are read again only when a new bar starts, those of a comparison in one request for what is new. After the demo has stopped the prices are read once more,
- * and then the page leaves the Query API alone (ADR 0024).
+ * and the bars are read again only when a new bar starts, those of a comparison in one request for what is new. After
+ * the demo has stopped the prices are read once more, and then the page leaves the Query API alone (ADR 0024). The hook
+ * reports each read of the prices for the event log (demoTimeline.ts), which needs no request of its own.
  */
 export function useMarketData(
   api: QueryApi,
   { running, visible }: Pick<LiveDemo, 'running' | 'visible'>,
+  report: ReportEvent,
 ): LiveMarketData {
   const [data, dispatch] = useReducer(reduceMarketData, initialMarketData);
   const priceRead = useRef<AbortController | null>(null);
@@ -41,19 +45,22 @@ export function useMarketData(
 
     const controller = new AbortController();
     priceRead.current = controller;
+    report({ type: 'priceReadStarted', at: Date.now() });
     void api.getLatestPrices(controller.signal).then(
       (answer) => {
         if (controller.signal.aborted) return;
         priceRead.current = null;
         dispatch({ type: 'pricesRead', prices: answer.prices });
+        report({ type: 'pricesRead', at: Date.now(), newest: newestEventTime(answer.prices)?.getTime() ?? null });
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
         priceRead.current = null;
         dispatch({ type: 'pricesFailed', message: describeFailure(error) });
+        report({ type: 'priceReadFailed', at: Date.now(), outcome: describeOutcome(error) });
       },
     );
-  }, [api]);
+  }, [api, report]);
 
   useEffect(() => {
     readPrices();
@@ -86,14 +93,14 @@ export function useMarketData(
     };
   }, [readPrices, running, visible]);
 
-  // Read for another chart, when a new bar starts and when a failed read is made again
-  const { selection, barsAttempt } = data;
-  const barNumber = currentBarNumber(data);
+  // The reducer makes the request of the candles: for another chart, when a new bar starts and after a failed read
+  // (marketData.ts)
+  const { barsRequest } = data;
   useEffect(() => {
-    if (!selection) return;
+    if (!barsRequest) return;
 
     const controller = new AbortController();
-    void api.getBars(selection.instrumentId, selection.interval, controller.signal).then(
+    void api.getBars(barsRequest.instrumentId, barsRequest.interval, controller.signal).then(
       (answer) => {
         if (!controller.signal.aborted) dispatch({ type: 'barsRead', bars: answer.bars });
       },
@@ -104,7 +111,7 @@ export function useMarketData(
     return () => {
       controller.abort();
     };
-  }, [api, selection, barNumber, barsAttempt]);
+  }, [api, barsRequest]);
 
   // The reducer makes the request of a comparison: for another set of instruments or another bar length, when a new bar
   // starts and after a failed read (comparison.ts)

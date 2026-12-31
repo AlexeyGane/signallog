@@ -50,11 +50,24 @@ function requireApiUrls(mode: string): void {
  */
 function requireDemoNumbers(mode: string): void {
   const env = loadEnv(mode, import.meta.dirname, 'VITE_');
-  for (const name of ['VITE_PRICE_POLL_SECONDS', 'VITE_HEARTBEAT_SECONDS', 'VITE_LAST_READ_DELAY_SECONDS']) {
+  for (const name of [
+    'VITE_PRICE_POLL_SECONDS',
+    'VITE_HEARTBEAT_SECONDS',
+    'VITE_LAST_READ_DELAY_SECONDS',
+    'VITE_FIRST_ANSWER_SECONDS',
+    'VITE_READ_TIMEOUT_SECONDS',
+    'VITE_FIRST_PRICE_SECONDS',
+    'VITE_WAIT_NOTICE_SECONDS',
+    'VITE_PAUSE_NOTICE_SECONDS',
+  ]) {
     const value = env[name] ?? '';
     if (!(Number(value) > 0 && Number.isFinite(Number(value)))) {
       throw new Error(`${name} must be a positive number of seconds, but it is '${value}'.`);
     }
+  }
+  const lines = env['VITE_LOG_LINES'] ?? '';
+  if (!/^[1-9][0-9]*$/.test(lines)) {
+    throw new Error(`VITE_LOG_LINES must be a positive whole number, but it is '${lines}'.`);
   }
 }
 

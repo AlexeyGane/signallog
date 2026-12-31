@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-12-16 (revision 6) |
-| Date | 2026-12-16 (revision 1: 2026-12-19 and 2026-12-20; revisions 2 and 3: 2026-12-22; revision 4: 2026-12-23; revision 5: 2026-12-25; revision 6: 2026-12-26) |
+| Status | Accepted 2026-12-16 (revision 7) |
+| Date | 2026-12-16 (revision 1: 2026-12-19 and 2026-12-20; revisions 2 and 3: 2026-12-22; revision 4: 2026-12-23; revision 5: 2026-12-25; revision 6: 2026-12-26; revision 7: 2026-12-27) |
 | Deciders | Solution Architect, Key Developer *(both roles held by one person — see README)* |
 | Supersedes | [0005](0005-identity-and-access.md) in part: the human users and the role `SignalLog.Viewer`; [0015](0015-ui-and-real-time-push.md) in part: driver D3 (sign-in with Viewer and Admin) |
 | Related | [0000](0000-cost-optimization-strategy.md), [0006](0006-compute-hosting.md), [0009](0009-event-driven-ingestion.md), [0010](0010-api-management-ingestion-gateway.md), [0013](0013-adapter-control-plane.md), [0016](0016-environments-and-infrastructure-as-code.md), [0018](0018-latency-and-freshness-targets.md), [0026](0026-market-activity-model-and-load-targets.md) |
@@ -20,6 +20,8 @@
 **Revision 5** (2026-12-25, AB#110): the owner chose that a visitor sees prices that change every few seconds. The demo sends 5 ticks per second, each at the time of its event, from one run that lasts for the whole slot, and the page reads the latest prices every 2 seconds. The ingestion moves to instances of 512 MB. The bullets *Run and stop* and *Ticks of a slot* in *Live demo lease*, *Polling* in *Platform limits* and the section *Cost* say how; [Numbers of the live demo](#demo-numbers) lists every number with its setting and its reason.
 
 **Revision 6** (2026-12-26, AB#110): after the first run at 5 ticks per second on `prod`, the owner chose one instance for the ingestion instead of up to ten, and the whole global cap of 60 minutes per day for the bare link, which is the only source of access today. The global cap doesn't change, so neither does the bound on the cost. [First run](#first-run) has the measurements and [One instance for the ingestion](#ingestion-instances) the reason.
+
+**Revision 7** (2026-12-27, AB#108): the owner chose that a visitor who is not an engineer can follow the demo: the page counts down to the first new price, says that the demo runs only when that price has arrived, and keeps an event log of what it sees. The countdown and the log make no request of their own. [Numbers of the live demo](#demo-numbers) lists the new numbers, and [Waits of a visitor](#visitor-waits) the measurements behind them.
 
 ## Context and Problem Statement
 
@@ -115,6 +117,12 @@ Every number that shapes the ticks and the reads of the page (revision 5), where
 | Read of the latest prices | every 2 seconds | `VITE_PRICE_POLL_SECONDS`, web UI | The visitor sees a change within seconds. Every read bills at least 1,000 ms (*Cost*), so reading every second would cost twice as much and show little more |
 | Heartbeat | every 60 seconds | `VITE_HEARTBEAT_SECONDS`, web UI | The heartbeat window is 3 minutes, so a lease survives one lost heartbeat |
 | Last read after the end of the demo | after 10 seconds | `VITE_LAST_READ_DELAY_SECONDS`, web UI | No tick is sent after the end of the lease, and a tick is stored within 10 seconds even with cold starts (p99 of [NFR-PERF-02](../requirements/nfr.md#nfr-perf-02)) |
+| Countdown when the page opens | from 35 seconds | `VITE_FIRST_ANSWER_SECONDS`, web UI | After idle time the first answer took 28 seconds in one visit and more than 30 in another ([Waits of a visitor](#visitor-waits)), rounded up to the next 5 seconds. A warm answer arrives within 1 second and the countdown does not appear |
+| Time after which the page gives up a read of the Query API | 60 seconds | `VITE_READ_TIMEOUT_SECONDS`, web UI | Until revision 7 it was 30 seconds, and a visitor got an error while the prices were on their way. Twice that time is an allowance: only two such starts have been measured in the browser. A read that hangs in the middle of the demo stops the prices for as long |
+| Countdown after "Start live demo" | from 35 seconds | `VITE_FIRST_PRICE_SECONDS`, web UI | Two cold starts took 29 and 33 seconds, rounded up to the next 5 seconds. After a warm start the price arrives earlier and the countdown disappears |
+| Wait before the page shows that it waits for its first answer | 1 second | `VITE_WAIT_NOTICE_SECONDS`, web UI | A warm answer takes less than 1 second, so the page does not flicker. The owner's choice |
+| Time without an answer or a new price after which the event log says so | 8 seconds | `VITE_PAUSE_NOTICE_SECONDS`, web UI | Above the longest delay of a tick in the second run, 5.1 seconds, and below the shortest stall that a visitor saw, 9 seconds |
+| Lines of the event log | 6 | `VITE_LOG_LINES`, web UI | The owner asked for 5 to 7: a start and two incidents fit, and the table stays in view |
 
 **Slot.** The length of a slot changes neither the ticks nor their prices: a tick has the same number, time and price in a slot of any length. It changes how often the function starts:
 
@@ -196,6 +204,20 @@ The first version of the demo published 12 ticks a minute, so the bound was far 
 | Request units | About 19 RU per tick: 7 in `price-ticks` and 12 in `latest-prices`, the reads of the page included |
 
 Two pauses reached the page. Prices stood still for about 14 seconds when the ingestion scaled out to 5 instances, probably because the new ones took ticks before they had started. And the platform replaced the only instance of the adapters twice, which left out the ticks of 11 to 20 seconds each time; why it did so is not known. The kill switch and the bill were not checked in this run.
+
+<a id="visitor-waits"></a>
+**Waits of a visitor** (revision 7), measured on `prod`:
+
+| Wait | Measured | Source |
+|---|---|---|
+| First answer after idle time, in the browser | 28.4 seconds on 2026-12-29 at 20:56 UTC, for the prices and for the status of the demo alike | The page on `prod`, 24 minutes after the last request. One measurement |
+| First answer after idle time that the page gave up | More than 30 seconds | The page on `prod`, 2026-12-29 at 20:16 UTC. Application Insights: the function then ran for 2.0 seconds and answered HTTP 200, so nearly the whole wait was the start of the instance |
+| First read after more than 10 minutes without a request | 21 reads: 19 took 1.6 to 2.2 seconds, one 6.3 and one 6.8 seconds | Application Insights, requests of the function app api, 2026-12-21 to 2026-12-27. The duration of the function: the start of an instance before it is not in it, so these numbers say little about the wait of a visitor |
+| First new price after a cold start | 33 and 29 seconds | The page, 2026-12-26 and 2026-12-27, one measurement each |
+| First new price after a warm start | 4 seconds | The page, 2026-12-26 |
+| Slow reads of the prices in the first 80 seconds | 9 and 11 seconds, with HTTP 200 | The page, 2026-12-27. The cause is not known |
+| Pauses of the prices when the platform replaced the instance of the adapters | 11 to 20 seconds, twice | The run of 2026-12-26, above |
+| Longest delay of a tick in the second run | 5.1 seconds | The run of 2026-12-27, when the platform replaced the instance of the ingestion |
 
 <a id="ingestion-instances"></a>
 **One instance for the ingestion** (revision 6). `maximumInstanceCount` of the module `ingestion` is 1, the lowest value that the plan allows[^ms-functions-event-driven-scaling]; it was 10. Reasons:

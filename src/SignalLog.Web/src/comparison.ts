@@ -44,6 +44,9 @@ export interface Comparison {
   /** The read that the page makes or has made last; a new object starts it and cancels the one before. */
   readonly request: SeriesRequest;
 
+  /** True until the answer to the request arrives. A new bar that starts meanwhile is read after it. */
+  readonly reading: boolean;
+
   /** The number of the newest bar of the instruments when the request was made, or null without a price. */
   readonly barNumber: number | null;
 
@@ -86,6 +89,7 @@ export function startComparison(
     interval,
     instruments,
     request: toRequest(instruments, interval),
+    reading: true,
     barNumber: newestBarNumber(instruments, interval, rows),
     failure: null,
   };
@@ -99,7 +103,8 @@ export function withNewRequest(comparison: Comparison, rows: readonly PriceRow[]
 /**
  * The comparison after an answer with the latest prices: each price moves the end of its line. A price that starts a
  * new bar makes the page read the bars again, once for all instruments, because the bars before it are closed; so does
- * the first answer after a failed read.
+ * the first answer after a failed read. A read that is under way is never replaced: an answer that takes longer than
+ * the rest of the minute would be cancelled again and again.
  */
 export function withPricesInSeries(comparison: Comparison, rows: readonly PriceRow[]): Comparison {
   const instruments = comparison.instruments.map((instrument) => {
@@ -109,12 +114,20 @@ export function withPricesInSeries(comparison: Comparison, rows: readonly PriceR
   });
   const moved = instruments.some((instrument, index) => instrument !== comparison.instruments[index]);
   const next = moved ? { ...comparison, instruments } : comparison;
-  const barNumber = newestBarNumber(instruments, comparison.interval, rows);
-  const startsBar = barNumber !== null && (comparison.barNumber === null || barNumber > comparison.barNumber);
-  return startsBar || comparison.failure !== null ? withNewRequest(next, rows) : next;
+  if (comparison.reading) return next;
+  return comparison.failure !== null || startsBar(next, rows) ? withNewRequest(next, rows) : next;
 }
 
-/** The comparison with the answer to its request. Prices that arrived after the read stay at the end of the lines. */
+/** True when the newest price belongs to a newer bar than the one that the last request knew. */
+function startsBar(comparison: Comparison, rows: readonly PriceRow[] | null): boolean {
+  const barNumber = newestBarNumber(comparison.instruments, comparison.interval, rows);
+  return barNumber !== null && (comparison.barNumber === null || barNumber > comparison.barNumber);
+}
+
+/**
+ * The comparison with the answer to its request. Prices that arrived after the read stay at the end of the lines. When
+ * a new bar has started during the read, the next read follows at once.
+ */
 export function withSeries(
   comparison: Comparison,
   series: readonly BarSeries[],
@@ -135,7 +148,8 @@ export function withSeries(
       readUntil: newest ?? instrument.readUntil,
     };
   });
-  return { ...comparison, instruments, failure: null };
+  const read = { ...comparison, instruments, reading: false, failure: null };
+  return startsBar(read, rows) ? withNewRequest(read, rows) : read;
 }
 
 /**

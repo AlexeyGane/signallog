@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { DemoAnswer, DemoApi } from './demoApi';
+import { describeOutcome, type ReportEvent } from './demoTimeline';
 import { activityEvents, describeDemoFailure, heartbeatIntervalMilliseconds, isIdle, isRunning } from './liveDemo';
 import { loading, type Load } from './load';
 
@@ -43,9 +44,10 @@ export interface LiveDemo {
  * The live demo as ADR 0024 decides it for the browser: reads its status when the page opens, starts it on request,
  * and sends a heartbeat once a minute, and at once when the tab becomes visible again, but only while the demo runs,
  * the tab is visible and the visitor is not idle. A hidden or forgotten tab sends nothing, so the server ends the lease
- * within its heartbeat window. The server checks every limit again; the browser's checks only save money.
+ * within its heartbeat window. The server checks every limit again; the browser's checks only save money. The hook
+ * reports the start and the end of the demo for the event log (demoTimeline.ts).
  */
-export function useLiveDemo(api: DemoApi, now: Date): LiveDemo {
+export function useLiveDemo(api: DemoApi, now: Date, report: ReportEvent): LiveDemo {
   const [answer, setAnswer] = useState<Load<DemoAnswer>>(loading);
   const [starting, setStarting] = useState(false);
   // The event alone is not enough: a page can become visible without one. React also compares the snapshot on every
@@ -87,6 +89,10 @@ export function useLiveDemo(api: DemoApi, now: Date): LiveDemo {
   const idle = running && isIdle(lastActivity, now, answer.value.status.idleAfterSeconds);
 
   useEffect(() => {
+    report({ type: 'watchChanged', at: Date.now(), running, visible });
+  }, [report, running, visible]);
+
+  useEffect(() => {
     if (!running || !visible || idle) return;
 
     const controller = new AbortController();
@@ -116,20 +122,23 @@ export function useLiveDemo(api: DemoApi, now: Date): LiveDemo {
     setLastActivity(new Date());
     setStarting(true);
     lastHeartbeat.current = Date.now();
+    report({ type: 'startRequested', at: Date.now() });
     void api
       .start(new AbortController().signal)
       .then(
         (read) => {
           setAnswer({ status: 'loaded', value: read });
+          report({ type: 'startAnswered', at: Date.now(), running: read.status.running });
         },
         (error: unknown) => {
           setAnswer({ status: 'failed', message: describeDemoFailure(error) });
+          report({ type: 'startFailed', at: Date.now(), outcome: describeOutcome(error) });
         },
       )
       .finally(() => {
         setStarting(false);
       });
-  }, [api]);
+  }, [api, report]);
 
   return { answer, running, idle, visible, starting, start };
 }

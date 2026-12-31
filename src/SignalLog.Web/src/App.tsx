@@ -1,18 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 import { BarsPanel } from './BarsPanel';
 import { BuildInfo } from './BuildInfo';
 import type { DemoApi } from './demoApi';
+import { initialTimeline, reduceTimeline } from './demoTimeline';
 import { ComparisonPanel } from './ComparisonPanel';
 import { DemoPanel } from './DemoPanel';
+import { EngineerNotes } from './EngineerNotes';
+import { EventLog } from './EventLog';
 import { isFrozen, newestEventTime } from './freshness';
 import { FrozenNotice } from './FrozenNotice';
-import { documentationUrl, repositoryUrl } from './links';
+import { Introduction } from './Introduction';
+import { firstAnswerMilliseconds, waitNoticeMilliseconds } from './liveDemo';
 import { chartInstrumentIds } from './marketData';
 import { PriceTable } from './PriceTable';
 import type { QueryApi } from './queryApi';
 import { ReadFailure } from './ReadFailure';
 import { useLiveDemo } from './useLiveDemo';
 import { useMarketData } from './useMarketData';
+import { WaitProgress } from './WaitProgress';
 
 const ageRefreshMilliseconds = 1000;
 
@@ -23,54 +28,68 @@ export interface AppProps {
 }
 
 /**
- * The page: the live demo, the latest prices and the chart of the instruments selected in the table. The data updates by
- * itself while the live demo runs and the tab is visible (useMarketData.ts, ADR 0024); otherwise only the ages count up
- * while the page is open.
+ * The page: what SignalLog is, the live demo with its event log, the latest prices, the chart of the instruments
+ * selected in the table and the notes for an engineer. The data updates by itself while the live demo runs and the tab
+ * is visible (useMarketData.ts, ADR 0024); otherwise only the ages count up while the page is open.
  */
 export function App({ api, demoApi }: AppProps) {
   const [now, setNow] = useState(() => new Date());
+  const [openedAt] = useState(() => now.getTime());
+  const [timeline, report] = useReducer(reduceTimeline, initialTimeline);
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setNow(new Date());
+      const time = new Date();
+      setNow(time);
+      report({ type: 'clockTicked', at: time.getTime() });
     }, ageRefreshMilliseconds);
     return () => {
       clearInterval(timer);
     };
   }, []);
 
-  const demo = useLiveDemo(demoApi, now);
-  const market = useMarketData(api, demo);
+  const demo = useLiveDemo(demoApi, now, report);
+  const market = useMarketData(api, demo, report);
   const { prices, selection, bars, comparison } = market.data;
   const newest = prices.value && newestEventTime(prices.value.map((row) => row.price));
+
+  // The first answers: a read of the prices that the visitor makes again counts from its own start
+  const pricesUnread = prices.value === null && prices.failure === null;
+  const waitsSince = pricesUnread ? (timeline.readSince ?? openedAt) : openedAt;
+  const waitsForAnswer = pricesUnread || demo.answer.status === 'loading';
 
   return (
     <main>
       <h1>SignalLog</h1>
-      <p>
-        SignalLog is an event-driven platform on Azure, built with .NET 10, that collects futures prices of oil and gas,
-        stores them and serves them through a Query API. Read how it is built in the{' '}
-        <a href={documentationUrl}>documentation</a> and the <a href={repositoryUrl}>source code on GitHub</a>.
-      </p>
-      <p>
-        Latest prices from the Query API. They load when the page opens and update by themselves while the live demo
-        runs. Select an instrument to see its bars, or tick two or more to compare them in percent.
-      </p>
-      <DemoPanel demo={demo} />
+      <Introduction />
+      {waitsForAnswer && now.getTime() - waitsSince >= waitNoticeMilliseconds && (
+        <WaitProgress
+          since={waitsSince}
+          now={now}
+          estimateMilliseconds={firstAnswerMilliseconds}
+          text="Waking up the service."
+          expected="Answer in about"
+          lateText="This takes longer than usual. The page is still waiting for an answer."
+        />
+      )}
+      <DemoPanel demo={demo} now={now} timeline={timeline} />
+      <EventLog entries={timeline.entries} />
       {newest && isFrozen(newest, now) && <FrozenNotice newest={newest} />}
-      {prices.value === null && prices.failure === null && <p role="status">Loading the prices…</p>}
       {prices.failure !== null && (
         <ReadFailure message={prices.failure} onRetry={market.polling ? null : market.retryPrices} />
       )}
       {prices.value !== null &&
         (prices.value.length > 0 ? (
-          <PriceTable
-            rows={prices.value}
-            now={now}
-            chartInstrumentIds={chartInstrumentIds(market.data)}
-            onSelect={market.selectInstrument}
-            onToggle={market.toggleInstrument}
-          />
+          <>
+            <p>Select an instrument to see its chart, or tick two or more to compare them in percent.</p>
+            <PriceTable
+              rows={prices.value}
+              now={now}
+              chartInstrumentIds={chartInstrumentIds(market.data)}
+              onSelect={market.selectInstrument}
+              onToggle={market.toggleInstrument}
+            />
+          </>
         ) : (
           <p>No prices yet: no adapter has sent a tick.</p>
         ))}
@@ -90,6 +109,7 @@ export function App({ api, demoApi }: AppProps) {
           onRetry={market.polling ? null : market.retryBars}
         />
       )}
+      <EngineerNotes />
       <BuildInfo commit={import.meta.env.VITE_BUILD_COMMIT} />
     </main>
   );
