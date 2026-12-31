@@ -13,10 +13,13 @@ import {
 const start = Date.parse('2026-12-27T13:20:05.000Z');
 const second = 1000;
 
-/** An event at a number of seconds after the start. */
-type TimedEvent = TimelineEvent extends infer E ? (E extends TimelineEvent ? Omit<E, 'at'> : never) : never;
+/** An event without its time. The condition is always true: it makes TypeScript take the events one by one. */
+type WithoutTime<E> = E extends unknown ? Omit<E, 'at'> : never;
 
-function tell(...events: [seconds: number, event: TimedEvent][]): DemoTimeline {
+/** An event as a test writes it; tell adds its time. */
+type UntimedEvent = WithoutTime<TimelineEvent>;
+
+function tell(...events: [seconds: number, event: UntimedEvent][]): DemoTimeline {
   return events.reduce(
     (timeline, [seconds, event]) => reduceTimeline(timeline, { ...event, at: start + seconds * second }),
     initialTimeline,
@@ -24,14 +27,14 @@ function tell(...events: [seconds: number, event: TimedEvent][]): DemoTimeline {
 }
 
 const texts = (timeline: DemoTimeline) => timeline.entries.map((entry) => entry.text).reverse();
-const watch = (running: boolean, visible = true): TimedEvent => ({ type: 'watchChanged', running, visible });
-const reading: TimedEvent = { type: 'priceReadStarted' };
-const tick: TimedEvent = { type: 'clockTicked' };
+const watch = (running: boolean, visible = true): UntimedEvent => ({ type: 'watchChanged', running, visible });
+const reading: UntimedEvent = { type: 'priceReadStarted' };
+const tick: UntimedEvent = { type: 'clockTicked' };
 /** An answer whose newest price has an event time of so many seconds after the start. */
-const prices = (seconds: number): TimedEvent => ({ type: 'pricesRead', newest: start + seconds * second });
+const prices = (seconds: number): UntimedEvent => ({ type: 'pricesRead', newest: start + seconds * second });
 
 /** A demo that was started here and has sent its first new price after 4 seconds. */
-const live: [number, TimedEvent][] = [
+const live: [number, UntimedEvent][] = [
   [0, { type: 'startRequested' }],
   [1, { type: 'startAnswered', running: true }],
   [1, watch(true)],
@@ -118,7 +121,7 @@ describe('reduceTimeline', () => {
   });
 
   it('tells a failure once, however many reads fail, and that the prices load again', () => {
-    const failed: TimedEvent = { type: 'priceReadFailed', outcome: 'HTTP 503' };
+    const failed: UntimedEvent = { type: 'priceReadFailed', outcome: 'HTTP 503' };
     const timeline = tell(...live, [6, reading], [6.412, failed], [8, reading], [8.5, failed], [10, prices(9)]);
 
     expect(texts(timeline).slice(2)).toEqual([
@@ -161,7 +164,7 @@ describe('reduceTimeline', () => {
     expect(reduceTimeline(timeline, { type: 'startRequested', at: start })).toBe(timeline);
   });
 
-  it.each<[string, TimedEvent]>([
+  it.each<[string, UntimedEvent]>([
     ['The live demo did not start.', { type: 'startAnswered', running: false }],
     ['The live demo could not be started.', { type: 'startFailed', outcome: 'no answer' }],
   ])('ends the wait with "%s"', (text, event) => {
@@ -179,7 +182,7 @@ describe('reduceTimeline', () => {
   });
 
   it('keeps only the newest lines', () => {
-    const events = Array.from({ length: logLines + 3 }, (_, index): [number, TimedEvent] => [
+    const events = Array.from({ length: logLines + 3 }, (_, index): [number, UntimedEvent] => [
       index,
       watch(index % 2 === 0),
     ]);
