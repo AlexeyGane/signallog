@@ -15,26 +15,29 @@ const secondsPerDay = 24 * secondsPerHour;
 
 /**
  * The rows of the table, in the order of the Query API (by instrument, then price type). The replay source writes only
- * the contract that trades today, so a contract that stopped trading keeps its last price in latest-prices but has an
- * older price than the next one of its product: those rows are marked as expired (ADR 0025). This needs no calendar,
- * and it works on frozen data too.
+ * the front month, so the latest delivery month of a product is the contract that trades today, and the earlier months
+ * are marked as expired (ADR 0025). The time of a price takes no part: a test tick can give a contract that stopped
+ * trading the newest price of its product. This needs no calendar, and it works on frozen data too. A source that
+ * writes several months at once needs another rule.
  */
 export function toLatestRows(prices: readonly InstrumentPrice[]): PriceRow[] {
-  const newestByProduct = new Map<string, InstrumentPrice>();
-  for (const price of prices) {
-    const product = toProductId(price.instrumentId);
-    const newest = newestByProduct.get(product);
-    if (!newest || Date.parse(price.eventTimeUtc) > Date.parse(newest.eventTimeUtc)) {
-      newestByProduct.set(product, price);
+  const latestMonths = new Map<string, string>();
+  for (const { instrumentId } of prices) {
+    const { product, month } = toProductAndMonth(instrumentId);
+    // The form YYYY-MM sorts as text in the order of time
+    if (month && month > (latestMonths.get(product) ?? '')) {
+      latestMonths.set(product, month);
     }
   }
 
-  const trading = new Set([...newestByProduct.values()].map((price) => price.instrumentId));
-  return prices.map((price) => ({
-    key: `${price.instrumentId} ${price.priceType}`,
-    price,
-    expired: !trading.has(price.instrumentId),
-  }));
+  return prices.map((price) => {
+    const { product, month } = toProductAndMonth(price.instrumentId);
+    return {
+      key: `${price.instrumentId} ${price.priceType}`,
+      price,
+      expired: month !== undefined && month !== latestMonths.get(product),
+    };
+  });
 }
 
 /** The age of a price at the moment now, in its largest whole unit: "12 s", "5 min", "3 h", "36 d" (ADR 0015). */
@@ -51,7 +54,11 @@ export function formatPrice({ price, currency, unit }: Pick<InstrumentPrice, 'pr
   return `${price} ${currency}/${unit}`;
 }
 
-/** The product of an instrument, {venueMic}.{productCode}: the instrument ID without its delivery period (ADR 0014). */
-function toProductId(instrumentId: string): string {
-  return instrumentId.split('.', 2).join('.');
+/**
+ * The parts of an instrument ID, {venueMic}.{productCode}.{deliveryPeriodId} (ADR 0014): the product, and the delivery
+ * month if the period is a month. Other periods, such as a quarter, are not compared, so they are never marked.
+ */
+function toProductAndMonth(instrumentId: string): { readonly product: string; readonly month: string | undefined } {
+  const [venue = '', code = '', period = ''] = instrumentId.split('.');
+  return { product: `${venue}.${code}`, month: /^\d{4}-\d{2}$/.test(period) ? period : undefined };
 }

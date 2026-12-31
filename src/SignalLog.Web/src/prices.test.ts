@@ -20,7 +20,7 @@ describe('toLatestRows', () => {
     ]);
   });
 
-  it('marks a contract as expired whose last price is older than the price of the next contract', () => {
+  it('marks the earlier delivery month of a product as expired', () => {
     const expired = otherContract(ttf, 'NDEX.TFM.2027-01', -3 * 24 * 60);
 
     const rows = toLatestRows([brent, expired, ttf]);
@@ -30,6 +30,22 @@ describe('toLatestRows', () => {
       ['NDEX.TFM.2027-01', true],
       ['NDEX.TFM.2027-02', false],
     ]);
+  });
+
+  it('keeps the latest delivery month when a test tick gives an expired contract the newest price', () => {
+    const expired = otherContract(ttf, 'NDEX.TFM.2026-12', 60);
+
+    expect(toLatestRows([brent, expired, ttf]).map((row) => [row.price.instrumentId, row.expired])).toEqual([
+      ['IFEU.BRN.2027-03', false],
+      ['NDEX.TFM.2026-12', true],
+      ['NDEX.TFM.2027-02', false],
+    ]);
+  });
+
+  it('does not compare a quarter with the months of its product', () => {
+    const quarter = otherContract(ttf, 'NDEX.TFM.2027-Q1', 0);
+
+    expect(toLatestRows([ttf, quarter]).map((row) => row.expired)).toEqual([false, false]);
   });
 
   it('marks no price type of the contract that trades', () => {
