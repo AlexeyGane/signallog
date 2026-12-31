@@ -80,6 +80,7 @@ export type TimelineEvent = { readonly at: number } & (
   | { readonly type: 'watchChanged'; readonly running: boolean; readonly visible: boolean }
   | { readonly type: 'priceReadStarted' }
   | { readonly type: 'pricesRead'; readonly newest: number | null }
+  | { readonly type: 'priceReadRepeated'; readonly outcome: string }
   | { readonly type: 'priceReadFailed'; readonly outcome: string }
   | { readonly type: 'clockTicked' }
 );
@@ -145,6 +146,14 @@ export function reduceTimeline(timeline: DemoTimeline, event: TimelineEvent): De
       return { ...timeline, readSince: at, slow: false };
     case 'pricesRead':
       return withPrices(timeline, at, event.newest);
+    case 'priceReadRepeated':
+      // The wait of the visitor goes on, so it counts from the first try, and the answer gets a line of its own
+      return withEntry(
+        { ...timeline, slow: true },
+        at,
+        'The prices have not loaded yet. The page asks again by itself.',
+        `${priceRead}: ${event.outcome}, ${millisecondsSince(timeline.readSince, at)} after the first try`,
+      );
     case 'priceReadFailed': {
       const next = { ...timeline, readSince: null, slow: false, failing: true };
       if (timeline.failing) return next;
@@ -259,7 +268,7 @@ function withOverdue(timeline: DemoTimeline, at: number): DemoTimeline {
       at,
       'The prices are slow to load. The page is still waiting.',
       `${priceRead}: no answer after ${millisecondsSince(readSince, at)}; ` +
-        `the page gives up after ${readTimeoutMilliseconds / millisecondsPerSecond} s`,
+        `one read may take ${readTimeoutMilliseconds / millisecondsPerSecond} s`,
     );
   }
   return next;

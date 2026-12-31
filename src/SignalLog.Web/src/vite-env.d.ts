@@ -24,6 +24,12 @@ interface ImportMetaEnv {
   /** Seconds after which the page gives up a read of the Query API (.env). */
   readonly VITE_READ_TIMEOUT_SECONDS: string;
 
+  /** Times that the page makes its first read before it shows a failure (.env). */
+  readonly VITE_FIRST_READ_ATTEMPTS: string;
+
+  /** Seconds before the page repeats its first read, at least (.env). */
+  readonly VITE_FIRST_READ_PAUSE_SECONDS: string;
+
   /** Seconds that the first new price is expected to take after the start of the demo (.env). */
   readonly VITE_FIRST_PRICE_SECONDS: string;
 
