@@ -2,6 +2,7 @@ import { useEffect, useReducer, useState } from 'react';
 import { BarsPanel } from './BarsPanel';
 import { BuildInfo } from './BuildInfo';
 import type { DemoApi } from './demoApi';
+import { initialTimeline, reduceTimeline } from './demoTimeline';
 import { ComparisonPanel } from './ComparisonPanel';
 import { DemoPanel } from './DemoPanel';
 import { EngineerNotes } from './EngineerNotes';
@@ -14,7 +15,6 @@ import { chartInstrumentIds } from './marketData';
 import { PriceTable } from './PriceTable';
 import type { QueryApi } from './queryApi';
 import { ReadFailure } from './ReadFailure';
-import { initialStory, reduceStory } from './story';
 import { useLiveDemo } from './useLiveDemo';
 import { useMarketData } from './useMarketData';
 import { WaitProgress } from './WaitProgress';
@@ -35,7 +35,7 @@ export interface AppProps {
 export function App({ api, demoApi }: AppProps) {
   const [now, setNow] = useState(() => new Date());
   const [openedAt] = useState(() => now.getTime());
-  const [story, report] = useReducer(reduceStory, initialStory);
+  const [timeline, report] = useReducer(reduceTimeline, initialTimeline);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -55,7 +55,7 @@ export function App({ api, demoApi }: AppProps) {
 
   // The first answers: a read of the prices that the visitor makes again counts from its own start
   const pricesUnread = prices.value === null && prices.failure === null;
-  const waitsSince = pricesUnread ? (story.readSince ?? openedAt) : openedAt;
+  const waitsSince = pricesUnread ? (timeline.readSince ?? openedAt) : openedAt;
   const waitsForAnswer = pricesUnread || demo.answer.status === 'loading';
 
   return (
@@ -72,8 +72,8 @@ export function App({ api, demoApi }: AppProps) {
           lateText="This takes longer than usual. The page is still waiting for an answer."
         />
       )}
-      <DemoPanel demo={demo} now={now} story={story} />
-      <EventLog entries={story.entries} />
+      <DemoPanel demo={demo} now={now} timeline={timeline} />
+      <EventLog entries={timeline.entries} />
       {newest && isFrozen(newest, now) && <FrozenNotice newest={newest} />}
       {prices.failure !== null && (
         <ReadFailure message={prices.failure} onRetry={market.polling ? null : market.retryPrices} />

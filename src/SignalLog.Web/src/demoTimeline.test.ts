@@ -2,22 +2,28 @@ import { describe, expect, it } from 'vitest';
 import { DemoApiError } from './demoApi';
 import { firstAnswerMilliseconds, firstPriceMilliseconds, logLines, pauseNoticeMilliseconds } from './liveDemo';
 import { QueryApiError } from './queryApi';
-import { describeOutcome, initialStory, reduceStory, type Story, type StoryEvent } from './story';
+import {
+  describeOutcome,
+  initialTimeline,
+  reduceTimeline,
+  type DemoTimeline,
+  type TimelineEvent,
+} from './demoTimeline';
 
 const start = Date.parse('2026-12-27T13:20:05.000Z');
 const second = 1000;
 
 /** An event at a number of seconds after the start. */
-type TimedEvent = StoryEvent extends infer E ? (E extends StoryEvent ? Omit<E, 'at'> : never) : never;
+type TimedEvent = TimelineEvent extends infer E ? (E extends TimelineEvent ? Omit<E, 'at'> : never) : never;
 
-function tell(...events: [seconds: number, event: TimedEvent][]): Story {
+function tell(...events: [seconds: number, event: TimedEvent][]): DemoTimeline {
   return events.reduce(
-    (story, [seconds, event]) => reduceStory(story, { ...event, at: start + seconds * second }),
-    initialStory,
+    (timeline, [seconds, event]) => reduceTimeline(timeline, { ...event, at: start + seconds * second }),
+    initialTimeline,
   );
 }
 
-const texts = (story: Story) => story.entries.map((entry) => entry.text).reverse();
+const texts = (timeline: DemoTimeline) => timeline.entries.map((entry) => entry.text).reverse();
 const watch = (running: boolean, visible = true): TimedEvent => ({ type: 'watchChanged', running, visible });
 const reading: TimedEvent = { type: 'priceReadStarted' };
 const tick: TimedEvent = { type: 'clockTicked' };
@@ -33,19 +39,19 @@ const live: [number, TimedEvent][] = [
   [4, prices(3)],
 ];
 
-describe('reduceStory', () => {
+describe('reduceTimeline', () => {
   it('tells a warm start in two lines, with their times', () => {
-    const story = tell(...live);
+    const timeline = tell(...live);
 
-    expect(texts(story)).toEqual(['You started the live demo.', 'The first new price arrived after 4 seconds.']);
-    expect(story.entries.map((entry) => entry.at)).toEqual([start + 4 * second, start]);
-    expect(story.live).toBe(true);
-    expect(story.wait).toBeNull();
+    expect(texts(timeline)).toEqual(['You started the live demo.', 'The first new price arrived after 4 seconds.']);
+    expect(timeline.entries.map((entry) => entry.at)).toEqual([start + 4 * second, start]);
+    expect(timeline.live).toBe(true);
+    expect(timeline.wait).toBeNull();
   });
 
   it('says once that the first price is late', () => {
     const estimate = firstPriceMilliseconds / second;
-    const story = tell(
+    const timeline = tell(
       ...live.slice(0, 4),
       [estimate - 1, tick],
       [estimate, tick],
@@ -53,7 +59,7 @@ describe('reduceStory', () => {
       [41, prices(40)],
     );
 
-    expect(texts(story)).toEqual([
+    expect(texts(timeline)).toEqual([
       'You started the live demo.',
       'The first price takes longer than usual. The page is still waiting.',
       'The first new price arrived after 41 seconds.',
@@ -62,22 +68,22 @@ describe('reduceStory', () => {
 
   it('does not take the prices of an earlier demo for the first new price', () => {
     // Another visitor ran the demo after this page had opened: the first answer is newer than the page, but not new
-    const story = tell(...live.slice(0, 3), [1, prices(-60)], [3, prices(-60)]);
+    const timeline = tell(...live.slice(0, 3), [1, prices(-60)], [3, prices(-60)]);
 
-    expect(story.live).toBe(false);
+    expect(timeline.live).toBe(false);
   });
 
   it('needs no right clock of the visitor', () => {
     const hour = 3600;
-    const story = tell(...live.slice(0, 3), [1, prices(-2 * hour)], [4, prices(-hour)]);
+    const timeline = tell(...live.slice(0, 3), [1, prices(-2 * hour)], [4, prices(-hour)]);
 
-    expect(texts(story).at(-1)).toBe('The first new price arrived after 4 seconds.');
+    expect(texts(timeline).at(-1)).toBe('The first new price arrived after 4 seconds.');
   });
 
   it('tells a slow read with its length and no pause besides', () => {
-    const story = tell(...live, [6, reading], [13, tick], [14, tick], [15, tick], [17, prices(5)]);
+    const timeline = tell(...live, [6, reading], [13, tick], [14, tick], [15, tick], [17, prices(5)]);
 
-    expect(texts(story).slice(2)).toEqual([
+    expect(texts(timeline).slice(2)).toEqual([
       'The prices are slow to load. The page is still waiting.',
       'The prices loaded after 11 seconds.',
     ]);
@@ -97,7 +103,7 @@ describe('reduceStory', () => {
 
   it('tells a pause of the prices and its end', () => {
     const before = 4 + pauseNoticeMilliseconds / second - 1;
-    const story = tell(
+    const timeline = tell(
       ...live,
       [before, prices(3)],
       [before + 1, prices(3)],
@@ -105,7 +111,7 @@ describe('reduceStory', () => {
       [21, prices(20)],
     );
 
-    expect(texts(story).slice(2)).toEqual([
+    expect(texts(timeline).slice(2)).toEqual([
       'No new prices for 8 seconds. The demo is still on.',
       'New prices again, after a pause of 17 seconds.',
     ]);
@@ -113,17 +119,17 @@ describe('reduceStory', () => {
 
   it('tells a failure once, however many reads fail, and that the prices load again', () => {
     const failed: TimedEvent = { type: 'priceReadFailed', outcome: 'HTTP 503' };
-    const story = tell(...live, [6, reading], [6.412, failed], [8, reading], [8.5, failed], [10, prices(9)]);
+    const timeline = tell(...live, [6, reading], [6.412, failed], [8, reading], [8.5, failed], [10, prices(9)]);
 
-    expect(texts(story).slice(2)).toEqual([
+    expect(texts(timeline).slice(2)).toEqual([
       'The prices could not be loaded. The page tries again by itself.',
       'The prices load again.',
     ]);
-    expect(story.entries.at(1)?.detail).toBe('Query API: GET /prices/latest: HTTP 503 after 412 ms');
+    expect(timeline.entries.at(1)?.detail).toBe('Query API: GET /prices/latest: HTTP 503 after 412 ms');
   });
 
   it('gives no length of a wait during which the tab was hidden', () => {
-    const story = tell(
+    const timeline = tell(
       ...live.slice(0, 4),
       [2, watch(true, false)],
       [300, watch(true)],
@@ -131,35 +137,38 @@ describe('reduceStory', () => {
       [301, prices(300)],
     );
 
-    expect(texts(story)).toEqual(['You started the live demo.', 'The first new price arrived.']);
+    expect(texts(timeline)).toEqual(['You started the live demo.', 'The first new price arrived.']);
   });
 
   it('counts no pause from before the tab was visible again', () => {
-    const story = tell(...live, [5, watch(true, false)], [300, watch(true)], [300.5, prices(3)]);
+    const timeline = tell(...live, [5, watch(true, false)], [300, watch(true)], [300.5, prices(3)]);
 
-    expect(texts(story)).toHaveLength(2);
+    expect(texts(timeline)).toHaveLength(2);
   });
 
   it('says that a visitor joined a demo that runs', () => {
-    const story = tell([0, watch(true)], [1, prices(0)], [3, prices(2)]);
+    const timeline = tell([0, watch(true)], [1, prices(0)], [3, prices(2)]);
 
-    expect(texts(story)).toEqual(['You joined a live demo that is already running.', 'The first new price arrived.']);
+    expect(texts(timeline)).toEqual([
+      'You joined a live demo that is already running.',
+      'The first new price arrived.',
+    ]);
   });
 
   it('writes nothing when a running demo is resumed', () => {
-    const story = tell(...live);
+    const timeline = tell(...live);
 
-    expect(reduceStory(story, { type: 'startRequested', at: start })).toBe(story);
+    expect(reduceTimeline(timeline, { type: 'startRequested', at: start })).toBe(timeline);
   });
 
   it.each<[string, TimedEvent]>([
     ['The live demo did not start.', { type: 'startAnswered', running: false }],
     ['The live demo could not be started.', { type: 'startFailed', outcome: 'no answer' }],
   ])('ends the wait with "%s"', (text, event) => {
-    const story = tell([0, { type: 'startRequested' }], [1, event]);
+    const timeline = tell([0, { type: 'startRequested' }], [1, event]);
 
-    expect(story.wait).toBeNull();
-    expect(texts(story).at(-1)).toBe(text);
+    expect(timeline.wait).toBeNull();
+    expect(texts(timeline).at(-1)).toBe(text);
   });
 
   it('tells the end of the demo', () => {

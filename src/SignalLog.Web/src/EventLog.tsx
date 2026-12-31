@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import type { LogEntry } from './story';
+import type { LogEntry } from './demoTimeline';
 import { formatUtcTime } from './utcTime';
 
 /**
  * The event log: what has happened on the page, the newest line first, in words for a visitor who is not an engineer.
- * The button adds the technical details. The page writes the lines itself (story.ts).
+ * The button adds the technical details. The page writes the lines itself (demoTimeline.ts).
  */
 export function EventLog({ entries }: { readonly entries: readonly LogEntry[] }) {
   const [detailed, setDetailed] = useState(false);
