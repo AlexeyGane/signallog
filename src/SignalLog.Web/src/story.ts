@@ -1,5 +1,11 @@
 import { DemoApiError } from './demoApi';
-import { firstPriceMilliseconds, logLines, pauseNoticeMilliseconds, pricePollMilliseconds } from './liveDemo';
+import {
+  firstAnswerMilliseconds,
+  firstPriceMilliseconds,
+  logLines,
+  pauseNoticeMilliseconds,
+  pricePollMilliseconds,
+} from './liveDemo';
 import { QueryApiError, readTimeoutMilliseconds } from './queryApi';
 
 const millisecondsPerSecond = 1000;
@@ -56,6 +62,9 @@ export interface Story {
   /** When the read of the prices that is under way started, or null without one. */
   readonly readSince: number | null;
 
+  /** True from the first answer with prices: only the first one may have to wait for the start of the service. */
+  readonly answered: boolean;
+
   /** True once the event log has said that this read is slow. */
   readonly slow: boolean;
 
@@ -90,6 +99,7 @@ export const initialStory: Story = {
   newPriceAt: 0,
   paused: false,
   readSince: null,
+  answered: false,
   slow: false,
   failing: false,
 };
@@ -186,7 +196,7 @@ function withWatch(story: Story, at: number, running: boolean, visible: boolean)
 
 /** The story after an answer with the latest prices, whose newest event time is newest. */
 function withPrices(story: Story, at: number, newest: number | null): Story {
-  let next: Story = { ...story, readSince: null, slow: false, failing: false };
+  let next: Story = { ...story, readSince: null, answered: true, slow: false, failing: false };
   const took = `${priceRead}: HTTP 200 after ${millisecondsSince(story.readSince, at)}`;
   if (story.failing) next = withEntry(next, at, 'The prices load again.', took);
   else if (story.slow) {
@@ -236,7 +246,9 @@ function withOverdue(story: Story, at: number): Story {
       `Expected within ${firstPriceMilliseconds / millisecondsPerSecond} s of the start`,
     );
   }
-  if (readSince !== null && !story.slow && at - readSince >= pauseNoticeMilliseconds) {
+  // The page announces how long the first answer is expected to take, so it is not slow before that
+  const slowAfter = story.answered ? pauseNoticeMilliseconds : firstAnswerMilliseconds;
+  if (readSince !== null && !story.slow && at - readSince >= slowAfter) {
     next = withEntry(
       { ...next, slow: true },
       at,

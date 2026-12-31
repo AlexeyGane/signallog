@@ -39,7 +39,8 @@ A price tick crosses six hops: adapter → API Management → ingress function �
 |---|---|---|
 | Distributed trace | W3C `traceparent` propagated from the adapter, through APIM and the ingress function, into Service Bus application properties, and picked up by the ingestion function | End-to-end view of one tick |
 | `signallog.tick.age_seconds` (histogram) | Ingestion: `now − eventTimeUtc` when a tick is stored for the first time, with the tag `target`: `warm`, `cold-start` or `over` (revision 1) | NFR latency target |
-| `signallog.adapter.ticks`, `signallog.ingress.ticks`, `signallog.ingestion.ticks` (counters, revision 1) | Ticks published; ticks accepted or refused; ticks stored, already stored or dead-lettered. The last two carry the tag `outcome` | Rate per hop, and where ticks get lost |
+| `signallog.adapter.ticks`, `signallog.ingress.ticks`, `signallog.ingestion.ticks` (counters, revision 1) | Ticks published; ticks accepted, refused, or rejected inside an accepted envelope; ticks stored, already stored, not stored or dead-lettered. The last two carry the tag `outcome` | Rate per hop, and where ticks get lost |
+| `signallog.ingestion.messages` (counter, 2026-12-27) | Messages completed, dead-lettered or left for another delivery, by the tag `settlement` | How well ticks are packed ([0026](0026-market-activity-model-and-load-targets.md#packing)), and failures of the store |
 | `signallog.instrument.staleness_seconds` (gauge) | Admin API from heartbeats ([0013](0013-adapter-control-plane.md)) | Freshness alert during trading hours |
 | Adapter heartbeat | `adapter-heartbeats` topic | Adapter liveness vs. data flowing |
 | Dead-letter count | Service Bus metrics | Poison-message alert |
@@ -47,9 +48,13 @@ A price tick crosses six hops: adapter → API Management → ingress function �
 ### Alerts (Azure Monitor)
 
 - Staleness > threshold for any instrument during its trading session ([0017](0017-time-and-timezones.md)).
-- Dead-letter message count > 0.
+- Dead-letter message count > 0, the size of the topic, and messages that wait for minutes: built 2026-12-27, with their numbers and limits in [0009](0009-event-driven-ingestion.md#alerts).
 - Function failure rate > 5% over 15 minutes.
 - Budget alerts are owned by [0000](0000-cost-optimization-strategy.md).
+
+### One trace for an envelope (2026-12-27)
+
+A message can hold ticks of several traces ([0009](0009-event-driven-ingestion.md#envelopes)). The ingestion writes one span per message. It continues the trace in the `traceparent` of the message, the trace of the run that sent it, and has a span link to each other trace among its ticks. Every tick keeps its own `traceparent` in the database. The spans are written only where something listens, which is Aspire on a developer machine; `prod` still sends metrics and no spans of the worker.
 
 ### Cost controls
 

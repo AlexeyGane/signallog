@@ -35,6 +35,10 @@ const string demoInFlightMessage = $"The app setting {demoInFlight} must be 1 or
 const string demoLateness = $"{AppSettings.Demo}__{nameof(ReplayDemoOptions.MaxLateness)}";
 const string demoLatenessMessage = $"The app setting {demoLateness} must be a time span, such as 00:00:02.";
 const string demoSlot = $"{AppSettings.Demo}__{nameof(ReplayDemoOptions.SlotLength)}";
+const string envelopeInterval = $"{AppSettings.Demo}__{nameof(ReplayDemoOptions.EnvelopeInterval)}";
+const string envelopeMaxTicks = $"{AppSettings.Demo}__{nameof(ReplayDemoOptions.EnvelopeMaxTicks)}";
+const string envelopeMessage =
+    $"The app setting {envelopeInterval} must be a time span up to {demoLateness}, and {envelopeMaxTicks} 1 or more.";
 const string refreshMessage = $"The app setting {ingressRefresh} must be a positive time span, such as 00:05:00.";
 
 string demoRateMessage = $"The app setting {demoRate} must be 1 to {ReplayDemoOptions.MaxTicksPerSecond}.";
@@ -107,6 +111,7 @@ builder.Services
     .Validate(static options => options.HasValidTicksPerSecond(), demoRateMessage)
     .Validate(static options => options.HasValidMaxInFlight(), demoInFlightMessage)
     .Validate(static options => options.HasValidMaxLateness(), demoLatenessMessage)
+    .Validate(static options => options.HasValidEnvelope(), envelopeMessage)
     .Validate(static options => options.HasValidSlotLength(), demoSlotMessage);
 builder.Services.AddSingleton<IDemoLeaseSource, StoreDemoLeaseSource>();
 

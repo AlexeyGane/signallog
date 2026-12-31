@@ -8,6 +8,7 @@
   </Folder>
   <Folder Name="/eng/">
     <Project Path="eng/local/SignalLog.AppHost/SignalLog.AppHost.csproj" />
+    <Project Path="eng/messages/SignalLog.MessageReader/SignalLog.MessageReader.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/SignalLog.Adapters/SignalLog.Adapters.csproj" />

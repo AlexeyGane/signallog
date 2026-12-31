@@ -24,6 +24,14 @@ public static class LogEvents
     /// <summary>Id of <see cref="TickInvalid"/>.</summary>
     public const int TickInvalidId = 4;
 
-    /// <summary>A tick that breaks the schema was refused with HTTP 400 (Warning).</summary>
+    /// <summary>
+    /// A tick that breaks the schema, or an envelope that is no list of events, was refused with HTTP 400 (Warning).
+    /// </summary>
     public const string TickInvalid = nameof(TickInvalid);
+
+    /// <summary>Id of <see cref="TickRejected"/>.</summary>
+    public const int TickRejectedId = 5;
+
+    /// <summary>A bad tick of an envelope was sent to the dead-letter path, the good ones go on (Warning).</summary>
+    public const string TickRejected = nameof(TickRejected);
 }

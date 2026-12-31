@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (revision of original ADR-009, Accepted); revision 1, 2026-12-03 |
+| Status | Proposed (revision of original ADR-009, Accepted); revision 1, 2026-12-03; revision 2, 2026-12-27 |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
 | Supersedes | ADR-009 Data Storage Platform Selection (decision kept, rationale and data model corrected) |
@@ -10,6 +10,8 @@
 | Traces to | NFR-COST-01, NFR-DATA-01 (idempotent writes), NFR-DATA-02 (history retention), C4 L2 container: Operational Store |
 
 **Revision 1** (2026-12-03): the decision is unchanged. The ingestion story implements `price-ticks` and `latest-prices` and records what the first version left open: a `latest-prices` document holds one price per price type, which tick counts as newer, what happens to a message that does not match the contract, how numbers are stored, what each container indexes and how the containers are created ([Ingestion store](#ingestion-store-revision-1)). It also records how the store grows to a real exchange feed ([Scale path](#scale-path-revision-1)).
+
+**Revision 2** (2026-12-27, AB#112): the decision is unchanged. The ingestion writes the ticks of a message together and the latest prices once per run, and each tick keeps the id of the message that brought it ([Envelopes](#envelopes)). Where the revision 1 text describes one write per message, this revision replaces it. The projection from the change feed in [Scale path](#scale-path-revision-1) is not built: one write per run already makes the cost of the latest prices follow the runs and not the ticks.
 
 ## Context and Problem Statement
 
@@ -98,13 +100,37 @@ Both rules are one comparison of the **order key**: the UTC time with seven frac
 
 **Creating the containers.** The apps never create databases or containers. In Azure they come from the infrastructure code ([0016](0016-environments-and-infrastructure-as-code.md)); locally `eng/local/Start-LocalPlatform.ps1` creates them in the emulator from `eng/local/cosmos-config.json` through the REST API, signed with the emulator's well-known key[^ms-cosmos-rest-auth][^ms-cosmos-emulator]. The integration tests create their own database, `signallog-tests`, so they never touch the data of the local app.
 
+<a id="envelopes"></a>
+### Envelopes (revision 2)
+
+A message can hold many ticks ([0009](0009-event-driven-ingestion.md#envelopes)). The envelope exists only on the way: the database still has **one ordinary document per tick**, not compressed, whichever way the tick came. A test compares the documents of an envelope of 20 ticks with those of 20 single messages.
+
+**The field `envelopeId`.** Each document holds the id of its message, 64 characters. It is not indexed, so it costs storage only, about 80 bytes per tick. Documents from before this revision do not have it.
+
+**The history is written in groups.** The ticks of one message with the same partition key, instrument and month, go into one transactional batch: up to 100 operations that are all stored or none.[^ms-cosmos-transactional-batch] A group never mixes messages, so one message cannot fail because of another.
+
+**When a tick of the group is already there,** the batch answers HTTP 409 and writes nothing. The ingestion then reads the **last** tick of the group:
+
+| The last tick | What it means | What the ingestion does |
+|---|---|---|
+| Is there, with the id of this message | This message was delivered before, and the whole group is stored | Nothing more: one read instead of up to 100 writes |
+| Is not there, or has another id | Some ticks came in another message; others may be new | Writes the ticks one by one, strictly in the order of the message |
+
+The first conclusion is safe because a batch stores everything or nothing, and the single writes keep the order: the last tick is there only after all the others. A repeated event id inside one message is taken out before, since it would refuse every batch.
+
+**Two kinds of duplicates.** The metric counts `Duplicate`, the same message again, which is normal for at-least-once delivery, and `Resent`, the tick in another message, which means that a producer sent it twice.
+
+**The latest prices** are written after the history, once per instrument for all messages of the run, with the newest tick of each price type. They are written for duplicates too, because the delivery before may have stopped in between.
+
+**HTTP 429.** The SDK repeats a request that was refused as a whole. A batch in which one operation was refused comes back as HTTP 207, and the SDK does not look into it before it gives up its retries,[^cosmos-sdk-batch-response] so the store repeats such a batch itself, after the wait that the response names. A run has a time limit, shorter than the lock of its messages ([0026](0026-market-activity-model-and-load-targets.md#ingestion-limits)).
+
 ### Scale path (revision 1)
 
 SignalLog may read a real exchange feed, so the store is designed now for a tick rate far above the replay adapter's, and changed when a load test shows the need. The order key and the narrow indexes above are part of that design, because they shape the stored data and are cheapest to set before data exists. The rest is a separate story, "Ingestion handles a high tick rate":
 
 - **One write per tick on the hot path.** `PersistTick` only adds the tick to `price-ticks`. It receives messages in batches and writes them with the bulk mode of the SDK.
 - **`latest-prices` becomes a projection.** A second function with the Cosmos DB trigger reads the change feed of `price-ticks` in batches[^ms-functions-cosmos-trigger]; the change feed keeps the order of the writes within a partition key value, here one instrument and month[^ms-cosmos-change-feed]. In each batch it keeps only the newest tick per instrument and price type, and writes it with a conditional patch whose filter compares the order keys, so the service refuses an older tick with HTTP 412[^ms-cosmos-partial-update]. The writes to `latest-prices` then follow the number of instruments, not the number of ticks, and `latest-prices` can be rebuilt from the history at any time. This is the materialized view pattern[^ms-materialized-view].
-- **Costs of the projection.** A `leases` container holds the checkpoints and the ownership of the feed ranges and is created like the others; `latest-prices` lags by up to the polling delay of the trigger, 5 seconds by default; the trigger does not retry a failed batch by default[^ms-cosmos-trigger-troubleshoot], so the function needs a retry policy, which is safe because the conditional patch is idempotent. Live prices reach the screen through `live-push` ([0015](0015-ui-and-real-time-push.md)), not through `latest-prices`.
+- **Costs of the projection.** A `leases` container holds the checkpoints and the ownership of the feed ranges and is created like the others; `latest-prices` lags by up to the polling delay of the trigger, 5 seconds by default; the trigger does not retry a failed batch by default[^ms-cosmos-trigger-troubleshoot], so the function needs a retry policy, which is safe because the conditional patch is idempotent. The live demo reads `latest-prices` every 2 seconds ([0015](0015-ui-and-real-time-push.md)), so this delay would be visible.
 - **Confirmation** below gains the measured numbers: request units per tick, the tick rate that 1000 RU/s carries, and the latency to storage at that rate.
 
 ### Consequences
@@ -138,6 +164,8 @@ SignalLog may read a real exchange feed, so the store is designed now for a tick
 - Alternative considered for `price-ticks`: hierarchical partition key `[/instrumentId, /month]`. Kept as an option if cross-month queries per instrument become frequent.
 - Reference data, starting with the container `business-calendars`, gets one container per kind in this database; [0025](0025-reference-data-and-market-calendars.md) decides its shape, its access and how it is loaded.
 
+[^ms-cosmos-transactional-batch]: [Microsoft Learn, Transactional batch operations in Azure Cosmos DB](../references/index.md#ms-cosmos-transactional-batch), sections Limitations and How transactional batch operations are executed.
+[^cosmos-sdk-batch-response]: [Azure Cosmos DB .NET SDK v3, TransactionalBatchResponse.cs](../references/index.md#cosmos-sdk-batch-response).
 [^ms-cosmos-optimistic-concurrency]: [Microsoft Learn, Transactions and optimistic concurrency control](../references/index.md#ms-cosmos-optimistic-concurrency): a stale `if-match` is rejected with HTTP 412.
 [^ms-cosmos-modeling-data]: [Microsoft Learn, Data modeling in Azure Cosmos DB for NoSQL](../references/index.md#ms-cosmos-modeling-data), section Numbers in JSON.
 [^ms-cosmos-rest-auth]: [Microsoft Learn, Access control in the Azure Cosmos DB SQL API](../references/index.md#ms-cosmos-rest-auth): how a request is signed with a master key.

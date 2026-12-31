@@ -4,7 +4,7 @@
 .DESCRIPTION
     - Docker engine: started with "docker desktop start" when it does not answer (Docker Desktop 4.37 or later).
     - Service Bus emulator and its SQL Server in Docker (docker-compose.yml, servicebus-config.json): topic price-ticks
-      with the subscriptions persist and live-push (ADR 0009). The emulator keeps no messages over a restart.
+      with the subscription persist (ADR 0009). The emulator keeps no messages over a restart.
     - Cosmos DB emulator, native on Windows: started when it does not answer on https://localhost:8081. The database
       and containers of ADR 0008 are then created from cosmos-config.json when they do not exist.
     - Azurite from Visual Studio: started when nothing listens on port 10000.

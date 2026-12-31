@@ -1,3 +1,4 @@
+using SignalLog.Contracts.Validation;
 using SignalLog.Ingress.Core;
 using SignalLog.Testing;
 
@@ -7,18 +8,34 @@ namespace SignalLog.Ingress.Tests;
 public sealed class IngressMetricsTests
 {
     [Theory]
-    [InlineData(IngressOutcome.Accepted, "outcome=Accepted")]
     [InlineData(IngressOutcome.Invalid, "outcome=Invalid")]
     [InlineData(IngressOutcome.UnsupportedMediaType, "outcome=UnsupportedMediaType")]
-    public void Each_answer_is_counted_with_its_outcome(IngressOutcome outcome, string tags)
+    public void A_refused_request_counts_as_one(IngressOutcome outcome, string tags)
     {
         using MetricRecorder recorder = new();
-        IngressMetrics metrics = new(recorder);
 
-        metrics.Record(outcome);
+        new IngressMetrics(recorder).Record(new IngressResult(outcome, IsEnvelope: true, [], []));
 
         Assert.Equal(
             new MetricRecorder.Measured("signallog.ingress.ticks", 1, tags),
             Assert.Single(recorder.Measurements));
+    }
+
+    [Fact]
+    public void An_accepted_envelope_counts_its_ticks_good_and_bad()
+    {
+        using MetricRecorder recorder = new();
+        CheckedTick good = new(0, default, Ticks.NewEvent(), []);
+        CheckedTick bad = new(2, default, null, ["/data/price Value is \"string\" but should be \"number\""]);
+
+        new IngressMetrics(recorder).Record(
+            new IngressResult(IngressOutcome.Accepted, IsEnvelope: true, [good, good with { Index = 1 }, bad], []));
+
+        Assert.Equal(
+            [
+                new MetricRecorder.Measured("signallog.ingress.ticks", 2, "outcome=Accepted"),
+                new MetricRecorder.Measured("signallog.ingress.ticks", 1, "outcome=Rejected"),
+            ],
+            recorder.Measurements);
     }
 }

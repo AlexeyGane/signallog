@@ -73,6 +73,16 @@ public sealed class AdapterRunnerTests
     }
 
     [Fact]
+    public async Task The_result_counts_the_ticks_that_the_ingress_rejected()
+    {
+        AdapterRunResult result = await NewRunner(new RecordingPublisher(rejected: 1))
+            .RunAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, result.Published);
+        Assert.Equal(1, result.Rejected);
+    }
+
+    [Fact]
     public async Task A_publisher_failure_fails_the_run()
     {
         FakeTimeProvider time = new(Now);
@@ -95,20 +105,25 @@ public sealed class AdapterRunnerTests
         return JsonSchema.Build(document.RootElement.Clone(), new BuildOptions { SchemaRegistry = new() });
     }
 
-    private sealed class RecordingPublisher : ITickPublisher
+    private sealed class RecordingPublisher(int rejected = 0) : ITickPublisher
     {
         public List<CloudEvent<PriceTickData>> Events { get; } = [];
 
-        public Task PublishAsync(IReadOnlyList<CloudEvent<PriceTickData>> events, CancellationToken cancellationToken)
+        public Task<PublishResult> PublishAsync(
+            IReadOnlyList<CloudEvent<PriceTickData>> events,
+            CancellationToken cancellationToken)
         {
             Events.AddRange(events);
-            return Task.CompletedTask;
+
+            return Task.FromResult(new PublishResult(events.Count - rejected, rejected));
         }
     }
 
     private sealed class FailingPublisher : ITickPublisher
     {
-        public Task PublishAsync(IReadOnlyList<CloudEvent<PriceTickData>> events, CancellationToken cancellationToken)
+        public Task<PublishResult> PublishAsync(
+            IReadOnlyList<CloudEvent<PriceTickData>> events,
+            CancellationToken cancellationToken)
         {
             throw new HttpRequestException("ingress unavailable");
         }

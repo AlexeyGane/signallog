@@ -21,6 +21,7 @@ BeforeAll {
     $monitoring = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'monitoring.bicep')
     $storage = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'storage.bicep')
     $messaging = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'messaging.bicep')
+    $alerts = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'alerts.bicep')
     $database = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'database.bicep')
     $functionApp = Get-Content -Raw -LiteralPath (Join-Path -Path $environmentModules -ChildPath 'function-app.bicep')
     $apiManagement = Get-Content -Raw -LiteralPath (
@@ -582,11 +583,11 @@ Describe 'Environment template (AB#65)' {
         $database | Should -Match 'disableKeyBasedMetadataWriteAccess: true'
     }
 
-    It 'creates the topic price-ticks with duplicate detection and the subscriptions persist and live-push (ADR 0009)' {
+    It 'creates the topic price-ticks with duplicate detection and the subscription persist (ADR 0009)' {
         $messaging | Should -Match "(?s)sku: \{\s+name: 'Standard'"
         $messaging | Should -Match "name: 'price-ticks'"
         $messaging | Should -Match "(?s)requiresDuplicateDetection: true\s+duplicateDetectionHistoryTimeWindow: 'PT10M'"
-        $messaging | Should -Match "(?s)var subscriptions = \[\s+'persist'\s+'live-push'\s+\]"
+        $messaging | Should -Match "(?s)var subscriptions = \[\s+'persist'\s+\]"
     }
 
     It 'keeps Cosmos DB on the free tier and never above 1000 RU/s (ADR 0000, ADR 0008)' {
@@ -614,6 +615,58 @@ Describe 'Environment template (AB#65)' {
         $optional = 'container.?defaultTtl == null ? {} : { defaultTtl: container.?defaultTtl }'
         $database | Should -Match ([regex]::Escape($optional))
         $database | Should -Not -Match '(?m)^\s+defaultTtl: container\.\?defaultTtl\s*$'
+    }
+}
+
+Describe 'Alerts on Service Bus (AB#112)' {
+    BeforeAll {
+        $alertsCall = [regex]::Match($environmentTemplate, "(?s)module alerts 'modules/alerts.bicep' = \{.+?\n\}").Value
+    }
+
+    It 'watches <Metric> of <Entities> (ADR 0009)' -ForEach @(
+        @{ Metric = 'DeadletteredMessages'; Entities = 'topicName\s+replayDemoQueueName'; Threshold = '0'
+            Aggregation = 'Maximum' }
+        @{ Metric = 'Size'; Entities = 'topicName'; Threshold = 'topicSizeThresholdBytes'; Aggregation = 'Maximum' }
+        # The smallest number in the window, so a burst that is worked off raises nothing
+        @{ Metric = 'ActiveMessages'; Entities = 'topicName'; Threshold = 'waitingMessagesThreshold'
+            Aggregation = 'Minimum' }
+    ) {
+        $rule = "(?s)metricName: '$Metric'\s+timeAggregation: '$Aggregation'\s+threshold: $Threshold\s+" +
+            "entityNames: \[\s+$Entities\s+\]"
+        $alerts | Should -Match $rule
+    }
+
+    It 'raises an alert at 5 MB and at 10 waiting messages' {
+        $alertsCall | Should -Match 'topicSizeThresholdBytes: 5242880\r?\n'
+        $alertsCall | Should -Match 'waitingMessagesThreshold: 10\r?\n'
+    }
+
+    It 'sends mail to the role Owner, so no address stands in the public repository' {
+        $alerts | Should -Match "roleId: ownerRoleId"
+        $alerts | Should -Match "var ownerRoleId = '8e3af657-a8ff-443c-a75c-2fe8c4bcb635'"
+        $alerts | Should -Not -Match 'emailReceivers|emailAddress'
+    }
+}
+
+Describe 'Limits of one run of the ingestion (AB#112)' {
+    # A run that outlives the lock would write what another delivery writes too (ADR 0009, ADR 0026)
+    It 'ends before the lock of the subscription' {
+        $call = [regex]::Match(
+            $environmentTemplate, "(?s)module ingestion 'modules/function-app.bicep' = \{.+?\n\}").Value
+        $history = [timespan][regex]::Match($call, "'Persist__HistoryTimeLimit', value: '([\d:]+)'").Groups[1].Value
+        $total = [timespan][regex]::Match($call, "'Persist__TotalTimeLimit', value: '([\d:]+)'").Groups[1].Value
+        $lock = [System.Xml.XmlConvert]::ToTimeSpan(
+            [regex]::Match($messaging, "(?s)priceTickSubscriptions .+?lockDuration: '(\w+)'").Groups[1].Value)
+        $history | Should -BeGreaterThan ([timespan]::Zero)
+        $total | Should -BeGreaterThan $history
+        $lock | Should -BeGreaterThan $total
+    }
+
+    It 'takes at most 32 messages, as the time limits assume' {
+        $path = Join-Path -Path $root -ChildPath 'src/SignalLog.Ingestion/host.json'
+        $serviceBus = (Get-Content -Raw -LiteralPath $path | ConvertFrom-Json).extensions.serviceBus
+        $serviceBus.maxMessageBatchSize | Should -Be 32
+        $serviceBus.minMessageBatchSize | Should -Be 1
     }
 }
 
@@ -1016,12 +1069,45 @@ Describe 'API Management (AB#67)' {
         Test-Path -LiteralPath $schema | Should -BeTrue
     }
 
+    It 'checks an envelope only as a list with the most ticks that the adapters pack (ADR 0026)' {
+        $schemaFile = "'\.\./\.\./\.\./contracts/schemas/price-tick-envelope/v1\.json'"
+        $document = "(?s)document: union\(loadJsonContent\($schemaFile\), \{\s+maxItems: envelopeMaxTicks"
+        $apiManagement | Should -Match $document
+        $contracts = Join-Path -Path (Join-Path -Path $root -ChildPath 'contracts') -ChildPath 'schemas'
+        $file = Join-Path -Path (Join-Path -Path $contracts -ChildPath 'price-tick-envelope') -ChildPath 'v1.json'
+        $schema = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json
+        $schema.type | Should -Be 'array'
+        $schema.minItems | Should -Be 1
+        # Nothing about the ticks themselves: one bad tick would refuse its neighbours
+        $schema.items.PSObject.Properties.Name | Should -Be @('type')
+
+        $environmentTemplate | Should -Match 'param envelopeMaxTicks int = 100'
+        $gatewayCall | Should -Match 'envelopeMaxTicks: envelopeMaxTicks'
+        $adaptersCall | Should -Match "\{ name: 'Demo__EnvelopeMaxTicks', value: string\(envelopeMaxTicks\) \}"
+        $adaptersCall | Should -Match "\{ name: 'Demo__EnvelopeInterval', value: '00:00:00.250' \}"
+    }
+
+    It 'lets no larger body through the gateway than the ingestion takes' {
+        $environmentTemplate | Should -Match '(?s)@maxValue\(102400\)\s+param maxRequestBytes int = 65536'
+        $environmentTemplate | Should -Match "name: 'Persist__MaxBodyBytes', value: '102400'"
+        $ticksApi | Should -Match '__MAX_REQUEST_BYTES__: string\(maxRequestBytes\)'
+    }
+
+    It 'publishes the readers of an envelope before its senders' {
+        $order = [regex]::Matches(
+            [regex]::Match($environmentTemplate, '(?s)output functionApps .+?\n\]').Value,
+            "project: 'src/SignalLog\.(\w+)'").ForEach({ $_.Groups[1].Value })
+        $order.IndexOf('Ingress') | Should -BeLessThan $order.IndexOf('Adapters')
+        $order.IndexOf('Ingestion') | Should -BeLessThan $order.IndexOf('Adapters')
+    }
+
     It 'publishes POST /v1/ticks without a subscription key, which would be a shared secret (ADR 0005)' {
         $ticksApi | Should -Match "path: 'v1'"
         $ticksApi | Should -Match 'subscriptionRequired: false'
         $ticksApi | Should -Match "(?s)method: 'POST'\s+urlTemplate: '/ticks'"
         $ticksApi | Should -Match "serviceUrl: 'https://\$\{ingressHostName\}/v1'"
         $ticksApi | Should -Match "contentType: 'application/cloudevents\+json'"
+        $ticksApi | Should -Match "contentType: 'application/cloudevents-batch\+json'"
         $ticksApi | Should -Match "loadTextContent\('ticks-policy.xml'\)"
     }
 
@@ -1034,11 +1120,16 @@ Describe 'API Management (AB#67)' {
         $identity | Should -BeGreaterThan $content
         $ticksPolicy | Should -Match '(?s)<claim name="roles" match="any">\s+<value>Prices.Publish</value>'
         $ticksPolicy | Should -Match '<audience>api://__API_CLIENT_ID__</audience>'
-        $ticksPolicy | Should -Match 'max-size="65536"'
-        $ticksPolicy | Should -Match 'schema-id="__SCHEMA_ID__" action="prevent"'
-        foreach ($placeholder in @('__TENANT_ID__', '__API_CLIENT_ID__', '__INGRESS_CLIENT_ID__', '__SCHEMA_ID__')) {
-            $ticksApi | Should -Match "'$placeholder'"
-        }
+        $ticksPolicy | Should -Match 'max-size="__MAX_REQUEST_BYTES__"'
+        $tick = 'type="application/cloudevents\+json" validate-as="json" schema-id="__SCHEMA_ID__" action="prevent"'
+        $envelope = 'type="application/cloudevents-batch\+json" validate-as="json" ' +
+            'schema-id="__ENVELOPE_SCHEMA_ID__" action="prevent"'
+        $ticksPolicy | Should -Match $tick
+        $ticksPolicy | Should -Match $envelope
+        # The template gives a value to every placeholder of the policy, and to nothing else
+        $used = [regex]::Matches($ticksPolicy, '__[A-Z_]+?__').Value | Sort-Object -Unique
+        $given = [regex]::Matches($ticksApi, '(?m)^  (__[A-Z_]+?__): ').ForEach({ $_.Groups[1].Value }) | Sort-Object
+        $given | Should -Be $used
     }
 
     It 'lets only the identity of the gateway call the ingress (ADR 0005)' {
@@ -1533,7 +1624,8 @@ Describe 'Live demo (AB#97)' {
         $functionApp | Should -Match '(?s)resource queueReceiver .+?scope: namespace::receiverQueue'
         $functionApp | Should -Match '(?s)resource queueSender .+?serviceBusDataSenderRoleId'
         $functionApp | Should -Match '(?s)resource queueReceiver .+?serviceBusDataReceiverRoleId'
-        # An empty queue and an empty topic resolve to the ID of the namespace: a switched-off queue assignment needs its own name
+        # An empty queue and an empty topic resolve to the ID of the namespace: a switched-off queue assignment needs its
+        # own name
         $functionApp | Should -Match "senderQueueId = empty\(serviceBusSenderQueue\) \? '\$\{namespace\.id\}/queues' : namespace::senderQueue\.id"
         $functionApp | Should -Match "receiverQueueId = empty\(serviceBusReceiverQueue\) \? '\$\{namespace\.id\}/queues' : namespace::receiverQueue\.id"
         $functionApp | Should -Match '(?s)resource queueSender .+?name: guid\(senderQueueId, site\.id'

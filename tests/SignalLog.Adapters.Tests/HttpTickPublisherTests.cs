@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 
 using Microsoft.Extensions.Time.Testing;
@@ -8,52 +9,68 @@ using SignalLog.Contracts;
 
 namespace SignalLog.Adapters.Tests;
 
-// The publisher posts each event in CloudEvents structured mode to /v1/ticks (ADR 0010).
+// The publisher posts its events in one envelope, a CloudEvents JSON batch, to /v1/ticks (ADR 0010, ADR 0026)
 public sealed class HttpTickPublisherTests
 {
     private static readonly Uri Endpoint = new("https://gateway.example/v1/ticks");
     private const string TraceParent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
 
     [Fact]
-    public async Task Posts_each_event_as_structured_cloudevents_json()
+    public async Task Posts_the_events_in_one_envelope_with_the_trace_of_the_run_as_a_header()
     {
-        using RecordingHandler handler = new(HttpStatusCode.Accepted);
+        using RecordingHandler handler = new(HttpStatusCode.Accepted, new PublishTicksResponse(2, 0));
         using HttpClient client = new(handler);
         IReadOnlyList<CloudEvent<PriceTickData>> events = await NewEventsAsync();
 
-        await new HttpTickPublisher(client, Endpoint).PublishAsync(events, TestContext.Current.CancellationToken);
+        PublishResult result = await new HttpTickPublisher(client, Endpoint)
+            .PublishAsync(events, TestContext.Current.CancellationToken);
 
-        Assert.Equal(events.Count, handler.Requests.Count);
-        for (int i = 0; i < events.Count; i++)
-        {
-            RecordedRequest request = handler.Requests[i];
-            Assert.Equal(HttpMethod.Post, request.Method);
-            Assert.Equal(Endpoint, request.Uri);
-            Assert.Equal(CloudEventMediaTypes.StructuredJson, request.MediaType);
-            Assert.Equal(events[i], JsonSerializer.Deserialize<CloudEvent<PriceTickData>>(request.Body, ContractJson.Options));
-        }
+        RecordedRequest request = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal(Endpoint, request.Uri);
+        Assert.Equal(CloudEventMediaTypes.BatchJson, request.MediaType);
+        Assert.Equal(TraceParent, request.TraceParent);
+        Assert.Equal(
+            events,
+            JsonSerializer.Deserialize<CloudEvent<PriceTickData>[]>(request.Body, ContractJson.Options));
+        Assert.Equal(new PublishResult(2, 0), result);
+    }
+
+    // The ingress took the envelope and sent the bad tick to the dead-letter queue: a retry would not help
+    [Fact]
+    public async Task A_rejected_tick_is_counted_and_does_not_throw()
+    {
+        using RecordingHandler handler = new(HttpStatusCode.Accepted, new PublishTicksResponse(1, 1));
+        using HttpClient client = new(handler);
+
+        PublishResult result = await new HttpTickPublisher(client, Endpoint)
+            .PublishAsync(await NewEventsAsync(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(new PublishResult(1, 1), result);
     }
 
     [Fact]
-    public async Task Sends_the_traceparent_of_each_event_as_a_header()
+    public async Task No_events_send_nothing()
     {
         using RecordingHandler handler = new(HttpStatusCode.Accepted);
         using HttpClient client = new(handler);
-        IReadOnlyList<CloudEvent<PriceTickData>> events = await NewEventsAsync();
 
-        await new HttpTickPublisher(client, Endpoint).PublishAsync(events, TestContext.Current.CancellationToken);
+        PublishResult result = await new HttpTickPublisher(client, Endpoint)
+            .PublishAsync([], TestContext.Current.CancellationToken);
 
-        Assert.All(handler.Requests, static request => Assert.Equal(TraceParent, request.TraceParent));
+        Assert.Equal(new PublishResult(0, 0), result);
+        Assert.Empty(handler.Requests);
     }
 
     [Fact]
-    public async Task A_rejected_event_throws()
+    public async Task A_refused_envelope_throws()
     {
         using RecordingHandler handler = new(HttpStatusCode.BadRequest);
         using HttpClient client = new(handler);
         IReadOnlyList<CloudEvent<PriceTickData>> events = await NewEventsAsync();
 
-        await Assert.ThrowsAsync<HttpRequestException>(() => new HttpTickPublisher(client, Endpoint).PublishAsync(events, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<HttpRequestException>(
+            () => new HttpTickPublisher(client, Endpoint).PublishAsync(events, TestContext.Current.CancellationToken));
         Assert.Single(handler.Requests);
     }
 
@@ -80,7 +97,8 @@ public sealed class HttpTickPublisherTests
         string Body,
         string? TraceParent);
 
-    private sealed class RecordingHandler(HttpStatusCode status) : HttpMessageHandler
+    private sealed class RecordingHandler(HttpStatusCode status, PublishTicksResponse? answer = null)
+        : HttpMessageHandler
     {
         public List<RecordedRequest> Requests { get; } = [];
 
@@ -93,7 +111,11 @@ public sealed class HttpTickPublisherTests
                 : null;
             string? mediaType = request.Content?.Headers.ContentType?.MediaType;
             Requests.Add(new RecordedRequest(request.Method, request.RequestUri, mediaType, body, traceParent));
-            return new HttpResponseMessage(status);
+
+            return new HttpResponseMessage(status)
+            {
+                Content = answer is null ? null : JsonContent.Create(answer, options: ContractJson.Options),
+            };
         }
     }
 }

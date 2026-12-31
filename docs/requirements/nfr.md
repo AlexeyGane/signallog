@@ -95,8 +95,8 @@ The catalogue of quality requirements referenced by the [ADRs](../adr/README.md)
 #### NFR-SEC-04 — Input validation at the boundary
 
 - **Scenario:** a producer sends a message to the ingestion gateway.
-- **Target:** 100 % of messages are validated against the JSON Schema of their contract version before they are enqueued; an invalid message is rejected with HTTP 400 and a reason, is never enqueued, and is logged ([ADR 0010](../adr/0010-api-management-ingestion-gateway.md), [ADR 0012](../adr/0012-message-contract-and-versioning.md)).
-- **Verification:** contract tests with valid and invalid samples per schema version; integration test against the ingress function.
+- **Target:** 100 % of ticks are validated against the JSON Schema of their contract version before they are enqueued. A request with one invalid tick is rejected with HTTP 400 and a reason, is never enqueued, and is logged. An invalid tick in an envelope never travels with the valid ones: it is counted, logged and moved to the dead-letter queue with its reason, and never stored. An envelope that is not a list of ticks is rejected with HTTP 400 ([ADR 0010](../adr/0010-api-management-ingestion-gateway.md), [ADR 0012](../adr/0012-message-contract-and-versioning.md)).
+- **Verification:** contract tests with valid and invalid samples per schema version; integration test against the ingress function. *Changed 2026-12-28 with envelopes: until then every invalid message got HTTP 400.*
 - **Status:** Agreed.
 
 ### Reliability
@@ -168,7 +168,7 @@ The catalogue of quality requirements referenced by the [ADRs](../adr/README.md)
 #### NFR-DATA-01 — Idempotent processing
 
 - **Scenario:** the same event is delivered more than once (producer retry, Service Bus redelivery).
-- **Target:** N deliveries of one `eventId` produce exactly one stored tick and one UI update per consumer. The UUIDv7 `eventId` is the Service Bus `MessageId` and the Cosmos DB document id ([ADR 0008](../adr/0008-data-storage.md), [ADR 0009](../adr/0009-event-driven-ingestion.md), [ADR 0012](../adr/0012-message-contract-and-versioning.md)).
+- **Target:** N deliveries of one `eventId` produce exactly one stored tick and one UI update per consumer. The UUIDv7 `eventId` is the Cosmos DB document id and, for a tick that travels alone, the Service Bus `MessageId`; an envelope has the hash of its body ([ADR 0008](../adr/0008-data-storage.md), [ADR 0009](../adr/0009-event-driven-ingestion.md), [ADR 0012](../adr/0012-message-contract-and-versioning.md)).
 - **Verification:** integration test that delivers one event three times and asserts one document.
 - **Status:** Agreed.
 

@@ -37,11 +37,15 @@ public sealed partial class ReplayAdapter(
         ArgumentNullException.ThrowIfNull(timer);
 
         AdapterRunResult result = await _runner.RunAsync(cancellationToken).ConfigureAwait(false);
-        _metrics.RecordPublished(result.Published);
+        _metrics.RecordPublished(result.Published, result.Rejected);
 
         // Locally the trace id is coloured by its value, the same colour as in the ingress window
         string traceId = LocalConsole.Highlight(result.TraceId);
         LogRun(_logger, result.Published, traceId);
+        if (result.Rejected > 0)
+        {
+            LogRejected(_logger, result.Rejected, result.TraceId);
+        }
     }
 
     [LoggerMessage(
@@ -50,4 +54,11 @@ public sealed partial class ReplayAdapter(
         Level = LogLevel.Information,
         Message = "Replay adapter published {Count} price ticks in trace {TraceId}")]
     private static partial void LogRun(ILogger logger, int count, string traceId);
+
+    [LoggerMessage(
+        EventId = LogEvents.TicksRejectedId,
+        EventName = LogEvents.TicksRejected,
+        Level = LogLevel.Warning,
+        Message = "The ingress rejected {Count} ticks of the run in trace {TraceId}: they break the contract")]
+    private static partial void LogRejected(ILogger logger, int count, string traceId);
 }

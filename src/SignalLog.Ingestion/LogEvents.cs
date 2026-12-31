@@ -20,4 +20,16 @@ public static class LogEvents
 
     /// <summary>A message that breaks the contract went to the dead-letter queue (Warning).</summary>
     public const string TickDeadLettered = nameof(TickDeadLettered);
+
+    /// <summary>Id of <see cref="MessageNotStored"/>.</summary>
+    public const int MessageNotStoredId = 4;
+
+    /// <summary>The store failed or the time was over; the message is delivered again (Error).</summary>
+    public const string MessageNotStored = nameof(MessageNotStored);
+
+    /// <summary>Id of <see cref="MessageNotSettled"/>.</summary>
+    public const int MessageNotSettledId = 5;
+
+    /// <summary>The ticks are stored, but the message could not be completed or dead-lettered (Warning).</summary>
+    public const string MessageNotSettled = nameof(MessageNotSettled);
 }

@@ -38,6 +38,25 @@ public sealed class LatestPricesTests
         Assert.Null(LatestPrices.Apply(current, older));
     }
 
+    // All ticks of one run of the ingestion, in any order (ADR 0026)
+    [Fact]
+    public void Of_several_ticks_the_newest_of_each_price_type_counts()
+    {
+        LatestPriceDocument current = LatestPrices.Apply(null, Ticks.NewEvent())!;
+        CloudEvent<PriceTickData>[] ticks =
+        [
+            Ticks.NewEvent(Ticks.PricedAt.AddSeconds(2), 33m),
+            Ticks.NewEvent(Ticks.PricedAt.AddSeconds(1), 32m),
+            Ticks.NewEvent(Ticks.PricedAt.AddSeconds(-1), 30m, PriceType.Settle),
+        ];
+
+        LatestPriceDocument updated = LatestPrices.Apply(current, ticks)!;
+
+        Assert.Equal(33m, updated.Prices[PriceType.Last].Price);
+        Assert.Equal(30m, updated.Prices[PriceType.Settle].Price);
+        Assert.Null(LatestPrices.Apply(updated, ticks));
+    }
+
     [Fact]
     public void The_same_tick_again_changes_nothing()
     {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DemoApiError } from './demoApi';
-import { firstPriceMilliseconds, logLines, pauseNoticeMilliseconds } from './liveDemo';
+import { firstAnswerMilliseconds, firstPriceMilliseconds, logLines, pauseNoticeMilliseconds } from './liveDemo';
 import { QueryApiError } from './queryApi';
 import { describeOutcome, initialStory, reduceStory, type Story, type StoryEvent } from './story';
 
@@ -80,6 +80,18 @@ describe('reduceStory', () => {
     expect(texts(story).slice(2)).toEqual([
       'The prices are slow to load. The page is still waiting.',
       'The prices loaded after 11 seconds.',
+    ]);
+  });
+
+  it('does not call the first answer slow before the time that the page announces for it', () => {
+    const estimate = firstAnswerMilliseconds / second;
+    const waiting = tell([0, reading], [estimate - 1, tick]);
+    const late = tell([0, reading], [estimate, tick], [estimate + 1, prices(0)]);
+
+    expect(texts(waiting)).toEqual([]);
+    expect(texts(late)).toEqual([
+      'The prices are slow to load. The page is still waiting.',
+      `The prices loaded after ${estimate + 1} seconds.`,
     ]);
   });
 

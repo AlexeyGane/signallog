@@ -35,9 +35,15 @@ internal static class Ticks
         return JsonSerializer.SerializeToUtf8Bytes(value, ContractJson.Options);
     }
 
-    public static byte[] Sample(string name)
+    // The JSON array of the given events, each as it is
+    public static byte[] Envelope(params byte[][] events)
     {
-        string path = Path.Combine(AppContext.BaseDirectory, "contracts", "samples", "price-tick", "v1", name);
+        return Encoding.UTF8.GetBytes($"[{string.Join(',', events.Select(Encoding.UTF8.GetString))}]");
+    }
+
+    public static byte[] Sample(string contract, string name)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "contracts", "samples", contract, "v1", name);
 
         return File.ReadAllBytes(path);
     }

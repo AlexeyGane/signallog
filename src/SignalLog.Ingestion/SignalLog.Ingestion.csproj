@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- func-signallog-ingestion: Service Bus subscriptions "persist" (Cosmos DB, ADR 0008) and, later, "live-push"
-       (SignalR, ADR 0015) (ADR 0006). The logic lives in SignalLog.Ingestion.Core. -->
+  <!-- func-signallog-ingestion: Service Bus subscription "persist" (Cosmos DB, ADR 0008) (ADR 0006). The logic
+       lives in SignalLog.Ingestion.Core. -->
 
   <PropertyGroup>
     <AzureFunctionsVersion>v4</AzureFunctionsVersion>

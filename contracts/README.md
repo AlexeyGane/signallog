@@ -5,6 +5,7 @@ Message schemas shared by producers and consumers ([ADR 0012](../docs/adr/0012-m
 | Event type | Schema | Samples | .NET types |
 |---|---|---|---|
 | `signallog.price.tick.v1` | [`schemas/price-tick/v1.json`](schemas/price-tick/v1.json) | [`samples/price-tick/v1/`](samples/price-tick/v1/) | `SignalLog.Contracts`: `CloudEvent<PriceTickData>`, `PriceTickEvents.Create`, `ContractJson.Options` |
+| Several of them in one body, `application/cloudevents-batch+json` ([ADR 0012](../docs/adr/0012-message-contract-and-versioning.md#envelope-of-ticks)) | [`schemas/price-tick-envelope/v1.json`](schemas/price-tick-envelope/v1.json), the shape of the list only | [`samples/price-tick-envelope/v1/`](samples/price-tick-envelope/v1/) | `CloudEvent<PriceTickData>[]`; the answer is `PublishTicksResponse` |
 
 The answers of the Query API ([ADR 0024](../docs/adr/0024-public-demo-and-cost-guard.md)) are contracts too, between the API and the web UI:
 

@@ -11,10 +11,14 @@ public sealed class AdapterMetrics
     /// <summary>Name of the meter.</summary>
     public const string MeterName = "SignalLog.Adapters";
 
-    /// <summary>Ticks that an adapter published and the gateway accepted.</summary>
+    /// <summary>Ticks that an adapter published and the ingress accepted.</summary>
     public const string TicksName = "signallog.adapter.ticks";
 
+    /// <summary>Ticks that an adapter published and the ingress found to break the contract.</summary>
+    public const string RejectedTicksName = "signallog.adapter.rejected_ticks";
+
     private readonly Counter<long> _ticks;
+    private readonly Counter<long> _rejectedTicks;
 
     /// <summary>Creates the instruments with the meter factory of the host.</summary>
     public AdapterMetrics(IMeterFactory meterFactory)
@@ -23,11 +27,17 @@ public sealed class AdapterMetrics
 
         Meter meter = meterFactory.Create(MeterName);
         _ticks = meter.CreateCounter<long>(TicksName, "{tick}", "Ticks that an adapter published.");
+        _rejectedTicks = meter.CreateCounter<long>(
+            RejectedTicksName, "{tick}", "Ticks of an adapter that break the contract.");
     }
 
-    /// <summary>Counts published ticks.</summary>
-    public void RecordPublished(int count)
+    /// <summary>Counts the ticks of a run or of one envelope.</summary>
+    public void RecordPublished(int accepted, int rejected)
     {
-        _ticks.Add(count);
+        _ticks.Add(accepted);
+        if (rejected > 0)
+        {
+            _rejectedTicks.Add(rejected);
+        }
     }
 }
