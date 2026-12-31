@@ -1,5 +1,5 @@
+import type { DemoTimeline } from './demoTimeline';
 import { firstPriceMilliseconds, wholeMinutes } from './liveDemo';
-import type { Story } from './story';
 import type { LiveDemo } from './useLiveDemo';
 import { toUtcParts } from './utcTime';
 import { WaitProgress } from './WaitProgress';
@@ -10,7 +10,7 @@ export interface DemoPanelProps {
   readonly now: Date;
 
   /** What the page has seen of the demo: whether it still waits for the first new price. */
-  readonly story: Pick<Story, 'live' | 'wait'>;
+  readonly timeline: Pick<DemoTimeline, 'live' | 'wait'>;
 }
 
 /**
@@ -19,7 +19,7 @@ export interface DemoPanelProps {
  * then it shows the wait. Everyone with the link shares the demo and its time, so a visitor who starts it while it runs
  * joins it.
  */
-export function DemoPanel({ demo, now, story }: DemoPanelProps) {
+export function DemoPanel({ demo, now, timeline }: DemoPanelProps) {
   const { answer, running, idle, starting, start } = demo;
   const startButton = (label: string) => (
     <button type="button" onClick={start} disabled={starting}>
@@ -30,8 +30,8 @@ export function DemoPanel({ demo, now, story }: DemoPanelProps) {
   // The page shows the wait for its first answers in one place (App.tsx)
   if (answer.status === 'loading') return null;
 
-  if (story.wait && (starting || (running && !idle))) {
-    const { since, joined } = story.wait;
+  if (timeline.wait && (starting || (running && !idle))) {
+    const { since, joined } = timeline.wait;
     return (
       <section className="demo" aria-label="Live demo">
         <WaitProgress

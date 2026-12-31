@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import type { BarInterval } from './contracts/query-parameters-v1';
+import { describeOutcome, type ReportEvent } from './demoTimeline';
 import { lastReadDelayMilliseconds, pricePollMilliseconds } from './liveDemo';
 import { describeFailure } from './load';
 import { newestEventTime } from './freshness';
 import { initialMarketData, reduceMarketData, type MarketData } from './marketData';
 import type { QueryApi } from './queryApi';
-import { describeOutcome, type ReportEvent } from './story';
 import type { LiveDemo } from './useLiveDemo';
 
 /** The data of the page and what the visitor can do with it. */
@@ -27,7 +27,7 @@ export interface LiveMarketData {
  * demo runs and the tab is visible, one timer reads the latest prices, at once and then every pricePollMilliseconds,
  * and the bars are read again only when a new bar starts, those of a comparison in one request for what is new. After
  * the demo has stopped the prices are read once more, and then the page leaves the Query API alone (ADR 0024). The hook
- * reports each read of the prices for the event log (story.ts), which needs no request of its own.
+ * reports each read of the prices for the event log (demoTimeline.ts), which needs no request of its own.
  */
 export function useMarketData(
   api: QueryApi,

@@ -39,7 +39,7 @@ export interface PriceWait {
 }
 
 /** What the page has seen of the demo: the event log, and what it needs to write the next line. */
-export interface Story {
+export interface DemoTimeline {
   /** The newest line first, at most logLines. */
   readonly entries: readonly LogEntry[];
   readonly nextId: number;
@@ -73,7 +73,7 @@ export interface Story {
 }
 
 /** What the page reports to the event log. Each event carries its time, so the reducer stays a pure function. */
-export type StoryEvent = { readonly at: number } & (
+export type TimelineEvent = { readonly at: number } & (
   | { readonly type: 'startRequested' }
   | { readonly type: 'startAnswered'; readonly running: boolean }
   | { readonly type: 'startFailed'; readonly outcome: string }
@@ -85,10 +85,10 @@ export type StoryEvent = { readonly at: number } & (
 );
 
 /** Reports an event to the event log. */
-export type ReportEvent = (event: StoryEvent) => void;
+export type ReportEvent = (event: TimelineEvent) => void;
 
-/** The story of the page before anything has happened. */
-export const initialStory: Story = {
+/** The timeline of the page before anything has happened. */
+export const initialTimeline: DemoTimeline = {
   entries: [],
   nextId: 0,
   running: false,
@@ -113,69 +113,69 @@ export function describeOutcome(error: unknown): string {
 }
 
 /**
- * The story after an event. The page writes the event log from what it sees anyway: the answers to its reads, their
+ * The timeline after an event. The page writes the event log from what it sees anyway: the answers to its reads, their
  * times and its own clock. It makes no request for the log, and it says only what it sees: it can't tell why an answer
  * is slow or why no new price arrives.
  */
-export function reduceStory(story: Story, event: StoryEvent): Story {
+export function reduceTimeline(timeline: DemoTimeline, event: TimelineEvent): DemoTimeline {
   const { at } = event;
   switch (event.type) {
     case 'startRequested':
       // The button also resumes a demo that runs
-      if (story.running) return story;
+      if (timeline.running) return timeline;
       return withEntry(
-        { ...story, wait: { since: at, joined: false, late: false, interrupted: false } },
+        { ...timeline, wait: { since: at, joined: false, late: false, interrupted: false } },
         at,
         'You started the live demo.',
         demoStart,
       );
     case 'startAnswered':
-      if (event.running) return story;
-      return withEntry({ ...story, wait: null }, at, 'The live demo did not start.', `${demoStart}: refused`);
+      if (event.running) return timeline;
+      return withEntry({ ...timeline, wait: null }, at, 'The live demo did not start.', `${demoStart}: refused`);
     case 'startFailed':
       return withEntry(
-        { ...story, wait: null },
+        { ...timeline, wait: null },
         at,
         'The live demo could not be started.',
         `${demoStart}: ${event.outcome}`,
       );
     case 'watchChanged':
-      return withWatch(story, at, event.running, event.visible);
+      return withWatch(timeline, at, event.running, event.visible);
     case 'priceReadStarted':
-      return { ...story, readSince: at, slow: false };
+      return { ...timeline, readSince: at, slow: false };
     case 'pricesRead':
-      return withPrices(story, at, event.newest);
+      return withPrices(timeline, at, event.newest);
     case 'priceReadFailed': {
-      const next = { ...story, readSince: null, slow: false, failing: true };
-      if (story.failing) return next;
+      const next = { ...timeline, readSince: null, slow: false, failing: true };
+      if (timeline.failing) return next;
 
-      const text = story.running
+      const text = timeline.running
         ? 'The prices could not be loaded. The page tries again by itself.'
         : 'The prices could not be loaded.';
       return withEntry(
         next,
         at,
         text,
-        `${priceRead}: ${event.outcome} after ${millisecondsSince(story.readSince, at)}`,
+        `${priceRead}: ${event.outcome} after ${millisecondsSince(timeline.readSince, at)}`,
       );
     }
     case 'clockTicked':
-      return withOverdue(story, at);
+      return withOverdue(timeline, at);
   }
 }
 
-function withEntry(story: Story, at: number, text: string, detail: string): Story {
-  const entry = { id: story.nextId, at, text, detail };
-  return { ...story, entries: [entry, ...story.entries].slice(0, logLines), nextId: story.nextId + 1 };
+function withEntry(timeline: DemoTimeline, at: number, text: string, detail: string): DemoTimeline {
+  const entry = { id: timeline.nextId, at, text, detail };
+  return { ...timeline, entries: [entry, ...timeline.entries].slice(0, logLines), nextId: timeline.nextId + 1 };
 }
 
-/** The story after the demo has started or stopped, or the tab was shown or hidden. */
-function withWatch(story: Story, at: number, running: boolean, visible: boolean): Story {
-  let next: Story = { ...story, running, visible };
-  if (visible && !story.visible) next = { ...next, newPriceAt: at };
+/** The timeline after the demo has started or stopped, or the tab was shown or hidden. */
+function withWatch(timeline: DemoTimeline, at: number, running: boolean, visible: boolean): DemoTimeline {
+  let next: DemoTimeline = { ...timeline, running, visible };
+  if (visible && !timeline.visible) next = { ...next, newPriceAt: at };
   if (!visible && next.wait) next = { ...next, wait: { ...next.wait, interrupted: true } };
 
-  if (running && !story.running) {
+  if (running && !timeline.running) {
     next = { ...next, live: false, newest: null, newPriceAt: at, paused: false };
     if (next.wait) return next;
 
@@ -187,41 +187,46 @@ function withWatch(story: Story, at: number, running: boolean, visible: boolean)
       'Live demo API: GET /status',
     );
   }
-  if (!running && story.running) {
-    const text = story.live ? 'The live demo stopped.' : 'The live demo stopped before a new price arrived.';
+  if (!running && timeline.running) {
+    const text = timeline.live ? 'The live demo stopped.' : 'The live demo stopped before a new price arrived.';
     return withEntry({ ...next, wait: null, live: false, paused: false }, at, text, 'The lease of the demo has ended');
   }
   return next;
 }
 
-/** The story after an answer with the latest prices, whose newest event time is newest. */
-function withPrices(story: Story, at: number, newest: number | null): Story {
-  let next: Story = { ...story, readSince: null, answered: true, slow: false, failing: false };
-  const took = `${priceRead}: HTTP 200 after ${millisecondsSince(story.readSince, at)}`;
-  if (story.failing) next = withEntry(next, at, 'The prices load again.', took);
-  else if (story.slow) {
-    next = withEntry(next, at, `The prices loaded after ${secondsSince(story.readSince ?? at, at)}.`, took);
+/** The timeline after an answer with the latest prices, whose newest event time is newest. */
+function withPrices(timeline: DemoTimeline, at: number, newest: number | null): DemoTimeline {
+  let next: DemoTimeline = { ...timeline, readSince: null, answered: true, slow: false, failing: false };
+  const took = `${priceRead}: HTTP 200 after ${millisecondsSince(timeline.readSince, at)}`;
+  if (timeline.failing) next = withEntry(next, at, 'The prices load again.', took);
+  else if (timeline.slow) {
+    next = withEntry(next, at, `The prices loaded after ${secondsSince(timeline.readSince ?? at, at)}.`, took);
   }
-  if (!story.running || newest === null) return next;
+  if (!timeline.running || newest === null) return next;
 
-  next = { ...next, newest: Math.max(newest, story.newest ?? newest) };
+  next = { ...next, newest: Math.max(newest, timeline.newest ?? newest) };
   const newestTime = `Newest event time: ${new Date(newest).toISOString()}`;
   // The first answer after the start may hold prices of an earlier demo, so only a later event time means a new price.
   // The clock of the visitor plays no part
-  if (story.newest !== null && newest > story.newest) {
+  if (timeline.newest !== null && newest > timeline.newest) {
     next = { ...next, live: true, wait: null, newPriceAt: at, paused: false };
-    if (!story.live) return withEntry(next, at, describeFirstPrice(story.wait, at), newestTime);
-    if (!story.paused) return next;
-    return withEntry(next, at, `New prices again, after a pause of ${secondsSince(story.newPriceAt, at)}.`, newestTime);
+    if (!timeline.live) return withEntry(next, at, describeFirstPrice(timeline.wait, at), newestTime);
+    if (!timeline.paused) return next;
+    return withEntry(
+      next,
+      at,
+      `New prices again, after a pause of ${secondsSince(timeline.newPriceAt, at)}.`,
+      newestTime,
+    );
   }
 
   // A read that failed or was slow has its own lines, so the pause counts from its answer
-  if (story.failing || story.slow) return { ...next, newPriceAt: at };
-  if (!story.live || story.paused || at - story.newPriceAt < pauseNoticeMilliseconds) return next;
+  if (timeline.failing || timeline.slow) return { ...next, newPriceAt: at };
+  if (!timeline.live || timeline.paused || at - timeline.newPriceAt < pauseNoticeMilliseconds) return next;
   return withEntry(
     { ...next, paused: true },
     at,
-    `No new prices for ${secondsSince(story.newPriceAt, at)}. The demo is still on.`,
+    `No new prices for ${secondsSince(timeline.newPriceAt, at)}. The demo is still on.`,
     `${newestTime}; the page reads the prices every ${pricePollMilliseconds / millisecondsPerSecond} s`,
   );
 }
@@ -231,13 +236,13 @@ function describeFirstPrice(wait: PriceWait | null, at: number): string {
   return `The first new price arrived after ${secondsSince(wait.since, at)}.`;
 }
 
-/** The story after a tick of the clock of the page, which finds what takes too long. */
-function withOverdue(story: Story, at: number): Story {
+/** The timeline after a tick of the clock of the page, which finds what takes too long. */
+function withOverdue(timeline: DemoTimeline, at: number): DemoTimeline {
   // A browser slows the clock of a hidden tab down, so its waits say nothing
-  if (!story.visible) return story;
+  if (!timeline.visible) return timeline;
 
-  let next = story;
-  const { wait, readSince } = story;
+  let next = timeline;
+  const { wait, readSince } = timeline;
   if (wait && !wait.late && !wait.interrupted && at - wait.since >= firstPriceMilliseconds) {
     next = withEntry(
       { ...next, wait: { ...wait, late: true } },
@@ -247,8 +252,8 @@ function withOverdue(story: Story, at: number): Story {
     );
   }
   // The page announces how long the first answer is expected to take, so it is not slow before that
-  const slowAfter = story.answered ? pauseNoticeMilliseconds : firstAnswerMilliseconds;
-  if (readSince !== null && !story.slow && at - readSince >= slowAfter) {
+  const slowAfter = timeline.answered ? pauseNoticeMilliseconds : firstAnswerMilliseconds;
+  if (readSince !== null && !timeline.slow && at - readSince >= slowAfter) {
     next = withEntry(
       { ...next, slow: true },
       at,

@@ -18,7 +18,7 @@ const stopped: SignallogDemoStatusV1 = {
 };
 
 /** The page when the first new price has arrived, or before any start. */
-const page = { now: new Date('2026-12-19T15:00:00.000Z'), story: { live: true, wait: null } };
+const page = { now: new Date('2026-12-19T15:00:00.000Z'), timeline: { live: true, wait: null } };
 
 function demo(status: SignallogDemoStatusV1, overrides: Partial<LiveDemo> = {}): LiveDemo {
   return {
@@ -89,7 +89,7 @@ describe('DemoPanel', () => {
   it('counts down to the first new price while the demo starts and runs without one', () => {
     const wait = { since: page.now.getTime() - 4000, joined: false, late: false, interrupted: false };
     const running = { ...stopped, running: true, endsUtc: '2026-12-19T15:03:00.000Z' };
-    render(<DemoPanel {...page} story={{ live: false, wait }} demo={demo(running)} />);
+    render(<DemoPanel {...page} timeline={{ live: false, wait }} demo={demo(running)} />);
 
     expect(screen.getByRole('status').textContent).toBe('Waking up the live demo.');
     expect(screen.getByText(`First new price in about ${firstPriceMilliseconds / 1000 - 4} s.`)).toBeDefined();
@@ -99,7 +99,7 @@ describe('DemoPanel', () => {
   it('shows no countdown to a visitor who joined, because the demo may have been running for long', () => {
     const wait = { since: page.now.getTime(), joined: true, late: false, interrupted: false };
     const running = { ...stopped, running: true, endsUtc: '2026-12-19T15:03:00.000Z' };
-    render(<DemoPanel {...page} story={{ live: false, wait }} demo={demo(running)} />);
+    render(<DemoPanel {...page} timeline={{ live: false, wait }} demo={demo(running)} />);
 
     expect(screen.getByText('The live demo is on. Waiting for the next new price.')).toBeDefined();
     expect(screen.queryByText(/in about/)).toBeNull();

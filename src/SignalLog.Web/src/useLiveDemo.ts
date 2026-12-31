@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { DemoAnswer, DemoApi } from './demoApi';
+import { describeOutcome, type ReportEvent } from './demoTimeline';
 import { activityEvents, describeDemoFailure, heartbeatIntervalMilliseconds, isIdle, isRunning } from './liveDemo';
 import { loading, type Load } from './load';
-import { describeOutcome, type ReportEvent } from './story';
 
 // The time of the last activity is kept to the second it matters: a pointer that moves keeps it within this much, so
 // the page does not render again on every move
@@ -45,7 +45,7 @@ export interface LiveDemo {
  * and sends a heartbeat once a minute, and at once when the tab becomes visible again, but only while the demo runs,
  * the tab is visible and the visitor is not idle. A hidden or forgotten tab sends nothing, so the server ends the lease
  * within its heartbeat window. The server checks every limit again; the browser's checks only save money. The hook
- * reports the start and the end of the demo for the event log (story.ts).
+ * reports the start and the end of the demo for the event log (demoTimeline.ts).
  */
 export function useLiveDemo(api: DemoApi, now: Date, report: ReportEvent): LiveDemo {
   const [answer, setAnswer] = useState<Load<DemoAnswer>>(loading);
