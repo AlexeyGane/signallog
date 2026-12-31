@@ -1315,61 +1315,89 @@ Describe 'Data readers (AB#69)' {
 }
 
 Describe 'Test-TickTelemetry' {
-    # The rows of the test tick of AB#73 on 2026-12-15: the ingestion sent its telemetry before the ingress, which had
-    # just started after functions.yml published it
+    # The rows of the test tick of AB#112 on 2026-12-29: one run of the ingestion took both test messages, so its request
+    # had a trace of its own with a link to each of theirs
     BeforeAll {
-        $tickId = '01a27a2d-7201-71f9-8048-4fa62523aa38'
-        $traceId = '4a2d2be68fd447d8a24d37983f7e184f'
-        $ingestion = @(
-            [pscustomobject]@{
-                itemType = 'request'; role = 'func-signallog-ingestion-prod-kftewi'; operation_Id = $traceId
-                what     = 'PersistTick'; success = 'True'
-            }
-        )
+        $tickId = '01a2c1ea-3c0e-7d2b-9f64-0b7f6d1f2a11'
+        $traceId = '6545cb8acde1440db8b32345f24b30d1'
+        $links = '[{"operation_Id":"83622d141d65424684393eec522deca2","id":"e38bfcc9056f46c2"},' +
+            "{`"operation_Id`":`"$traceId`",`"id`":`"a1b2c3d4e5f60718`"}]"
+        $ingestion = [pscustomobject]@{
+            itemType = 'request'; role = 'func-signallog-ingestion-prod-kftewi'; success = 'True'
+            what     = 'PersistTick'; operation_Id = '7ef3684dee8f5306538cf7ee5fccd10b'; links = $links
+        }
         $ingress = [pscustomobject]@{
-            itemType = 'request'; role = 'func-signallog-ingress-prod-kftewi'; operation_Id = $traceId
-            what     = 'IngestTick'; success = 'True'
+            itemType = 'request'; role = 'func-signallog-ingress-prod-kftewi'; success = 'True'
+            what     = 'IngestTick'; operation_Id = $traceId; links = ''
         }
     }
 
+    It 'is complete with the ingress in the trace and the ingestion linked to it' {
+        $result = Test-TickTelemetry -Rows @($ingress, $ingestion) -TickId $tickId -TraceId $traceId
+        $result.IngressRequest | Should -BeTrue
+        $result.IngestionRequest | Should -BeTrue
+        $result.Complete | Should -BeTrue
+    }
+
     It 'is not complete while only the ingestion has sent its telemetry' {
-        $result = Test-TickTelemetry -Rows $ingestion -TickId $tickId -TraceId $traceId
-        $result.Stored | Should -BeTrue
+        $result = Test-TickTelemetry -Rows @($ingestion) -TickId $tickId -TraceId $traceId
         $result.IngressRequest | Should -BeFalse
         $result.Complete | Should -BeFalse
     }
 
-    It 'is complete when the request of the ingress is in the trace too' {
-        $result = Test-TickTelemetry -Rows ($ingestion + $ingress) -TickId $tickId -TraceId $traceId
-        $result.Complete | Should -BeTrue
-    }
-
-    It 'is not stored when the request of the ingestion <Case>' -ForEach @(
-        @{ Case = 'is in another trace'; Property = 'operation_Id'; Value = 'another' }
+    It 'does not take a request of the ingestion that <Case>' -ForEach @(
+        @{ Case = 'links to other traces'; Property = 'links'; Value = '[{"operation_Id":"another","id":"1"}]' }
+        @{ Case = 'has no links'; Property = 'links'; Value = $null }
         @{ Case = 'failed'; Property = 'success'; Value = 'False' }
     ) {
-        $other = $ingestion[0].PSObject.Copy()
+        $other = $ingestion.PSObject.Copy()
         $other.$Property = $Value
         $result = Test-TickTelemetry -Rows @($other, $ingress) -TickId $tickId -TraceId $traceId
-        $result.Stored | Should -BeFalse
+        $result.IngestionRequest | Should -BeFalse
         $result.Complete | Should -BeFalse
     }
 
-    It 'is not stored when the ingestion dead-lettered it, although its request succeeded' {
+    It 'sees that the ingestion dead-lettered the tick' {
         $warning = [pscustomobject]@{
-            itemType = 'trace'; role = 'func-signallog-ingestion-prod-kftewi'; operation_Id = $traceId
-            what     = "Dead-lettered message $tickId, which breaks the contract: /data: Required"; success = $null
+            itemType = 'trace'; role = 'func-signallog-ingestion-prod-kftewi'; success = $null; links = ''
+            what     = "Dead-lettered message $tickId, envelope none: 1 ticks break the contract: /data: Required"
+            operation_Id = '7ef3684dee8f5306538cf7ee5fccd10b'
         }
-        $result = Test-TickTelemetry -Rows ($ingestion + $ingress + $warning) -TickId $tickId -TraceId $traceId
+        $result = Test-TickTelemetry -Rows @($ingestion, $ingress, $warning) -TickId $tickId -TraceId $traceId
         $result.DeadLettered | Should -BeTrue
-        $result.Stored | Should -BeFalse
-        $result.Complete | Should -BeFalse
     }
 
     It 'takes no rows yet' {
         $result = Test-TickTelemetry -Rows @() -TickId $tickId -TraceId $traceId
-        $result.Stored | Should -BeFalse
+        $result.DeadLettered | Should -BeFalse
         $result.Complete | Should -BeFalse
+    }
+}
+
+Describe 'Test-StoredTick' {
+    # The answer of GET query/v1/prices/latest, read as Invoke-RestMethod reads it: the times become DateTime values
+    BeforeAll {
+        $answer = '{"prices":[{"instrumentId":"IFEU.BRN.2027-02","eventTimeUtc":"2026-12-29T16:39:58.120Z"},' +
+            '{"instrumentId":"NDEX.TFM.2026-12","eventTimeUtc":"2026-12-29T16:39:57.120Z"}]}' | ConvertFrom-Json
+    }
+
+    It 'finds the tick by its instrument and its time' {
+        Test-StoredTick -LatestPrices $answer -InstrumentId 'NDEX.TFM.2026-12' -EventTime '2026-12-29T16:39:57.120Z' |
+            Should -BeTrue
+    }
+
+    It 'does not take <Case>' -ForEach @(
+        @{ Case = 'an older price'; Instrument = 'NDEX.TFM.2026-12'; Time = '2026-12-29T16:39:57.121Z' }
+        @{ Case = 'the time of another instrument'; Instrument = 'NDEX.TFM.2026-12'; Time = '2026-12-29T16:39:58.120Z' }
+        @{ Case = 'an instrument without a price'; Instrument = 'NDEX.TFM.2027-01'; Time = '2026-12-29T16:39:57.120Z' }
+    ) {
+        Test-StoredTick -LatestPrices $answer -InstrumentId $Instrument -EventTime $Time | Should -BeFalse
+    }
+
+    It 'takes an answer without prices' {
+        $empty = '{"prices":[]}' | ConvertFrom-Json
+        Test-StoredTick -LatestPrices $empty -InstrumentId 'NDEX.TFM.2026-12' -EventTime '2026-12-29T16:39:57.120Z' |
+            Should -BeFalse
     }
 }
 

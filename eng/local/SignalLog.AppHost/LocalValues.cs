@@ -15,8 +15,11 @@ internal static class LocalValues
     /// <summary>The ticks per second of the live demo without that variable, as in Azure.</summary>
     public const string DefaultDemoTicksPerSecond = "5";
 
-    /// <summary>1 minute, so that the end of an unattended live demo shows soon; 5 minutes in Azure.</summary>
-    public const string DemoIdleMinutes = "1";
+    /// <summary>
+    /// 10 minutes, so that a check in the debugger or in the dashboard does not end the live demo; a local run costs
+    /// nothing. 5 minutes in Azure, where it does.
+    /// </summary>
+    public const string DemoIdleMinutes = "10";
 
     /// <summary>The port of the Vite server, the one in vite.config.ts and in the CORS setting of the API.</summary>
     public const int WebPort = 5173;

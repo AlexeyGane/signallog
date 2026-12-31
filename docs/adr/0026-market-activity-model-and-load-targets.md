@@ -151,7 +151,25 @@ Five rules for the story that builds it:
 - **Nothing is sent after the lease.** An envelope that is due when the lease has ended is dropped, as single ticks were.
 - **A stop loses up to one envelope that was not sent yet,** a quarter of a second of ticks. They were never accepted, so the counts of sent, accepted and stored ticks still agree.
 
-**Not measured yet:** the RU per tick of packed ticks, on the emulator at 25 and 80 ticks per second and on `prod` at 5. The table of [Limits of the ingestion](#ingestion-limits) has the estimates that they are compared with.
+**Measured on a developer machine** (2026-12-29, emulators, one full minute each): no tick was lost, stored twice or late, and the dead-letter queue stayed empty.
+
+| Ticks per second | Stored of sent | Ticks per envelope | Most messages that waited |
+|---|---|---|---|
+| 25 | 1,512 of 1,512 | 6.8 | 7 |
+| 80 | 4,812 of 4,812 | 20.8 | 22 |
+
+**Measured on `prod`** (2026-12-29, 20:19 to 20:32 UTC, 5 ticks per second, one page open for 10 minutes):
+
+| Measure | Value |
+|---|---|
+| Ticks sent, accepted by the ingress, stored | 3,851 each |
+| Envelopes | 1,920, so 2.0 ticks each |
+| Request units per tick | 17.9: 6.9 in `price-ticks` and 11.1 in `latest-prices`, the reads of the page included |
+| Age when stored | 96.7 % within 2 s, 99.0 % within 10 s, at most 24.3 s |
+
+- **At 5 ticks per second packing saves requests and messages, but hardly any RU.** The two ticks of an envelope belong to different instruments, so each of them still replaces a latest price. One replacement costs 10.3 RU and its read 1 RU; a stored tick costs 6.9 RU. Before packing a tick cost about 19 RU.
+- **The saving comes with the rate.** One run writes one latest price per instrument, whatever the number of its ticks. With two instruments and one envelope per run, the measured costs give about 250 RU/s at 25 ticks per second and about 640 RU/s at 80, computed and not measured. More instruments cost more.
+- **An instance that the platform replaces makes ticks late.** At 20:27 UTC another instance of the ingestion took over, and 72 ticks waited 2 to 14.5 seconds for it. With the start of the demo, 40 of the 3,851 ticks took longer than 10 seconds. That is 1.04 %, so this run just missed the p99 of [NFR-PERF-02](../requirements/nfr.md#nfr-perf-02). No tick was lost.
 
 ### Bursts wait in Service Bus
 
@@ -182,7 +200,7 @@ The latency target of [NFR-PERF-02](../requirements/nfr.md#nfr-perf-02) (p95 ≤
 | 25 | 475 RU/s | ≈ 271 RU/s | 1,000 RU/s |
 | 80 | 1,520 RU/s, more than the database has | ≈ 656 RU/s | 1,000 RU/s |
 
-At 5 ticks per second packing saves no RU. The steady limit is about 100 ticks per second if 96 RU/s go to the latest prices and the reads and 200 RU/s stay free. These are estimates: the RU of a transactional batch are to be measured by the second pull request.
+At 5 ticks per second packing saves no RU. The steady limit is about 100 ticks per second if 96 RU/s go to the latest prices and the reads and 200 RU/s stay free. The measurements of 2026-12-29 at 5 ticks per second agree with the first row ([Packing as built](#packing-as-built)). The other two rows stay computed: at 5 ticks per second almost every group holds one tick, so the RU of a transactional batch of many ticks are still to be measured, at the latest before the realistic mode runs on `prod`.
 
 **After a stop.** One hour without the ingestion at 5 ticks per second leaves 18,000 ticks, which 1,000 RU/s store in about 2 minutes. At 80 ticks per second it leaves 288,000: about 34 minutes once the demo has ended, and between 1.6 hours (1,000 RU/s) and 3.9 hours (800 RU/s) while it goes on.
 
