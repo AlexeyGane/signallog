@@ -205,13 +205,43 @@ $script:EmulatorKey =
     'C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw=='
 $script:EmulatorEndpoint = 'https://localhost:8081/'
 
-function Get-RequestCharge {
-    <# The request units of one answer of Cosmos DB. #>
-    param([Parameter(Mandatory)] [object] $Response)
+function Read-Emulator {
+    <#
+    .SYNOPSIS
+        One request to the emulator, repeated while it answers HTTP 429; the request units go to $Usage.
+    .DESCRIPTION
+        The emulator keeps to the request units of the database, as Azure does. A refusal here only says that the
+        ingestion uses all of them, which is what the higher rates are for.
+    .PARAMETER Usage
+        A hashtable with RequestUnits and Throttled, which grow with each answer.
+    #>
+    param(
+        [Parameter(Mandatory)] [hashtable] $Request,
+        [Parameter(Mandatory)] [hashtable] $Usage
+    )
+    # [ms-cosmos-http-status]: https://learn.microsoft.com/rest/api/cosmos-db/http-status-codes-for-cosmosdb
+    $tooManyRequests = 429
+    # A minute of refusals in a row is no longer a short burst
+    $limit = [DateTime]::UtcNow.AddMinutes(1)
+    while ($true) {
+        $response = Send-CosmosRequest -Endpoint $script:EmulatorEndpoint -Key $script:EmulatorKey `
+            -ResourceType 'docs' @Request
+        $charge = @($response.Headers['x-ms-request-charge'])[0]
+        if ($charge) {
+            $Usage.RequestUnits += [double]::Parse($charge, [System.Globalization.CultureInfo]::InvariantCulture)
+        }
+        if ($response.StatusCode -ne $tooManyRequests) { break }
 
-    $charge = @($Response.Headers['x-ms-request-charge'])[0]
+        $Usage.Throttled++
+        if ([DateTime]::UtcNow -gt $limit) { break }
+        Start-Sleep -Seconds 1
+    }
+    # HTTP 404 is an answer too: the document is not there yet
+    if ($response.StatusCode -ge 400 -and $response.StatusCode -ne 404) {
+        throw "The emulator answered HTTP $($response.StatusCode): $($response.Content)"
+    }
 
-    return [double]::Parse($charge, [System.Globalization.CultureInfo]::InvariantCulture)
+    return $response
 }
 
 function Get-NewestStoredTime {
@@ -225,24 +255,22 @@ function Get-NewestStoredTime {
     param([Parameter(Mandatory)] [string[]] $InstrumentIds)
 
     $newest = [DateTime]::MinValue
-    $charge = 0.0
+    $usage = @{ RequestUnits = 0.0; Throttled = 0 }
     foreach ($instrument in $InstrumentIds) {
         $link = "dbs/signallog/colls/latest-prices/docs/$instrument"
         $headers = @{ 'x-ms-documentdb-partitionkey' = ConvertTo-Json -InputObject @($instrument) -Compress }
-        $response = Send-CosmosRequest -Endpoint $script:EmulatorEndpoint -Key $script:EmulatorKey -Method 'GET' `
-            -ResourceType 'docs' -ResourceLink $link -Path $link -Headers $headers
-        $charge += Get-RequestCharge $response
+        $response = Read-Emulator -Usage $usage -Request @{
+            Method = 'GET'; ResourceLink = $link; Path = $link; Headers = $headers
+        }
         # An instrument without a price yet
         if ($response.StatusCode -eq 404) { continue }
-        if ($response.StatusCode -ge 400) {
-            throw "The emulator answered HTTP $($response.StatusCode): $($response.Content)"
-        }
+
         # PowerShell makes a DateTime of a timestamp in JSON, in UTC because of its Z
         $time = ([DateTime](($response.Content | ConvertFrom-Json).prices.LAST.eventTimeUtc)).ToUniversalTime()
         if ($time -gt $newest) { $newest = $time }
     }
 
-    return [pscustomobject]@{ TimeUtc = $newest; RequestUnits = $charge }
+    return [pscustomobject]@{ TimeUtc = $newest; RequestUnits = $usage.RequestUnits; Throttled = $usage.Throttled }
 }
 
 function Get-StoredTickCount {
@@ -269,7 +297,7 @@ function Get-StoredTickCount {
     }
     $months = @($FromUtc, $ToUtc | ForEach-Object { $_.ToString('yyyy-MM', $culture) } | Select-Object -Unique)
     $count = 0
-    $charge = 0.0
+    $usage = @{ RequestUnits = 0.0; Throttled = 0 }
     foreach ($instrument in $InstrumentIds) {
         foreach ($month in $months) {
             $headers = @{
@@ -279,13 +307,10 @@ function Get-StoredTickCount {
             $continuation = $null
             do {
                 if ($continuation) { $headers['x-ms-continuation'] = $continuation }
-                $response = Send-CosmosRequest -Endpoint $script:EmulatorEndpoint -Key $script:EmulatorKey `
-                    -Method 'POST' -ResourceType 'docs' -ResourceLink $link -Path "$link/docs" -Body $query `
-                    -Headers $headers -ContentType 'application/query+json'
-                if ($response.StatusCode -ge 400) {
-                    throw "The emulator answered HTTP $($response.StatusCode): $($response.Content)"
+                $response = Read-Emulator -Usage $usage -Request @{
+                    Method = 'POST'; ResourceLink = $link; Path = "$link/docs"; Body = $query; Headers = $headers
+                    ContentType = 'application/query+json'
                 }
-                $charge += Get-RequestCharge $response
                 # A count over several pages comes in parts
                 foreach ($part in ($response.Content | ConvertFrom-Json).Documents) { $count += $part }
                 $continuation = @($response.Headers['x-ms-continuation'])[0]
@@ -293,7 +318,7 @@ function Get-StoredTickCount {
         }
     }
 
-    return [pscustomobject]@{ Count = $count; RequestUnits = $charge }
+    return [pscustomobject]@{ Count = $count; RequestUnits = $usage.RequestUnits; Throttled = $usage.Throttled }
 }
 
 function Wait-StoredTick {
@@ -315,9 +340,11 @@ function Wait-StoredTick {
         [Parameter(Mandatory)] [TimeSpan] $Limit
     )
     $waitUnits = 0.0
+    $throttled = 0
     do {
         $newest = Get-NewestStoredTime -InstrumentIds $InstrumentIds
         $waitUnits += $newest.RequestUnits
+        $throttled += $newest.Throttled
         $waited = [DateTime]::UtcNow - $EndedUtc
         $isReached = $newest.TimeUtc -ge $LastTickUtc
         if (-not $isReached) { Start-Sleep -Seconds 2 }
@@ -330,6 +357,7 @@ function Wait-StoredTick {
         $stored = Get-StoredTickCount -InstrumentIds $InstrumentIds -FromUtc $FromUtc `
             -ToUtc $LastTickUtc.AddMilliseconds(1)
         $counts++
+        $throttled += $stored.Throttled
         $isComplete = $stored.Count -ge $Expected
         if ($isComplete) { break }
 
@@ -344,6 +372,7 @@ function Wait-StoredTick {
         WaitRequestUnits  = [Math]::Round($waitUnits, 1)
         Counts            = $counts
         CountRequestUnits = [Math]::Round($stored.RequestUnits, 1)
+        Throttled         = $throttled
     }
 }
 

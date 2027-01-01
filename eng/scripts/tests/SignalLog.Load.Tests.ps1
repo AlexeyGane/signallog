@@ -106,11 +106,11 @@ Describe 'The count of the stored ticks (AB#115)' {
             Mock Start-Sleep {}
             Mock Get-NewestStoredTime {
                 $script:asked++
-                [pscustomobject]@{ TimeUtc = $last.AddSeconds($script:asked - 4); RequestUnits = 2 }
+                [pscustomobject]@{ TimeUtc = $last.AddSeconds($script:asked - 4); RequestUnits = 2; Throttled = 0 }
             }
             Mock Get-StoredTickCount {
                 if ($script:asked -lt 4) { throw 'counted too early' }
-                [pscustomobject]@{ Count = 10; RequestUnits = 500 }
+                [pscustomobject]@{ Count = 10; RequestUnits = 500; Throttled = 0 }
             }
             $result = Wait-StoredTick @arguments
             $result.Stored | Should -Be 10
@@ -125,11 +125,40 @@ Describe 'The count of the stored ticks (AB#115)' {
             $script:counts = @(7, 7, 10)
             $script:turn = 0
             Mock Start-Sleep {}
-            Mock Get-NewestStoredTime { [pscustomobject]@{ TimeUtc = $last; RequestUnits = 2 } }
-            Mock Get-StoredTickCount { [pscustomobject]@{ Count = $script:counts[$script:turn++]; RequestUnits = 1 } }
+            Mock Get-NewestStoredTime { [pscustomobject]@{ TimeUtc = $last; RequestUnits = 2; Throttled = 0 } }
+            Mock Get-StoredTickCount {
+                [pscustomobject]@{ Count = $script:counts[$script:turn++]; RequestUnits = 1; Throttled = 0 }
+            }
             (Wait-StoredTick @arguments).Counts | Should -Be 3
             Should -Invoke Start-Sleep -ParameterFilter { $Seconds -eq 5 } -Times 1 -Exactly
             Should -Invoke Start-Sleep -ParameterFilter { $Seconds -eq 10 } -Times 1 -Exactly
+        }
+    }
+}
+
+Describe 'The emulator at its limit (AB#115)' {
+    It 'asks again after HTTP 429 and counts the refusals' {
+        InModuleScope SignalLog.Load {
+            $script:answers = @(429, 429, 200)
+            $script:turn = 0
+            Mock Start-Sleep {}
+            Mock Send-CosmosRequest {
+                [pscustomobject]@{
+                    StatusCode = $script:answers[$script:turn++]
+                    Headers    = @{ 'x-ms-request-charge' = @('1.5') }
+                    Content    = '{"prices":{"LAST":{"eventTimeUtc":"2027-01-01T12:00:00.000Z"}}}'
+                }
+            }
+            $newest = Get-NewestStoredTime -InstrumentIds @('A')
+            $newest.Throttled | Should -Be 2
+            $newest.TimeUtc | Should -Be ([DateTime]::SpecifyKind([DateTime]'2027-01-01T12:00:00', 'Utc'))
+        }
+    }
+
+    It 'still stops on any other error' {
+        InModuleScope SignalLog.Load {
+            Mock Send-CosmosRequest { [pscustomobject]@{ StatusCode = 401; Headers = @{}; Content = 'no' } }
+            { Get-NewestStoredTime -InstrumentIds @('A') } | Should -Throw '*HTTP 401*'
         }
     }
 }

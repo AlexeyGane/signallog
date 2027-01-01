@@ -233,6 +233,7 @@ function Measure-Tick {
                 $row.waitRequestUnits = $result.WaitRequestUnits
                 $row.counts = $result.Counts
                 $row.countRequestUnits = $result.CountRequestUnits
+                $row.readsRefused = $result.Throttled
             }
             Save-Result $row
             [pscustomobject]$row | Format-List | Out-String -Width 200 | Write-Host
