@@ -3776,7 +3776,21 @@ issued    = "2022-06"
 url       = "https://www.rfc-editor.org/rfc/rfc9110.html"
 tier      = 1
 stability = "pinned"
-note      = "section 8.4.1: the content codings, gzip among them"
+note      = "section 8.4.1: the content codings, gzip among them; section 15.6: the status codes of the class 5xx, Server Error"
+
+[[source]]
+id        = "rfc-6585"
+type      = "standard"
+title     = "Additional HTTP Status Codes"
+author    = ["M. Nottingham", "R. Fielding"]
+publisher = "IETF (Standards Track)"
+number    = "RFC 6585"
+issued    = "2012-04"
+url       = "https://www.rfc-editor.org/rfc/rfc6585.html"
+accessed  = "2027-01-01"
+tier      = 1
+stability = "pinned"
+note      = "section 4: HTTP 429 Too Many Requests"
 
 [[source]]
 id        = "ms-cosmos-transactional-batch"

@@ -17,7 +17,10 @@ export const firstReadPauseMilliseconds = readSeconds(
   import.meta.env.VITE_FIRST_READ_PAUSE_SECONDS,
 );
 
+/** HTTP 429 Too Many Requests, section 4 of [rfc-6585]: https://www.rfc-editor.org/rfc/rfc6585.html */
 const tooManyRequests = 429;
+
+/** The first code of Server Error 5xx, section 15.6 of [rfc-9110]: https://www.rfc-editor.org/rfc/rfc9110.html */
 const firstServerError = 500;
 
 /**
