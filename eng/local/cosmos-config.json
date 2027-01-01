@@ -12,7 +12,7 @@
         "indexingMode": "consistent",
         "automatic": true,
         "includedPaths": [
-          { "path": "/instrumentId/?" },
+          { "path": "/pk/?" },
           { "path": "/priceType/?" },
           { "path": "/eventTimeUtc/?" }
         ],

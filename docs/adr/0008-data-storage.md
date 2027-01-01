@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (revision of original ADR-009, Accepted); revision 1, 2026-12-03; revision 2, 2026-12-27; revision 3, DRAFT (AB#119) |
+| Status | Proposed (revision of original ADR-009, Accepted); revision 1, 2026-12-03; revision 2, 2026-12-27; revision 3, 2027-01-02 |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
 | Supersedes | ADR-009 Data Storage Platform Selection (decision kept, rationale and data model corrected) |
@@ -13,7 +13,7 @@
 
 **Revision 2** (2026-12-27, AB#112): the decision is unchanged. The ingestion writes the ticks of a message together and the latest prices once per run, and each tick keeps the id of the message that brought it ([Envelopes](#envelopes)). Where the revision 1 text describes one write per message, this revision replaces it. The projection from the change feed in [Scale path](#scale-path-revision-1) is not built: one write per run already makes the cost of the latest prices follow the runs and not the ticks.
 
-**Revision 3** (DRAFT, AB#119): the decision is unchanged. `price-ticks` indexes its partition key `/pk`, which revision 1 left out, and [The partition key in the index](#partition-key-index) says why and what it costs. Where the paragraph **Indexing** of revision 1 lists the paths of `price-ticks`, this revision replaces it.
+**Revision 3** (2027-01-02, AB#119): the decision is unchanged. `price-ticks` indexes its partition key `/pk`, which revision 1 left out, and [The partition key in the index](#partition-key-index) says why and what it costs. Where the paragraph **Indexing** of revision 1 lists the paths of `price-ticks`, this revision replaces it.
 
 ## Context and Problem Statement
 
@@ -129,8 +129,6 @@ The first conclusion is safe because a batch stores everything or nothing, and t
 <a id="partition-key-index"></a>
 ### The partition key in the index (revision 3)
 
-> **DRAFT.** The list of indexed paths has not changed yet. Every `TO MEASURE` below waits for `eng/local/Measure-IndexCost.ps1` in the emulator or for the measurement on `prod`. If the emulator does not confirm the cause, this section is rewritten.
-
 Cosmos DB does not index the partition key by itself when the policy excludes the root path. A query for one partition key then still returns the right documents, but it scans for them.[^ms-cosmos-index-policy-pk] Revision 1 indexed the paths that the queries name in their text. It missed the partition key, because the query of the bars passes it as an option of the request and not in the text.
 
 **What it cost.** The request units of a chart grew with the whole container, not with the ticks of the chart. All numbers are from the log of the Query API on `prod`:
@@ -144,27 +142,27 @@ Cosmos DB does not index the partition key by itself when the policy excludes th
 
 A read of 36 ticks cost almost three times as much as a read of 7,865. The difference is the number of months: a chart with fewer bars than asked for reads up to four months, and a month without ticks was the expensive part. The database has 1,000 RU/s, so one visitor used up two seconds of it.
 
-**What is indexed now.** `price-ticks` indexes `/pk/?`, `/priceType/?` and `/eventTimeUtc/?`. `/instrumentId/?` is gone: no query filters on it, because the partition key already holds the instrument. *TO MEASURE: `/instrumentId/?` goes only if no read costs more without it.* A query by hand in the Data Explorer should filter on `c.pk`.
+**What is indexed now.** `price-ticks` indexes `/pk/?`, `/priceType/?` and `/eventTimeUtc/?`. `/instrumentId/?` is gone: no query filters on it, because the partition key already holds the instrument. Without it a chart costs 0.2 RU more and every stored tick 0.38 RU less. A query by hand in the Data Explorer should filter on `c.pk`.
 
-The emulator reports the standard request charge,[^ms-cosmos-plan-costs] so its request units stand for those of Azure. Its times do not.
+`eng/local/Measure-IndexCost.ps1` compared the indexes in the emulator on 2027-01-02, with the same ticks for each: 3,200 ticks of the chart in one month and three months without ticks. The emulator reports the standard request charge,[^ms-cosmos-plan-costs] so its request units stand for those of Azure. Its times do not.
 
-| Measured in the emulator, same ticks | Before | After |
-|---|---|---|
-| A month without ticks, 4,000 ticks of other contracts | TO MEASURE | TO MEASURE |
-| A month without ticks, 20,000 ticks of other contracts | TO MEASURE | TO MEASURE |
-| The chart, 3,200 ticks and three empty months | TO MEASURE | TO MEASURE |
-| One tick, stored alone | TO MEASURE | TO MEASURE |
-| One tick, in a transactional batch of 100 | TO MEASURE | TO MEASURE |
+| Request units | Before | With `/pk`, `/instrumentId` kept | **With `/pk`, without `/instrumentId`** | Composite index |
+|---|---|---|---|---|
+| A month without ticks, 4,000 ticks of other contracts | 156.91 | 2.8 | **2.8** | 2.8 |
+| A month without ticks, 20,000 ticks of other contracts | 498.12 | 2.8 | **2.8** | 2.8 |
+| The month with 3,200 ticks | 554.62 | 135.14 | **135.34** | 117.54 |
+| The whole chart, 20,000 ticks of other contracts | 2,048.98 | 143.54 | **143.74** | 125.94 |
+| Only the bars of the last two minutes | 38.22 | 15.12 | **15.21** | 12.81 |
+| One tick, stored alone | 6.86 | 7.24 | **6.86** | 7.05 |
+| One tick, in a transactional batch of 100 | 6.86 | 7.24 | **6.86** | 7.05 |
 
-| Measured on `prod` | Before | After |
-|---|---|---|
-| The chart of `IFEU.BRN.2027-01` | 1,887 RU | TO MEASURE |
-| The chart of `NDEX.TFM.2027-01` | 659 RU | TO MEASURE |
-| One tick, stored alone | 6.9 RU ([0026](0026-market-activity-model-and-load-targets.md#packing-as-built)) | TO MEASURE |
+Before the change a month without ticks cost about 0.022 RU for every tick in the container, whoever it belonged to. A transactional batch saves requests, but no request units.
 
-**Why not a composite index.** An index on `pk`, `priceType` and `eventTimeUtc` together could serve the filter and the order in one step. Cosmos DB uses it only when the `ORDER BY` of the query names all three paths, and a query that orders by several paths needs the index to exist.[^ms-cosmos-index-policy-pk] The new query would therefore have to wait until the index on `prod` is complete, which takes a second deployment. The generator writes only `LAST` prices, so the filter on the price type removes nothing today. *TO MEASURE: the gain in the emulator.*
+The numbers of `prod` before the change are in the first table, and a stored tick cost 6.9 RU there ([0026](0026-market-activity-model-and-load-targets.md#packing-as-built)). The numbers of `prod` after the change are not measured yet.
 
-**How the change reaches `prod`.** Cosmos DB rebuilds the index online, in the background. Reads and writes go on; the rebuild takes request units at a lower priority than they do, and queries use the new path only when the rebuild is complete.[^ms-cosmos-index-policy-pk] Until then a chart costs as much as before. *TO MEASURE: how long it took on `prod`.* Going back is the same change in reverse; removing a path takes effect at once.
+**Why not a composite index.** An index on `pk`, `priceType` and `eventTimeUtc` together serves the filter and the order in one step, and a chart costs 12 % less with it. Cosmos DB uses it only when the `ORDER BY` of the query names all three paths, and a query that orders by several paths needs the index to exist.[^ms-cosmos-index-policy-pk] The new query would therefore have to wait until the index on `prod` is complete, which takes a second deployment. 18 RU per chart are not worth that, after a change that saves 1,900.
+
+**How the change reaches `prod`.** Cosmos DB rebuilds the index online, in the background. Reads and writes go on; the rebuild takes request units at a lower priority than they do, and queries use the new path only when the rebuild is complete.[^ms-cosmos-index-policy-pk] Until then a chart costs as much as before. In the emulator a container with 23,220 ticks changed in place while a chart was read, without an error; the duration on `prod` is not known. Going back is the same change in reverse; removing a path takes effect at once.
 
 **What keeps it this way.** Three places had missed the error, and each has a check now:
 

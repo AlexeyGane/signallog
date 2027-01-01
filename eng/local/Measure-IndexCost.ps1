@@ -11,7 +11,7 @@
     index gets the same ticks. The last part changes the index of a filled container, as a deployment does.
 
     The indexes:
-    Today      /instrumentId, /priceType, /eventTimeUtc: what prod has
+    Today      /instrumentId, /priceType, /eventTimeUtc: what prod had until AB#119
     Pk         the same and /pk
     PkOnly     Pk without /instrumentId, which no query of SignalLog filters on
     Composite  PkOnly and a composite index on pk, priceType, eventTimeUtc; its query names all three in ORDER BY

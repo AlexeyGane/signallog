@@ -92,6 +92,30 @@ public sealed class CosmosFixture : IAsyncLifetime
         if (response.StatusCode == HttpStatusCode.OK)
         {
             _ = await response.Container.ReplaceContainerAsync(properties).ConfigureAwait(false);
+            await WaitForIndexAsync(response.Container).ConfigureAwait(false);
+        }
+    }
+
+    // Queries use a new index only when it is complete, and a test that compares request units needs it
+    // [ms-cosmos-index-policy]: https://learn.microsoft.com/azure/cosmos-db/index-policy
+    private static async Task WaitForIndexAsync(Container container)
+    {
+        const string progressHeader = "x-ms-documentdb-collection-index-transformation-progress";
+        const string complete = "100";
+
+        // The test database is small, so the index takes seconds; the limit only ends a wait that makes no sense
+        using CancellationTokenSource limit = new(TimeSpan.FromMinutes(1));
+        ContainerRequestOptions withProgress = new() { PopulateQuotaInfo = true };
+        while (true)
+        {
+            ContainerResponse response =
+                await container.ReadContainerAsync(withProgress, limit.Token).ConfigureAwait(false);
+            if (response.Headers[progressHeader] is null or complete)
+            {
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(1), limit.Token).ConfigureAwait(false);
         }
     }
 }

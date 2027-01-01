@@ -104,7 +104,7 @@ Describe 'Cosmos DB config' {
     It 'indexes only the paths that the queries filter on' {
         $ticks = $cosmos.containers | Where-Object id -EQ 'price-ticks'
         $latest = $cosmos.containers | Where-Object id -EQ 'latest-prices'
-        $ticks.indexingPolicy.includedPaths.path | Should -Be @('/instrumentId/?', '/priceType/?', '/eventTimeUtc/?')
+        $ticks.indexingPolicy.includedPaths.path | Should -Be @('/pk/?', '/priceType/?', '/eventTimeUtc/?')
         $latest.indexingPolicy.includedPaths.path | Should -Be @('/instrumentId/?')
         foreach ($container in $cosmos.containers) {
             $container.indexingPolicy.excludedPaths.path | Should -Be @('/*')
