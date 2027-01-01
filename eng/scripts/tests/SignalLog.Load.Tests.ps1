@@ -95,8 +95,11 @@ Describe 'The load agrees with the system (AB#115)' {
         $settings.ticks.envelopesPerSecond | Should -Be $perSecond
     }
 
-    It 'never writes ticks to the contract whose bars the visitors read on prod' {
-        $settings.ticks.instruments.instrumentId | Should -Not -Contain $settings.targets.Prod.instrument
+    It 'never writes ticks to the contracts whose bars the visitors read on prod' {
+        $charted = $settings.targets.Prod.instruments
+        # Few ticks and empty months, and a full chart: one of them alone would exaggerate or hide a change of the store
+        $charted | Should -HaveCount 2
+        foreach ($name in $charted) { $settings.ticks.instruments.instrumentId | Should -Not -Contain $name }
     }
 
     It 'asks before every run on prod, and keeps to the highest rate that ADR 0026 allows there' {

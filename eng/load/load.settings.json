@@ -5,10 +5,10 @@
       "demoUrl": "http://localhost:7074/v1/demo",
       "ticksUrl": "http://localhost:7071/v1/ticks",
       "origin": "http://localhost:5173",
-      "instrument": ""
+      "instruments": []
     },
     "Prod": {
-      "instrument": "IFEU.BRN.2027-01"
+      "instruments": ["IFEU.BRN.2027-01", "NDEX.TFM.2027-01"]
     }
   },
   "viewers": {

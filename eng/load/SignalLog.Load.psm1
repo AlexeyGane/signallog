@@ -37,11 +37,11 @@ function Get-LoadTarget {
             'rg-signallog-prod', '--query', 'outputs', '--output', 'json')) -join "`n" | ConvertFrom-Json
 
     return [pscustomobject]@{
-        queryUrl   = $outputs.queryUrl.value
-        demoUrl    = $outputs.demoUrl.value
-        ticksUrl   = $outputs.ticksUrl.value
-        origin     = "https://$($outputs.webApp.value.hostName)"
-        instrument = $target.instrument
+        queryUrl    = $outputs.queryUrl.value
+        demoUrl     = $outputs.demoUrl.value
+        ticksUrl    = $outputs.ticksUrl.value
+        origin      = "https://$($outputs.webApp.value.hostName)"
+        instruments = $target.instruments
     }
 }
 

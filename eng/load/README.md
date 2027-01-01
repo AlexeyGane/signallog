@@ -38,10 +38,13 @@ depends on the contract. So the instrument is a condition of the measurement and
 | Contract | Ticks read | Months read | RU, on prod, 2027-01-01 | Use |
 | --- | --- | --- | --- | --- |
 | `NDEX.TFM.2027-02`, the live one | 3,187 | 4 | 2,009 | What a visitor meets today; grows with every demo |
-| `IFEU.BRN.2027-01`, expired | 36 | 4 | 1,887 | Default on prod: nearly the same price, and its own history stays as it is |
-| `NDEX.TFM.2027-01`, expired | 7,865 | 1 | 659 | A full chart, read from one month |
+| `IFEU.BRN.2027-01`, expired | 36 | 4 | 1,887 | Default on prod, first: empty months, nearly the price of the live one |
+| `NDEX.TFM.2027-01`, expired | 7,865 | 1 | 659 | Default on prod, second: a full chart from one month |
 
-A contract with fewer than 120 bars makes the API look through four months, and the empty ones cost the most.
+A contract with fewer than 120 bars makes the API look through four months, and the empty ones cost the most. Prod
+measures both expired contracts, one after the other, because their own history no longer grows. Either one alone would
+mislead: a better index makes the first nearly free, and a real chart is closer to the second. Compare a change with the
+same command before and after it.
 
 ## Scenarios
 

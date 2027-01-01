@@ -25,8 +25,8 @@
 .PARAMETER Repeat
     How often each level is measured.
 .PARAMETER Instrument
-    The instrument of the chart. Prod takes an expired contract by default, whose history no longer grows; with
-    -LiveDemo and on Local it is the one with the newest price.
+    The instruments of the chart, measured one after the other. Prod takes two expired contracts by default, whose
+    history no longer grows; with -LiveDemo and on Local it is the one with the newest price.
 .PARAMETER Cold
     With Open: waits before each opening until the API has had no request from this script for the idle time.
 .PARAMETER LiveDemo
@@ -44,7 +44,7 @@
 .EXAMPLE
     ./eng/load/Measure-Load.ps1 -Scenario Open -Viewers 1, 5 -Repeat 1
 .EXAMPLE
-    ./eng/load/Measure-Load.ps1 -Scenario Watch -Environment Prod -Viewers 5, 10 -Chart Both
+    ./eng/load/Measure-Load.ps1 -Scenario Watch -Environment Prod -Viewers 5, 10, 20 -Chart With -Repeat 1
 .EXAMPLE
     ./eng/load/Measure-Load.ps1 -RestoreQuota
 #>
@@ -55,7 +55,7 @@ param(
     [Parameter(ParameterSetName = 'Measure')] [ValidateRange(1, 50)] [int[]] $Viewers,
     [Parameter(ParameterSetName = 'Measure')] [ValidateSet('With', 'Without', 'Both')] [string] $Chart = 'Both',
     [Parameter(ParameterSetName = 'Measure')] [ValidateRange(1, 10)] [int] $Repeat,
-    [Parameter(ParameterSetName = 'Measure')] [string] $Instrument,
+    [Parameter(ParameterSetName = 'Measure')] [string[]] $Instrument,
     [Parameter(ParameterSetName = 'Measure')] [switch] $Cold,
     [Parameter(ParameterSetName = 'Measure')] [switch] $LiveDemo,
     [Parameter(ParameterSetName = 'Measure')] [switch] $RaiseQuota,
@@ -111,7 +111,14 @@ if (-not $Repeat) { $Repeat = $settings.viewers.repeat }
 if (-not $Seconds) { $Seconds = $settings.viewers.watchSeconds }
 $charts = @(switch ($Chart) { 'With' { $true } 'Without' { $false } 'Both' { $false, $true } })
 $target = Get-LoadTarget -Environment $Environment -Settings $settings
-if (-not $Instrument -and -not $LiveDemo) { $Instrument = $target.instrument }
+if (-not $Instrument -and -not $LiveDemo) { $Instrument = $target.instruments }
+# One series of levels without a chart, and one for each instrument of the chart; an empty name means the newest price
+$charted = @($Instrument | Where-Object { $_ })
+if (-not $charted) { $charted = @('') }
+$series = @(foreach ($withChart in $charts) {
+        if (-not $withChart) { [pscustomobject]@{ Chart = $false; Instrument = '' }; continue }
+        foreach ($name in $charted) { [pscustomobject]@{ Chart = $true; Instrument = $name } }
+    })
 
 Write-Step 'What will run'
 if ($Scenario -eq 'Ticks') {
@@ -120,9 +127,9 @@ if ($Scenario -eq 'Ticks') {
     Write-Note "instruments: $($settings.ticks.instruments.instrumentId -join ', '); the ticks stay for 90 days"
 }
 else {
-    $runs = $Viewers.Count * $charts.Count * $Repeat
+    $runs = $Viewers.Count * $series.Count * $Repeat
     Write-Note "$Environment, $Scenario, visitors: $($Viewers -join ', '), chart: $Chart, $Repeat time(s), $runs runs"
-    Write-Note "instrument of the chart: $($Instrument ? $Instrument : 'the one with the newest price')"
+    Write-Note "instrument of the chart: $($charted[0] ? $charted -join ', ' : 'the one with the newest price')"
     if ($Cold) { Write-Note "before each run $($settings.viewers.coldIdleMinutes) minutes without a request" }
     if ($Scenario -eq 'Watch') {
         $minutes = [Math]::Ceiling($runs * ($Seconds + $settings.viewers.pauseSeconds) / 60)
@@ -261,10 +268,11 @@ function Measure-Viewer {
     $mode = if ($Scenario -eq 'Watch') { 'watch' } elseif ($Cold) { 'cold' } else { 'open' }
     $rows = [System.Collections.Generic.List[object]]::new()
     for ($pass = 1; $pass -le $Repeat; $pass++) {
-        foreach ($withChart in $charts) {
+        foreach ($one in $series) {
+            $withChart = $one.Chart
             if ($LiveDemo -and -not (Get-DemoStatus).running) { Start-Demo }
             foreach ($count in $Viewers) {
-                $text = "$count visitor(s), $($withChart ? 'with' : 'without') a chart"
+                $text = "$count visitor(s), $($withChart ? 'with' : 'without') a chart $($one.Instrument)".TrimEnd()
                 Write-Step "Pass $pass of $Repeat, $text"
                 if ($Cold) {
                     Write-Note "waiting until $([DateTime]::Now.AddMinutes($settings.viewers.coldIdleMinutes).ToString(
@@ -281,7 +289,7 @@ function Measure-Viewer {
                     LOAD_QUERY_URL  = $target.queryUrl
                     LOAD_DEMO_URL   = $target.demoUrl
                     LOAD_ORIGIN     = $target.origin
-                    LOAD_INSTRUMENT = $Instrument
+                    LOAD_INSTRUMENT = $one.Instrument
                 }
                 $row = ConvertTo-LoadRow -Summary $run.Summary
                 $passed = $null
@@ -294,7 +302,7 @@ function Measure-Viewer {
                     liveDemo   = [bool]$LiveDemo
                     viewers    = $count
                     chart      = $withChart
-                    instrument = $Instrument
+                    instrument = $one.Instrument
                     pass       = $pass
                     stopped    = $run.Stopped
                     passed     = $passed
@@ -309,10 +317,11 @@ function Measure-Viewer {
             }
         }
     }
-    $rows | Format-Table -Property viewers, chart, pass, passed, 'prices-ok', 'prices-http429', 'prices-http5xx',
+    $rows | Format-Table -Property viewers, chart, instrument, pass, passed, 'prices-ok', 'prices-http429',
+        'prices-http5xx',
         'bars-ok', 'bars-http429', 'bars-http5xx', 'pages-shown-share', 'charts-shown-share', 'prices_ms-p95',
         'chart_refreshed_ms-p95', 'prices_shown_ms-max', 'chart_shown_ms-max' -AutoSize |
-        Out-String -Width 260 | Write-Host
+        Out-String -Width 280 | Write-Host
 }
 
 $started = [DateTime]::UtcNow
