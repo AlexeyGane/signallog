@@ -198,7 +198,9 @@ public sealed class ReplaySourceTests
     [Fact]
     public async Task On_a_date_the_calendar_does_not_cover_the_run_fails()
     {
-        DateTimeOffset afterTheCoverage = new(2028, 1, 3, 9, 0, 0, TimeSpan.Zero);
+        // The day comes from the calendar, so the test still holds when the calendar gets another year
+        DateOnly firstUnknownDay = ReferenceCalendars.UkBusinessDays.CoversThrough.AddDays(1);
+        DateTimeOffset afterTheCoverage = new(firstUnknownDay, new TimeOnly(9, 0), TimeSpan.Zero);
 
         ReplaySource source = NewSource(Options, afterTheCoverage);
 
