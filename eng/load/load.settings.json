@@ -13,7 +13,7 @@
   },
   "viewers": {
     "open": [5, 10, 20],
-    "watch": [5, 10, 20, 30, 50],
+    "watch": [1, 2, 5, 10, 20, 30, 50],
     "repeat": 3,
     "watchSeconds": 180,
     "pauseSeconds": 30,

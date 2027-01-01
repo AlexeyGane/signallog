@@ -5,7 +5,7 @@
 import crypto from 'k6/crypto';
 import exec from 'k6/execution';
 import http from 'k6/http';
-import { Counter, Trend } from 'k6/metrics';
+import { Counter, Gauge, Trend } from 'k6/metrics';
 
 const settings = JSON.parse(open('./load.settings.json')).ticks;
 const rate = Number(__ENV.LOAD_RATE);
@@ -23,6 +23,8 @@ const sent = new Counter('ticks_sent');
 const accepted = new Counter('ticks_accepted');
 const rejected = new Counter('ticks_rejected');
 const refused = new Counter('envelopes_refused');
+// The largest value is the time of the newest tick of the run
+const eventTime = new Gauge('event_time_ms');
 const answerTime = new Trend('envelope_ms', true);
 
 export const options = {
@@ -66,6 +68,7 @@ export default function () {
   if (answer.status === 202) {
     accepted.add(answer.json('accepted'));
     rejected.add(answer.json('rejected'));
+    eventTime.add(Date.parse(envelope[envelope.length - 1].data.eventTimeUtc));
   } else {
     refused.add(1);
     console.error(`HTTP ${answer.status} ${answer.error} ${answer.body}`);

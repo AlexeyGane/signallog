@@ -87,6 +87,53 @@ Describe 'The quotas of the live demo during a measurement (AB#115)' {
     }
 }
 
+Describe 'The count of the stored ticks (AB#115)' {
+    BeforeAll {
+        $last = [DateTime]::SpecifyKind([DateTime]'2027-01-01T12:01:00', 'Utc')
+        $arguments = @{
+            InstrumentIds = @('A', 'B')
+            FromUtc       = $last.AddMinutes(-1)
+            LastTickUtc   = $last
+            EndedUtc      = [DateTime]::UtcNow
+            Expected      = 10
+            Limit         = [TimeSpan]::FromMinutes(1)
+        }
+    }
+
+    It 'does not count while the newest tick is still in the queue' {
+        InModuleScope SignalLog.Load -Parameters @{ last = $last; arguments = $arguments } {
+            $script:asked = 0
+            Mock Start-Sleep {}
+            Mock Get-NewestStoredTime {
+                $script:asked++
+                [pscustomobject]@{ TimeUtc = $last.AddSeconds($script:asked - 4); RequestUnits = 2 }
+            }
+            Mock Get-StoredTickCount {
+                if ($script:asked -lt 4) { throw 'counted too early' }
+                [pscustomobject]@{ Count = 10; RequestUnits = 500 }
+            }
+            $result = Wait-StoredTick @arguments
+            $result.Stored | Should -Be 10
+            $result.WaitRequestUnits | Should -Be 8
+            $result.CountRequestUnits | Should -Be 500
+            Should -Invoke Get-StoredTickCount -Times 1 -Exactly
+        }
+    }
+
+    It 'counts again, after growing pauses, when ticks are missing' {
+        InModuleScope SignalLog.Load -Parameters @{ last = $last; arguments = $arguments } {
+            $script:counts = @(7, 7, 10)
+            $script:turn = 0
+            Mock Start-Sleep {}
+            Mock Get-NewestStoredTime { [pscustomobject]@{ TimeUtc = $last; RequestUnits = 2 } }
+            Mock Get-StoredTickCount { [pscustomobject]@{ Count = $script:counts[$script:turn++]; RequestUnits = 1 } }
+            (Wait-StoredTick @arguments).Counts | Should -Be 3
+            Should -Invoke Start-Sleep -ParameterFilter { $Seconds -eq 5 } -Times 1 -Exactly
+            Should -Invoke Start-Sleep -ParameterFilter { $Seconds -eq 10 } -Times 1 -Exactly
+        }
+    }
+}
+
 Describe 'The load agrees with the system (AB#115)' {
     It 'sends envelopes as the adapter does' {
         $template | Should -Match "param envelopeMaxTicks int = $($settings.ticks.maxTicksPerEnvelope)\r?\n"

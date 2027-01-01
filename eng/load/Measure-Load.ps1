@@ -223,21 +223,16 @@ function Measure-Tick {
                     [int]$run.Summary.dropped_iterations.count : 0
             }
             if ($Environment -eq 'Local') {
-                # A second more on both sides: an event time is a little before the sending
-                $span = @{
-                    InstrumentIds = $settings.ticks.instruments.instrumentId
-                    FromUtc       = $started.AddSeconds(-1)
-                    ToUtc         = $ended.AddSeconds(1)
-                }
-                do {
-                    $stored = Get-StoredTickCount @span
-                    $waited = [DateTime]::UtcNow - $ended
-                    if ($stored -ge $accepted) { break }
-                    Write-Note "$stored of $accepted stored, $([int]$waited.TotalSeconds) s after the last tick"
-                    Start-Sleep -Seconds 2
-                } while ($waited -lt $drainLimit)
-                $row.stored = $stored
-                $row.storedAfterSeconds = [Math]::Round($waited.TotalSeconds, 1)
+                # From a second before: an event time is a little before the sending
+                $result = Wait-StoredTick -InstrumentIds $settings.ticks.instruments.instrumentId `
+                    -FromUtc $started.AddSeconds(-1) -EndedUtc $ended -Expected $accepted -Limit $drainLimit `
+                    -LastTickUtc ([DateTimeOffset]::FromUnixTimeMilliseconds(
+                        $run.Summary.event_time_ms.max).UtcDateTime)
+                $row.stored = $result.Stored
+                $row.storedAfterSeconds = $result.AfterSeconds
+                $row.waitRequestUnits = $result.WaitRequestUnits
+                $row.counts = $result.Counts
+                $row.countRequestUnits = $result.CountRequestUnits
             }
             Save-Result $row
             [pscustomobject]$row | Format-List | Out-String -Width 200 | Write-Host

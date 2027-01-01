@@ -64,7 +64,8 @@ same command before and after it.
 ### Watch: visitors stay on the page
 
 - **Goal:** the highest number of visitors who are all served.
-- **Course:** 5, 10, 20, 30, 50 visitors for 3 minutes each, in three passes. A pass ends at the first level that fails.
+- **Course:** 1, 2, 5, 10, 20, 30, 50 visitors for 3 minutes each, in three passes. A pass ends at the first level that
+  fails. It starts at one, so that a low limit is a number and not only "fewer than five".
 - **Input:** the number of visitors; with or without a chart. `-LiveDemo` adds heartbeats and the age of the prices.
 - **Passed:** at least 99 % of the reads of the prices are answered, 95 % of them within 1 second, and 95 % of the charts
   show a new bar within 10 seconds.
@@ -78,7 +79,9 @@ same command before and after it.
 - **Input:** the rate. Prod takes at most 25 ticks per second (ADR 0026) and only while no live demo runs.
 - **What changes:** the ticks are stored for 90 days, for `NDEX.TFM.2026-12` and `IFEU.BRN.2027-02`, which have expired.
   Their rows under **Show expired** get a new price and time for good. No setting changes and no minute is spent.
-- **Expected:** every accepted tick is stored. Locally the script counts them and says how long the queue took to empty.
+- **Expected:** every accepted tick is stored. Locally the script waits for the newest tick with two point reads
+  every 2 seconds and counts only then. The result has the request units of both, `waitRequestUnits` in all and
+  `countRequestUnits` for one count, so their part in the load is known.
 - **Not measured:** the generator and the function app adapters, which these ticks pass by.
 
 Local rates are those of one developer machine and its emulators, never of Azure.

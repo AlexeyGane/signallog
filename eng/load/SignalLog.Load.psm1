@@ -199,21 +199,65 @@ function Invoke-K6 {
     }
 }
 
+# The local store [ms-cosmos-emulator]: https://learn.microsoft.com/azure/cosmos-db/emulator
+# The well-known key of the emulator, the same on every machine [ms-cosmos-emulator]
+$script:EmulatorKey =
+    'C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw=='
+$script:EmulatorEndpoint = 'https://localhost:8081/'
+
+function Get-RequestCharge {
+    <# The request units of one answer of Cosmos DB. #>
+    param([Parameter(Mandatory)] [object] $Response)
+
+    $charge = @($Response.Headers['x-ms-request-charge'])[0]
+
+    return [double]::Parse($charge, [System.Globalization.CultureInfo]::InvariantCulture)
+}
+
+function Get-NewestStoredTime {
+    <#
+    .SYNOPSIS
+        The event time of the newest stored tick of the instruments, and the request units of asking.
+    .DESCRIPTION
+        One point read of latest-prices per instrument. The ingestion writes the latest price after the history of the
+        same envelopes, so a run is nearly done when this time has reached its last tick.
+    #>
+    param([Parameter(Mandatory)] [string[]] $InstrumentIds)
+
+    $newest = [DateTime]::MinValue
+    $charge = 0.0
+    foreach ($instrument in $InstrumentIds) {
+        $link = "dbs/signallog/colls/latest-prices/docs/$instrument"
+        $headers = @{ 'x-ms-documentdb-partitionkey' = ConvertTo-Json -InputObject @($instrument) -Compress }
+        $response = Send-CosmosRequest -Endpoint $script:EmulatorEndpoint -Key $script:EmulatorKey -Method 'GET' `
+            -ResourceType 'docs' -ResourceLink $link -Path $link -Headers $headers
+        $charge += Get-RequestCharge $response
+        # An instrument without a price yet
+        if ($response.StatusCode -eq 404) { continue }
+        if ($response.StatusCode -ge 400) {
+            throw "The emulator answered HTTP $($response.StatusCode): $($response.Content)"
+        }
+        # PowerShell makes a DateTime of a timestamp in JSON, in UTC because of its Z
+        $time = ([DateTime](($response.Content | ConvertFrom-Json).prices.LAST.eventTimeUtc)).ToUniversalTime()
+        if ($time -gt $newest) { $newest = $time }
+    }
+
+    return [pscustomobject]@{ TimeUtc = $newest; RequestUnits = $charge }
+}
+
 function Get-StoredTickCount {
     <#
     .SYNOPSIS
-        The number of ticks of the instruments in the emulator whose event time lies in a span, at most one day.
+        The number of ticks of the instruments in the emulator whose event time lies in a span, and its request units.
     .DESCRIPTION
-        One query per partition, {instrument}|{yyyy-MM} (ADR 0008): the REST API counts only within one partition.
+        One query per partition, {instrument}|{yyyy-MM} (ADR 0008): the REST API counts only within one partition. Its
+        price grows with the ticks, so it is asked once the queue is empty and not while the ingestion still writes.
     #>
     param(
         [Parameter(Mandatory)] [string[]] $InstrumentIds,
         [Parameter(Mandatory)] [DateTime] $FromUtc,
         [Parameter(Mandatory)] [DateTime] $ToUtc
     )
-    # [ms-cosmos-emulator]: https://learn.microsoft.com/azure/cosmos-db/emulator
-    # The well-known key of the emulator, the same on every machine [ms-cosmos-emulator]
-    $key = 'C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw=='
     $link = 'dbs/signallog/colls/price-ticks'
     $culture = [System.Globalization.CultureInfo]::InvariantCulture
     $query = @{
@@ -225,6 +269,7 @@ function Get-StoredTickCount {
     }
     $months = @($FromUtc, $ToUtc | ForEach-Object { $_.ToString('yyyy-MM', $culture) } | Select-Object -Unique)
     $count = 0
+    $charge = 0.0
     foreach ($instrument in $InstrumentIds) {
         foreach ($month in $months) {
             $headers = @{
@@ -234,12 +279,13 @@ function Get-StoredTickCount {
             $continuation = $null
             do {
                 if ($continuation) { $headers['x-ms-continuation'] = $continuation }
-                $response = Send-CosmosRequest -Endpoint 'https://localhost:8081/' -Key $key -Method 'POST' `
-                    -ResourceType 'docs' -ResourceLink $link -Path "$link/docs" -Body $query -Headers $headers `
-                    -ContentType 'application/query+json'
+                $response = Send-CosmosRequest -Endpoint $script:EmulatorEndpoint -Key $script:EmulatorKey `
+                    -Method 'POST' -ResourceType 'docs' -ResourceLink $link -Path "$link/docs" -Body $query `
+                    -Headers $headers -ContentType 'application/query+json'
                 if ($response.StatusCode -ge 400) {
                     throw "The emulator answered HTTP $($response.StatusCode): $($response.Content)"
                 }
+                $charge += Get-RequestCharge $response
                 # A count over several pages comes in parts
                 foreach ($part in ($response.Content | ConvertFrom-Json).Documents) { $count += $part }
                 $continuation = @($response.Headers['x-ms-continuation'])[0]
@@ -247,8 +293,59 @@ function Get-StoredTickCount {
         }
     }
 
-    return $count
+    return [pscustomobject]@{ Count = $count; RequestUnits = $charge }
+}
+
+function Wait-StoredTick {
+    <#
+    .SYNOPSIS
+        Waits until the ticks of a run are stored and counts them: how many, after how long, and what the asking cost.
+    .DESCRIPTION
+        While the queue empties it asks only for the newest stored time. It counts once that has reached the last tick,
+        and again after a pause that grows when some are still missing, such as an envelope that is delivered again.
+    .PARAMETER EndedUtc
+        When the sending ended: the time that the queue took counts from here.
+    #>
+    param(
+        [Parameter(Mandatory)] [string[]] $InstrumentIds,
+        [Parameter(Mandatory)] [DateTime] $FromUtc,
+        [Parameter(Mandatory)] [DateTime] $LastTickUtc,
+        [Parameter(Mandatory)] [DateTime] $EndedUtc,
+        [Parameter(Mandatory)] [int] $Expected,
+        [Parameter(Mandatory)] [TimeSpan] $Limit
+    )
+    $waitUnits = 0.0
+    do {
+        $newest = Get-NewestStoredTime -InstrumentIds $InstrumentIds
+        $waitUnits += $newest.RequestUnits
+        $waited = [DateTime]::UtcNow - $EndedUtc
+        $isReached = $newest.TimeUtc -ge $LastTickUtc
+        if (-not $isReached) { Start-Sleep -Seconds 2 }
+    } while (-not $isReached -and $waited -lt $Limit)
+
+    $counts = 0
+    $pause = 5
+    do {
+        # The end of the span is not part of it, and the last tick has whole milliseconds
+        $stored = Get-StoredTickCount -InstrumentIds $InstrumentIds -FromUtc $FromUtc `
+            -ToUtc $LastTickUtc.AddMilliseconds(1)
+        $counts++
+        $isComplete = $stored.Count -ge $Expected
+        if ($isComplete) { break }
+
+        Start-Sleep -Seconds $pause
+        $pause *= 2
+        $waited = [DateTime]::UtcNow - $EndedUtc
+    } while ($waited -lt $Limit)
+
+    return [pscustomobject]@{
+        Stored            = $stored.Count
+        AfterSeconds      = [Math]::Round([Math]::Max(0, $waited.TotalSeconds), 1)
+        WaitRequestUnits  = [Math]::Round($waitUnits, 1)
+        Counts            = $counts
+        CountRequestUnits = [Math]::Round($stored.RequestUnits, 1)
+    }
 }
 
 Export-ModuleMember -Function Get-LoadSetting, Get-LoadTarget, ConvertTo-LoadRow, Test-LoadLevel, Get-DemoQuota, `
-    Set-DemoQuota, Get-ApiAppName, Invoke-K6, Get-StoredTickCount
+    Set-DemoQuota, Get-ApiAppName, Invoke-K6, Wait-StoredTick
