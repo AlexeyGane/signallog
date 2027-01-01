@@ -1,4 +1,6 @@
 import type { InstrumentPrice } from './contracts/latest-prices-v1';
+import { countDecimals } from './decimals';
+import tickSizesByProduct from './tickSizes.json';
 
 /** One line of the price table: a key unique in the table and the price. */
 export interface PriceRow {
@@ -8,6 +10,14 @@ export interface PriceRow {
   /** True for a contract that stopped trading: the table shows it only when the visitor asks for it. */
   readonly expired: boolean;
 }
+
+/**
+ * The tick size of each product, in the currency and unit of its prices: the price steps of the contracts [ice-tfm]
+ * [ice-brn], the same as in the replay source. ReplayOptionsTests.cs fails when the two lists differ.
+ * [ice-tfm] https://www.ice.com/products/27996665/Dutch-TTF-Gas-Futures
+ * [ice-brn] https://www.ice.com/products/219/Brent-Crude-Futures
+ */
+const tickSizes: Readonly<Record<string, number>> = tickSizesByProduct;
 
 const secondsPerMinute = 60;
 const secondsPerHour = 60 * secondsPerMinute;
@@ -49,9 +59,15 @@ export function formatAge(eventTimeUtc: string, now: Date): string {
   return `${Math.floor(seconds / secondsPerDay)} d`;
 }
 
-/** The price with its currency and unit, for example "38.415 EUR/MWh". */
-export function formatPrice({ price, currency, unit }: Pick<InstrumentPrice, 'price' | 'currency' | 'unit'>): string {
-  return `${price} ${currency}/${unit}`;
+/**
+ * The price with its currency and unit, for example "38.410 EUR/MWh". It always has the decimals of the tick size of
+ * its product, so its length does not change from tick to tick. A product without a tick size here keeps the decimals
+ * that the price came with.
+ */
+export function formatPrice({ instrumentId, price, currency, unit }: InstrumentPrice): string {
+  const tickSize = tickSizes[toProductAndMonth(instrumentId).product];
+  const text = tickSize === undefined ? String(price) : price.toFixed(countDecimals(tickSize));
+  return `${text} ${currency}/${unit}`;
 }
 
 /**

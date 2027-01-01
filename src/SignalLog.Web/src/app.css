@@ -10,9 +10,49 @@ main {
   padding: 0 1rem;
 }
 
+/*
+ * The columns keep their widths when a price, a change or an age changes: a fixed layout takes them from the header and
+ * not from the content. The widths are a little more than the longest content needs: "NDEX.TFM.2027-01 expired",
+ * "▲ 84.765 EUR/MWh", "-11.37%", "59 min". The smallest width of the table is their sum; on a wider page they all grow
+ */
 .prices {
   border-collapse: collapse;
+  min-width: 54rem;
+  table-layout: fixed;
   width: 100%;
+}
+
+/* The widths below include the padding of the cell */
+.prices th {
+  box-sizing: border-box;
+}
+
+.prices th:nth-child(1) {
+  width: 6rem;
+}
+
+.prices th:nth-child(2) {
+  width: 14.5rem;
+}
+
+.prices th:nth-child(3) {
+  width: 5rem;
+}
+
+.prices th:nth-child(4) {
+  width: 12rem;
+}
+
+.prices th:nth-child(5) {
+  width: 6.25rem;
+}
+
+.prices th:nth-child(6) {
+  width: 5.5rem;
+}
+
+.prices th:nth-child(7) {
+  width: 4.75rem;
 }
 
 .prices th,
@@ -208,6 +248,13 @@ main {
   white-space: nowrap;
 }
 
+/* The arrow has the same place whether it points up, down or is not there yet */
+.direction {
+  display: inline-block;
+  text-align: center;
+  width: 1em;
+}
+
 .up {
   color: #116329;
 }
@@ -258,6 +305,7 @@ main {
   /* With this size the longest price of today, "85.026 EUR/MWh", fits next to its instrument on 360 pixels */
   .prices {
     font-size: 0.875rem;
+    min-width: 0;
   }
 
   .instrument {
@@ -267,12 +315,13 @@ main {
   .prices tr {
     align-items: center;
     border-bottom: 1px solid #d0d7de;
-    column-gap: 0.5rem;
+    column-gap: 0.25rem;
     display: grid;
+    /* Every row is a grid of its own: no column takes its width from the content, or the price would move */
     grid-template-areas:
-      'compare instrument instrument instrument price'
-      '. type source age change';
-    grid-template-columns: 1.25rem auto auto 1fr auto;
+      'compare instrument instrument instrument price price'
+      '. type source age age change';
+    grid-template-columns: 1.25rem 3rem 3.75rem minmax(0, 1fr) 4.75rem 4rem;
     padding: 0.5rem 0;
   }
 

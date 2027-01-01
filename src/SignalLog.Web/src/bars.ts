@@ -2,6 +2,7 @@ import type { CandlestickData, UTCTimestamp } from 'lightweight-charts';
 import type { PriceBar } from './contracts/bars-v1';
 import type { InstrumentPrice } from './contracts/latest-prices-v1';
 import type { BarInterval } from './contracts/query-parameters-v1';
+import { countDecimals } from './decimals';
 import { formatTimeSpan } from './utcTime';
 
 const millisecondsPerSecond = 1000;
@@ -34,12 +35,11 @@ export function toCandles(bars: readonly PriceBar[]): CandlestickData<UTCTimesta
 
 /**
  * The number of decimals that the price scale shows: the most that a price of the bars has, so that 38.415 is not
- * rounded to 38.42. A price is a JSON number, which JavaScript writes with the fewest digits that read back as the
- * same number; prices of SignalLog are never small enough for the exponent form.
+ * rounded to 38.42.
  */
 export function toPricePrecision(bars: readonly PriceBar[]): number {
   const prices = bars.flatMap((bar) => [bar.open, bar.high, bar.low, bar.close]);
-  return Math.max(0, ...prices.map((price) => String(price).split('.')[1]?.length ?? 0));
+  return Math.max(0, ...prices.map(countDecimals));
 }
 
 /**

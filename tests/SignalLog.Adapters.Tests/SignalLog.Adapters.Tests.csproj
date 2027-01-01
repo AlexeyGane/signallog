@@ -24,6 +24,10 @@
     <None Include="..\..\contracts\reference\business-calendars\*.json" LinkBase="contracts\reference\business-calendars" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup Label="The tick sizes of the web UI, compared with the products of the replay source">
+    <None Include="..\..\src\SignalLog.Web\src\tickSizes.json" Link="web\tickSizes.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\SignalLog.Adapters.Core\SignalLog.Adapters.Core.csproj" />
     <ProjectReference Include="..\..\src\SignalLog.Store\SignalLog.Store.csproj" />
