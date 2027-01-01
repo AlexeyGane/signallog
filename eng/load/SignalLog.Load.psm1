@@ -208,21 +208,22 @@ $script:EmulatorEndpoint = 'https://localhost:8081/'
 function Read-Emulator {
     <#
     .SYNOPSIS
-        One request to the emulator, repeated while it answers HTTP 429; the request units go to $Usage.
+        One request to the emulator, repeated while it answers HTTP 429 until $Until; the request units go to $Usage.
     .DESCRIPTION
         The emulator keeps to the request units of the database, as Azure does. A refusal here only says that the
         ingestion uses all of them, which is what the higher rates are for.
     .PARAMETER Usage
         A hashtable with RequestUnits and Throttled, which grow with each answer.
+    .PARAMETER Until
+        When to give up: the answer is then the last HTTP 429, and the caller decides what it means.
     #>
     param(
         [Parameter(Mandatory)] [hashtable] $Request,
-        [Parameter(Mandatory)] [hashtable] $Usage
+        [Parameter(Mandatory)] [hashtable] $Usage,
+        [Parameter(Mandatory)] [DateTime] $Until
     )
     # [ms-cosmos-http-status]: https://learn.microsoft.com/rest/api/cosmos-db/http-status-codes-for-cosmosdb
     $tooManyRequests = 429
-    # A minute of refusals in a row is no longer a short burst
-    $limit = [DateTime]::UtcNow.AddMinutes(1)
     while ($true) {
         $response = Send-CosmosRequest -Endpoint $script:EmulatorEndpoint -Key $script:EmulatorKey `
             -ResourceType 'docs' @Request
@@ -233,7 +234,7 @@ function Read-Emulator {
         if ($response.StatusCode -ne $tooManyRequests) { break }
 
         $Usage.Throttled++
-        if ([DateTime]::UtcNow -gt $limit) { break }
+        if ([DateTime]::UtcNow -ge $Until) { return $response }
         Start-Sleep -Seconds 1
     }
     # HTTP 404 is an answer too: the document is not there yet
@@ -252,18 +253,20 @@ function Get-NewestStoredTime {
         One point read of latest-prices per instrument. The ingestion writes the latest price after the history of the
         same envelopes, so a run is nearly done when this time has reached its last tick.
     #>
-    param([Parameter(Mandatory)] [string[]] $InstrumentIds)
-
+    param(
+        [Parameter(Mandatory)] [string[]] $InstrumentIds,
+        [Parameter(Mandatory)] [DateTime] $Until
+    )
     $newest = [DateTime]::MinValue
     $usage = @{ RequestUnits = 0.0; Throttled = 0 }
     foreach ($instrument in $InstrumentIds) {
         $link = "dbs/signallog/colls/latest-prices/docs/$instrument"
         $headers = @{ 'x-ms-documentdb-partitionkey' = ConvertTo-Json -InputObject @($instrument) -Compress }
-        $response = Read-Emulator -Usage $usage -Request @{
+        $response = Read-Emulator -Usage $usage -Until $Until -Request @{
             Method = 'GET'; ResourceLink = $link; Path = $link; Headers = $headers
         }
-        # An instrument without a price yet
-        if ($response.StatusCode -eq 404) { continue }
+        # An instrument without a price yet, or a database that had no request units left until the end
+        if ($response.StatusCode -ne 200) { continue }
 
         # PowerShell makes a DateTime of a timestamp in JSON, in UTC because of its Z
         $time = ([DateTime](($response.Content | ConvertFrom-Json).prices.LAST.eventTimeUtc)).ToUniversalTime()
@@ -284,7 +287,8 @@ function Get-StoredTickCount {
     param(
         [Parameter(Mandatory)] [string[]] $InstrumentIds,
         [Parameter(Mandatory)] [DateTime] $FromUtc,
-        [Parameter(Mandatory)] [DateTime] $ToUtc
+        [Parameter(Mandatory)] [DateTime] $ToUtc,
+        [Parameter(Mandatory)] [DateTime] $Until
     )
     $link = 'dbs/signallog/colls/price-ticks'
     $culture = [System.Globalization.CultureInfo]::InvariantCulture
@@ -307,9 +311,12 @@ function Get-StoredTickCount {
             $continuation = $null
             do {
                 if ($continuation) { $headers['x-ms-continuation'] = $continuation }
-                $response = Read-Emulator -Usage $usage -Request @{
+                $response = Read-Emulator -Usage $usage -Until $Until -Request @{
                     Method = 'POST'; ResourceLink = $link; Path = "$link/docs"; Body = $query; Headers = $headers
                     ContentType = 'application/query+json'
+                }
+                if ($response.StatusCode -ne 200) {
+                    throw 'The queue did not empty in time, and the database has no request units left for a count.'
                 }
                 # A count over several pages comes in parts
                 foreach ($part in ($response.Content | ConvertFrom-Json).Documents) { $count += $part }
@@ -339,10 +346,11 @@ function Wait-StoredTick {
         [Parameter(Mandatory)] [int] $Expected,
         [Parameter(Mandatory)] [TimeSpan] $Limit
     )
+    $until = $EndedUtc + $Limit
     $waitUnits = 0.0
     $throttled = 0
     do {
-        $newest = Get-NewestStoredTime -InstrumentIds $InstrumentIds
+        $newest = Get-NewestStoredTime -InstrumentIds $InstrumentIds -Until $until
         $waitUnits += $newest.RequestUnits
         $throttled += $newest.Throttled
         $waited = [DateTime]::UtcNow - $EndedUtc
@@ -350,12 +358,14 @@ function Wait-StoredTick {
         if (-not $isReached) { Start-Sleep -Seconds 2 }
     } while (-not $isReached -and $waited -lt $Limit)
 
+    # After the limit the count still gets this long to find request units
+    $countLimit = [TimeSpan]::FromMinutes(5)
     $counts = 0
     $pause = 5
     do {
         # The end of the span is not part of it, and the last tick has whole milliseconds
         $stored = Get-StoredTickCount -InstrumentIds $InstrumentIds -FromUtc $FromUtc `
-            -ToUtc $LastTickUtc.AddMilliseconds(1)
+            -ToUtc $LastTickUtc.AddMilliseconds(1) -Until $until.Add($countLimit)
         $counts++
         $throttled += $stored.Throttled
         $isComplete = $stored.Count -ge $Expected

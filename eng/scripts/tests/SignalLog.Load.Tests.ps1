@@ -149,16 +149,25 @@ Describe 'The emulator at its limit (AB#115)' {
                     Content    = '{"prices":{"LAST":{"eventTimeUtc":"2027-01-01T12:00:00.000Z"}}}'
                 }
             }
-            $newest = Get-NewestStoredTime -InstrumentIds @('A')
+            $newest = Get-NewestStoredTime -InstrumentIds @('A') -Until ([DateTime]::UtcNow.AddMinutes(1))
             $newest.Throttled | Should -Be 2
             $newest.TimeUtc | Should -Be ([DateTime]::SpecifyKind([DateTime]'2027-01-01T12:00:00', 'Utc'))
+        }
+    }
+
+    It 'takes refusals up to the end for a queue that is not empty, and not for an error' {
+        InModuleScope SignalLog.Load {
+            Mock Start-Sleep {}
+            Mock Send-CosmosRequest { [pscustomobject]@{ StatusCode = 429; Headers = @{}; Content = '' } }
+            $newest = Get-NewestStoredTime -InstrumentIds @('A') -Until ([DateTime]::UtcNow.AddSeconds(-1))
+            $newest.TimeUtc | Should -Be ([DateTime]::MinValue)
         }
     }
 
     It 'still stops on any other error' {
         InModuleScope SignalLog.Load {
             Mock Send-CosmosRequest { [pscustomobject]@{ StatusCode = 401; Headers = @{}; Content = 'no' } }
-            { Get-NewestStoredTime -InstrumentIds @('A') } | Should -Throw '*HTTP 401*'
+            { Get-NewestStoredTime -InstrumentIds @('A') -Until ([DateTime]::UtcNow) } | Should -Throw '*HTTP 401*'
         }
     }
 }
