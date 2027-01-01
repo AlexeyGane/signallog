@@ -23,8 +23,9 @@
     Do not run it together with the local check of AB#115 (eng/load) or the AppHost: they share the emulator, so this
     script would spoil their times. It stops at the start when the function apps or k6 run.
 
-    Request units of the emulator are those of Azure as documented [ms-cosmos-plan-costs]; its times and its throttling
-    are not. So the script compares request units and says nothing about seconds on prod.
+    Request units of the emulator are those of Azure as documented [ms-cosmos-plan-costs]; its times are not. So the
+    script compares request units and says nothing about seconds on prod. The emulator keeps to the 1,000 RU/s of a
+    container, so the about 650,000 RU of the writes take at least 11 minutes: 4 indexes, 23,200 ticks, 7 RU each.
     [ms-cosmos-plan-costs]: https://learn.microsoft.com/azure/cosmos-db/plan-manage-costs
 
     Likely errors: "does not answer" means that the emulator is not running. HTTP 503 at the creation of a container
@@ -151,8 +152,8 @@ function Invoke-Emulator {
         ResourceLink = $ResourceLink; Path = $Path; Headers = $Headers; ContentType = $ContentType
     }
     if ($null -ne $Body) { $request.Body = $Body }
-    # More than a minute of HTTP 429 in a row is an error and not a busy moment
-    $deadline = [DateTime]::UtcNow.AddMinutes(1)
+    # More than five minutes of HTTP 429 in a row is an error and not a busy moment
+    $deadline = [DateTime]::UtcNow.AddMinutes(5)
     while ($true) {
         # In the scope of the module, which does not export the function. The branch of AB#115 changes that file
         $response = & $cosmosModule { param($Request) Send-CosmosRequest @Request } $request

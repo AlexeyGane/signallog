@@ -111,6 +111,18 @@ Describe 'Cosmos DB config' {
         }
     }
 
+    # A query for one partition key filters on it, and without an index on it Cosmos DB reads the whole container
+    # [ms-cosmos-index-policy]: https://learn.microsoft.com/azure/cosmos-db/index-policy
+    # Only the id is always indexed. AB#119: a chart cost about 2,000 RU because /pk was missing here
+    It 'indexes the partition key of every container that is not keyed by its id' {
+        $keyed = @($cosmos.containers | Where-Object partitionKeyPath -NE '/id')
+        $keyed.id | Should -Contain 'price-ticks'
+        foreach ($container in $keyed) {
+            $container.indexingPolicy.includedPaths.path | Should -Contain "$($container.partitionKeyPath)/?" `
+                -Because "$($container.id) has the partition key $($container.partitionKeyPath)"
+        }
+    }
+
     It 'shares 1000 RU/s across the containers of the database' {
         $cosmos.database.throughput | Should -Be 1000
     }

@@ -597,17 +597,44 @@ Describe 'Environment template (AB#65)' {
         $environmentTemplate | Should -Match '(?s)@maxValue\(1000\)\s+param cosmosThroughput int = 1000'
     }
 
-    It 'creates the containers of the local emulator, with the same keys, time to live and indexes' {
+    It 'creates exactly the containers of the local emulator, with the same keys, time to live and indexes' {
+        # One line per container, so a failure shows what differs; the order of the paths has no meaning
+        function Format-Container([string] $Id, [string] $Key, [string] $Ttl, [string[]] $Paths) {
+            "$Id key=$Key ttl=$($Ttl ? $Ttl : 'none') paths=$(($Paths | Sort-Object) -join ',')"
+        }
+
+        $block = [regex]::Match($database, '(?ms)^var containers containerSpec\[\] = \[\s*$(.+?)^\]').Groups[1].Value
+        $block = $block -replace '(?m)^\s*//.*$', ''
+        $entry = "\{\s+name: '(?<id>[^']+)'\s+partitionKeyPath: '(?<key>[^']+)'\s+(defaultTtl: (?<ttl>\d+)\s+)?" +
+            'includedPaths: \[(?<paths>[^\]]*)\]\s+\}'
+        $found = [regex]::Matches($block, $entry)
+        # Nothing but the entries is left, so none was skipped because it is written in another way
+        [regex]::Replace($block, $entry, '').Trim() | Should -BeNullOrEmpty
+        $azure = foreach ($match in $found) {
+            $paths = [regex]::Matches($match.Groups['paths'].Value, "path: '([^']+)'").ForEach({ $_.Groups[1].Value })
+            Format-Container $match.Groups['id'].Value $match.Groups['key'].Value $match.Groups['ttl'].Value $paths
+        }
+        $local = foreach ($container in $localCosmos.containers) {
+            $ttl = $container.PSObject.Properties.Name -contains 'defaultTtl' ? $container.defaultTtl : ''
+            Format-Container $container.id $container.partitionKeyPath $ttl $container.indexingPolicy.includedPaths.path
+        }
+
+        $azure | Sort-Object | Should -Be ($local | Sort-Object)
+    }
+
+    It 'gives every container the rest of the indexing policy of the local emulator' {
+        $template = "(?s)indexingPolicy: \{\s+indexingMode: 'consistent'\s+automatic: true\s+" +
+            'includedPaths: container\.includedPaths\s+' +
+            "excludedPaths: \[\s+\{\s+path: '/\*'\s+\}\s+\]\s+\}"
+        $database | Should -Match $template
         foreach ($container in $localCosmos.containers) {
-            $key = [regex]::Escape($container.partitionKeyPath)
-            $pattern = "(?s)name: '$($container.id)'\s+partitionKeyPath: '$key'"
-            $database | Should -Match $pattern
-            if ($container.defaultTtl) {
-                $database | Should -Match "(?s)name: '$($container.id)'.+?defaultTtl: $($container.defaultTtl)"
-            }
-            foreach ($path in $container.indexingPolicy.includedPaths) {
-                $database | Should -Match ([regex]::Escape("path: '$($path.path)'"))
-            }
+            $policy = $container.indexingPolicy
+            # Another part, such as compositeIndexes, needs its place in the template and in this test first
+            $policy.PSObject.Properties.Name | Sort-Object |
+                Should -Be @('automatic', 'excludedPaths', 'includedPaths', 'indexingMode')
+            $policy.indexingMode | Should -Be 'consistent'
+            $policy.automatic | Should -BeTrue
+            $policy.excludedPaths.path | Should -Be @('/*')
         }
     }
 
