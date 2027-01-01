@@ -2,14 +2,16 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted 2026-12-18 (revision 1) |
-| Date | 2026-12-18 (revision 1: 2026-12-18) |
+| Status | Accepted 2026-12-18 (revision 2) |
+| Date | 2026-12-18 (revision 1: 2026-12-18; revision 2: 2026-12-31) |
 | Deciders | Solution Architect, Key Developer *(both roles held by one person — see README)* |
 | Supersedes | — |
 | Related | [0005](0005-identity-and-access.md), [0008](0008-data-storage.md), [0011](0011-market-data-sourcing-and-licensing.md), [0014](0014-instrument-domain-model.md), [0016](0016-environments-and-infrastructure-as-code.md), [0017](0017-time-and-timezones.md), [0019](0019-market-status-events.md), [0023](0023-deployment-pipelines.md), [0024](0024-public-demo-and-cost-guard.md) |
 | Traces to | NFR-COST-01 (monthly run cost), NFR-SEC-02 (least privilege), NFR-DATA-03 (unambiguous instrument identity), NFR-DEMO-01 (demo always works), BR-INST-04 (resolving M+n), BR-INST-07 (continuous series and rolls); C4 L2: Operational Store, Adapters; Azure Boards Feature "Reference data and market calendars" |
 
 **Revision 1** (2026-12-18, AB#86): the owner chose in the review of the first version that the infrastructure workflow loads the reference data, in the same job and with the same approval as the template, rather than a workflow, environment and identity of their own; the change reached `main` only with the story that builds the store. A calendar also states the first date of its coverage, `coversFrom`, so that a date before the list starts is unknown too.
+
+**Revision 2** (2026-12-31, AB#108): the owner chose how the page finds the contract that trades: by the latest delivery month and no longer by the newest price. The bullet *The contract on the page* in [Expiry rules](#expiry-rules) has the rule and its limit.
 
 ## Context and Problem Statement
 
@@ -125,6 +127,7 @@ A business day calendar answers one question: is this date a business day? It ha
 - **Rule kinds are code.** `SignalLog.Domain` implements each kind of last-trading-day rule once, with unit tests: for example "*n* business days before the first day of the delivery month" (TTF) and "the last business day of the *n*-th month before the contract month, one day earlier before Christmas Day or New Year's Day" (Brent). The NYMEX rule shows why combining calendars is part of a rule kind, not a general set operation: it counts London days and then steps back to a day that is a business day in both calendars.[^cme-nymex-1159]
 - **Which product uses which rule is data.** A product names its rule kind, the parameters and the IDs of the calendars, as product reference data ([0014](0014-instrument-domain-model.md) already says these rules are reference data, not code constants). Until the products are in the store, the settings of the replay source name them. A venue whose rules fit the existing kinds needs data only; a new kind of rule needs code and a test.
 - **The front month.** A contract counts as tradable until the end of its last trading day in the zone of its product. [0014](0014-instrument-domain-model.md) resolves tenors in the trading day that contains the moment; until trading calendars exist, the date in that zone stands in for the trading day, so a contract rolls at midnight instead of at the close of its last session.
+- **The contract on the page** (revision 2). The page reads no calendar. The replay source writes only the front month, so for each product the page shows the latest delivery month among the latest prices and lists the earlier months under "Show expired". Until revision 2 it took the contract with the newest price, and a test tick for `NDEX.TFM.2026-12` brought the expired contract back. After a roll the page shows the old contract until the first tick of the new one. The rule holds while a source writes one month per product; a source that writes several needs the front month from the server.
 
 ### Loading
 

@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import type { BarSeries } from './contracts/bar-series-v1';
 import type { PriceBar } from './contracts/bars-v1';
-import type { DemoApi } from './demoApi';
+import { DemoApiError, type DemoApi } from './demoApi';
+import { firstReadAttempts, firstReadPauseMilliseconds } from './firstRead';
 import { barSeriesSample, barsSample, demoSpentSample, latestPricesSample } from './fixture';
 import type { ComparedLine } from './lines';
 import {
@@ -36,7 +37,10 @@ vi.mock('./ComparisonChart', () => ({
     )),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const ttf = 'NDEX.TFM.2027-02';
 const brent = 'IFEU.BRN.2027-03';
@@ -148,7 +152,7 @@ describe('App', () => {
 
   it('reads the prices again on Try again after a failed read', async () => {
     const api = fakeApi();
-    api.getLatestPrices.mockRejectedValueOnce(new QueryApiError('/prices/latest', 503));
+    api.getLatestPrices.mockRejectedValueOnce(new QueryApiError('/prices/latest', 404));
     render(<App api={api} demoApi={fakeDemoApi()} />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
@@ -173,20 +177,23 @@ describe('App', () => {
 
   it('shows the HTTP status code when the Query API fails', async () => {
     const api = fakeApi();
-    api.getLatestPrices.mockRejectedValue(new QueryApiError('/prices/latest', 503));
+    api.getLatestPrices.mockRejectedValue(new QueryApiError('/prices/latest', 404));
 
     render(<App api={api} demoApi={fakeDemoApi()} />);
 
-    expect((await screen.findByRole('alert')).textContent).toBe('The Query API answered HTTP 503 to /prices/latest.');
+    expect((await screen.findByRole('alert')).textContent).toBe('The Query API answered HTTP 404 to /prices/latest.');
   });
 
-  it('says so when the Query API cannot be reached', async () => {
+  it('says so when the Query API cannot be reached, after it has read again by itself', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const api = fakeApi();
     api.getLatestPrices.mockRejectedValue(new TypeError('Failed to fetch'));
 
     render(<App api={api} demoApi={fakeDemoApi()} />);
+    await vi.advanceTimersByTimeAsync(2 * firstReadPauseMilliseconds * firstReadAttempts);
 
     expect((await screen.findByRole('alert')).textContent).toBe('The Query API could not be reached.');
+    expect(api.getLatestPrices).toHaveBeenCalledTimes(firstReadAttempts);
   });
 
   it('says so when no adapter has sent a tick', async () => {
@@ -603,6 +610,12 @@ describe('App with the live demo', () => {
       'You started the live demo.',
       expect.stringMatching(/^The first new price arrived after \d seconds\.$/),
     ]);
+
+    // The arrow and the change count from the first new price
+    api.getLatestPrices.mockResolvedValue(pricesAt(38.885, '2026-12-17T09:15:42.000Z'));
+    await pass(pricePollMilliseconds);
+    expect(screen.getByText('+1.00%')).toBeDefined();
+    expect(screen.getByRole('img', { name: 'up' })).toBeDefined();
   });
 
   it('keeps the spinner without a number when the first price comes later than the estimate', async () => {
@@ -724,5 +737,41 @@ describe('App when it opens', () => {
 
     expect(screen.getByRole('status').textContent).toMatch(/^This takes longer than usual\./);
     expect(screen.queryByText(/in about/)).toBeNull();
+  });
+
+  it('reads again by itself when the gateway gives up during the start of the API', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = fakeApi();
+    api.getLatestPrices.mockRejectedValueOnce(new QueryApiError('/prices/latest', 504));
+    const getStatus = vi
+      .fn<DemoApi['getStatus']>()
+      .mockRejectedValueOnce(new DemoApiError('/status', 504))
+      .mockResolvedValue({ status: demoSpentSample, refused: false });
+
+    render(<App api={api} demoApi={{ ...fakeDemoApi(), getStatus }} />);
+
+    expect(await screen.findByText('The prices have not loaded yet. The page asks again by itself.')).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await vi.advanceTimersByTimeAsync(2 * firstReadPauseMilliseconds);
+    expect(await screen.findByRole('button', { name: ttf })).toBeDefined();
+    expect(screen.getByText(/^The prices loaded after \d seconds?\.$/)).toBeDefined();
+    expect(getStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it('hides an expired contract until the visitor asks for it', async () => {
+    const api = fakeApi();
+    const [brentPrice, ttfPrice] = latestPricesSample.prices;
+    if (!brentPrice || !ttfPrice) throw new Error('The sample must hold two prices.');
+    const expired = { ...ttfPrice, instrumentId: 'NDEX.TFM.2027-01', eventTimeUtc: '2026-12-10T09:15:00.000Z' };
+    api.getLatestPrices.mockResolvedValue({ prices: [brentPrice, expired, ttfPrice] });
+    render(<App api={api} demoApi={fakeDemoApi()} />);
+
+    const button = await screen.findByRole('button', { name: 'Show expired' });
+    expect(screen.queryByRole('button', { name: 'NDEX.TFM.2027-01' })).toBeNull();
+
+    fireEvent.click(button);
+    expect(screen.getByRole('button', { name: 'NDEX.TFM.2027-01' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide expired' }));
+    expect(screen.queryByRole('button', { name: 'NDEX.TFM.2027-01' })).toBeNull();
   });
 });

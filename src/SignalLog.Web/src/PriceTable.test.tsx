@@ -19,6 +19,7 @@ describe('PriceTable', () => {
       <PriceTable
         rows={toLatestRows([live])}
         now={now}
+        moves={null}
         chartInstrumentIds={[]}
         onSelect={vi.fn()}
         onToggle={vi.fn()}
@@ -32,7 +33,16 @@ describe('PriceTable', () => {
 
   it('selects the instrument of a row that is clicked', () => {
     const onSelect = vi.fn();
-    render(<PriceTable rows={rows} now={new Date()} chartInstrumentIds={[]} onSelect={onSelect} onToggle={vi.fn()} />);
+    render(
+      <PriceTable
+        rows={rows}
+        now={new Date()}
+        moves={null}
+        chartInstrumentIds={[]}
+        onSelect={onSelect}
+        onToggle={vi.fn()}
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'NDEX.TFM.2027-02' }));
 
@@ -42,7 +52,16 @@ describe('PriceTable', () => {
   it('toggles an instrument with its checkbox without opening its chart alone', () => {
     const onSelect = vi.fn();
     const onToggle = vi.fn();
-    render(<PriceTable rows={rows} now={new Date()} chartInstrumentIds={[]} onSelect={onSelect} onToggle={onToggle} />);
+    render(
+      <PriceTable
+        rows={rows}
+        now={new Date()}
+        moves={null}
+        chartInstrumentIds={[]}
+        onSelect={onSelect}
+        onToggle={onToggle}
+      />,
+    );
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Compare NDEX.TFM.2027-02' }));
 
@@ -55,8 +74,9 @@ describe('PriceTable', () => {
     const four = ['A', 'B', 'C', 'NDEX.TFM.2027-02'];
     render(
       <PriceTable
-        rows={[...rows, { key: 'settle', price: settle }]}
+        rows={[...rows, { key: 'settle', price: settle, expired: false }]}
         now={new Date()}
+        moves={null}
         chartInstrumentIds={four}
         onSelect={vi.fn()}
         onToggle={vi.fn()}
@@ -73,6 +93,7 @@ describe('PriceTable', () => {
       <PriceTable
         rows={rows}
         now={new Date()}
+        moves={null}
         chartInstrumentIds={['NDEX.TFM.2027-02']}
         onSelect={vi.fn()}
         onToggle={vi.fn()}
@@ -81,5 +102,28 @@ describe('PriceTable', () => {
 
     expect(screen.getByRole('button', { name: 'NDEX.TFM.2027-02' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: 'IFEU.BRN.2027-03' }).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('shows the arrow and the change since the start of the demo, and dashes before it', () => {
+    const [brentRow, ttfRow] = rows;
+    if (!brentRow || !ttfRow) throw new Error('The sample must hold two rows.');
+    const base = { price: 64, eventTimeUtc: '2026-12-17T09:14:03.000Z' };
+    const moves = {
+      [brentRow.key]: { price: 64.37, eventTimeUtc: brent.eventTimeUtc, base, direction: 'up' as const },
+    };
+    render(
+      <PriceTable
+        rows={rows}
+        now={new Date()}
+        moves={moves}
+        chartInstrumentIds={[]}
+        onSelect={vi.fn()}
+        onToggle={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('img', { name: 'up' })).toBeDefined();
+    expect(screen.getByText('+0.58%').getAttribute('title')).toBe('since 09:14:03 UTC');
+    expect(screen.getAllByText('–')).toHaveLength(2);
   });
 });

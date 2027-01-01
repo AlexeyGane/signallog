@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { DemoAnswer, DemoApi } from './demoApi';
 import { describeOutcome, type ReportEvent } from './demoTimeline';
+import { readFirst } from './firstRead';
 import { activityEvents, describeDemoFailure, heartbeatIntervalMilliseconds, isIdle, isRunning } from './liveDemo';
 import { loading, type Load } from './load';
 
@@ -58,7 +59,7 @@ export function useLiveDemo(api: DemoApi, now: Date, report: ReportEvent): LiveD
 
   useEffect(() => {
     const controller = new AbortController();
-    void api.getStatus(controller.signal).then(
+    void readFirst(() => api.getStatus(controller.signal), controller.signal).then(
       (read) => {
         if (!controller.signal.aborted) setAnswer({ status: 'loaded', value: read });
       },

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import type { BarInterval } from './contracts/query-parameters-v1';
 import { describeOutcome, type ReportEvent } from './demoTimeline';
+import { readFirst } from './firstRead';
 import { lastReadDelayMilliseconds, pricePollMilliseconds } from './liveDemo';
 import { describeFailure } from './load';
 import { newestEventTime } from './freshness';
@@ -37,19 +38,26 @@ export function useMarketData(
   const [data, dispatch] = useReducer(reduceMarketData, initialMarketData);
   const priceRead = useRef<AbortController | null>(null);
   const lastReadDue = useRef(false);
+  const pricesKnown = useRef(false);
 
   // A read that is under way is not replaced: when the API takes longer than the timer, for example at a cold start,
-  // a new read on every tick would cancel the one before it and no answer would ever arrive
+  // a new read on every tick would cancel the one before it and no answer would ever arrive. Until the page has prices,
+  // a read that fails for a while is repeated (firstRead.ts); after that the next poll makes up for it
   const readPrices = useCallback(() => {
     if (priceRead.current) return;
 
     const controller = new AbortController();
     priceRead.current = controller;
     report({ type: 'priceReadStarted', at: Date.now() });
-    void api.getLatestPrices(controller.signal).then(
+    const read = () => api.getLatestPrices(controller.signal);
+    const onRepeat = (error: unknown) => {
+      report({ type: 'priceReadRepeated', at: Date.now(), outcome: describeOutcome(error) });
+    };
+    void (pricesKnown.current ? read() : readFirst(read, controller.signal, onRepeat)).then(
       (answer) => {
         if (controller.signal.aborted) return;
         priceRead.current = null;
+        pricesKnown.current = true;
         dispatch({ type: 'pricesRead', prices: answer.prices });
         report({ type: 'pricesRead', at: Date.now(), newest: newestEventTime(answer.prices)?.getTime() ?? null });
       },
@@ -69,6 +77,11 @@ export function useMarketData(
       priceRead.current = null;
     };
   }, [readPrices]);
+
+  // The arrows and the changes of the table count from the first new price of the demo that runs now
+  useEffect(() => {
+    if (running) dispatch({ type: 'demoStarted' });
+  }, [running]);
 
   useEffect(() => {
     if (!visible) return;
