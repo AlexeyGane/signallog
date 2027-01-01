@@ -215,6 +215,9 @@ the database and containers that `cosmos-config.json` declares, through the REST
 Each container indexes only the paths that its queries filter on (`indexingPolicy` in `cosmos-config.json`), because a
 write pays for every indexed path (ADR 0008).
 
+`Measure-IndexCost.ps1` compares the request units of reads and writes under several indexes of `price-ticks` (AB#119).
+It uses a database of its own and deletes it. Stop the AppHost first; the help of the script says what each number means.
+
 Then it loads the reference data of `contracts/reference` (ADR 0025): each folder fills the container of the same name,
 one document per file, and documents that no file holds any more are deleted. iac.yml does the same in Azure after
 the template.
