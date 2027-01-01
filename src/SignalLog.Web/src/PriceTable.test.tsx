@@ -104,7 +104,7 @@ describe('PriceTable', () => {
     expect(screen.getByRole('button', { name: 'IFEU.BRN.2027-03' }).getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('shows the arrow and the change since the start of the demo, and dashes before it', () => {
+  it('shows the arrow and the change since the start of the demo, and no arrow or minus sign before it', () => {
     const [brentRow, ttfRow] = rows;
     if (!brentRow || !ttfRow) throw new Error('The sample must hold two rows.');
     const base = { price: 64, eventTimeUtc: '2026-12-17T09:14:03.000Z' };
@@ -124,6 +124,10 @@ describe('PriceTable', () => {
 
     expect(screen.getByRole('img', { name: 'up' })).toBeDefined();
     expect(screen.getByText('+0.58%').getAttribute('title')).toBe('since 09:14:03 UTC');
-    expect(screen.getAllByText('–')).toHaveLength(2);
+    expect(screen.getAllByRole('img')).toHaveLength(1);
+    const ttfPrice = screen.getByText('38.415 EUR/MWh');
+    expect(ttfPrice.textContent).toBe(' 38.415 EUR/MWh');
+    expect(ttfPrice.querySelector('.direction')?.textContent).toBe('');
+    expect(screen.getAllByText('–')).toHaveLength(1);
   });
 });

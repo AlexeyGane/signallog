@@ -83,4 +83,14 @@ describe('formatPrice', () => {
   it('writes the price with its currency per unit', () => {
     expect(formatPrice(ttf)).toBe('38.415 EUR/MWh');
   });
+
+  it('always gives a price the decimals of the tick size of its product', () => {
+    expect(formatPrice({ ...ttf, price: 84.76 })).toBe('84.760 EUR/MWh');
+    expect(formatPrice({ ...ttf, price: 85 })).toBe('85.000 EUR/MWh');
+    expect(formatPrice({ ...brent, price: 89.4 })).toBe('89.40 USD/bbl');
+  });
+
+  it('keeps the decimals of a price whose product has no tick size on the page', () => {
+    expect(formatPrice({ ...ttf, instrumentId: 'IFEU.JKM.2027-02', price: 12.3 })).toBe('12.3 EUR/MWh');
+  });
 });

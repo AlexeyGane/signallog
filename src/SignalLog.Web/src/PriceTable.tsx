@@ -98,31 +98,34 @@ export function PriceTable({ rows, now, moves, chartInstrumentIds, onSelect, onT
   );
 }
 
-const noMove = '–';
-
-/** The arrow from the previous price on the page to this one; a dash before the price has changed in this demo. */
+/**
+ * The arrow from the previous price on the page to this one. Before the price has changed in this demo its place is
+ * empty and as wide as the arrow: a dash there reads as a minus sign.
+ */
 function Direction({ move }: { readonly move: PriceMove | undefined }) {
   switch (move?.direction) {
     case 'up':
       return (
-        <span className="up" role="img" aria-label="up">
+        <span className="direction up" role="img" aria-label="up">
           ▲
         </span>
       );
     case 'down':
       return (
-        <span className="down" role="img" aria-label="down">
+        <span className="direction down" role="img" aria-label="down">
           ▼
         </span>
       );
     default:
-      return <span aria-hidden="true">{noMove}</span>;
+      return <span className="direction" />;
   }
 }
+
+const noChange = '–';
 
 /** The change in percent since the first new price of the demo on this page; a dash before there is one. */
 function Change({ move }: { readonly move: PriceMove | undefined }) {
   const change = toChangeSinceStart(move);
-  if (change === null || !move?.base) return noMove;
+  if (change === null || !move?.base) return noChange;
   return <span title={`since ${formatUtcTime(new Date(move.base.eventTimeUtc))} UTC`}>{formatChange(change)}</span>;
 }

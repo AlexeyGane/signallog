@@ -717,6 +717,13 @@
                             Tags               = 'ADR-0009; ADR-0026'
                             AcceptanceCriteria = 'Good ticks: while one adapter sends only bad ticks, the ticks of a second, healthy adapter are all stored, and their age stays within NFR-PERF-02.<br><br>Growth: the size of the topic price-ticks per minute is measured, and the time until the topic is full is recorded.<br><br>Alert: the time from the first bad tick to the email about dead-lettered messages is measured on prod.<br><br>Full topic: the behaviour when the topic is full, and the recovery after the dead-letter queue is emptied, are described and tested.<br><br>Decision: with these numbers the owner decides whether bad ticks stay on the topic price-ticks or get a queue of their own. ADR 0009 records the decision.'
                         }
+                        @{
+                            Type               = 'User Story'
+                            Title              = 'Keep the price table steady while the prices change'
+                            Area               = 'Web'
+                            Tags               = 'ADR-0015; ADR-0024'
+                            AcceptanceCriteria = 'Columns: every column of the price table keeps its width before the demo, with an arrow up or down, and when the number of digits of a price, a change or an age changes. The longest values fit: the mark "expired", the age "59 min" and a change with two digits before the decimal point.<br><br>Decimals: a price always shows the decimals of the tick size of its product, 3 for TTF (0.005 EUR/MWh) and 2 for Brent (0.01 USD/bbl), as docs/domain/market-conventions.md lists them. PriceTable.tsx names no product.<br><br>Tick sizes: the page reads them from a JSON file and derives the decimals from them. A test in tests/SignalLog.Adapters.Tests compares the file with the products of ReplayOptions and fails when a product is in only one place or a tick size differs.<br><br>Direction: before the first move of a price there is no dash in front of it, because it reads as a minus sign; the place of the arrow stays reserved, so the price does not move when the arrow appears.<br><br>Phone: on a screen 360 pixels wide every cell keeps its place and its width in the same cases.<br><br>Checked in a browser with getBoundingClientRect, not only in jsdom, which has no layout: before the demo, after a move up, after a move down, after a change of the number of decimals, with "Show expired", and at the width of a phone.'
+                        }
                     )
                 }
                 @{
