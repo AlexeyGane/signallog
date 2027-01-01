@@ -33,7 +33,8 @@ function isTemporary(error: unknown): boolean {
     return error.status === tooManyRequests || error.status >= firstServerError;
   }
 
-  // fetch rejects with a TypeError when it gets no answer, and with a DOMException after a timeout
+  // fetch rejects with a TypeError when it gets no answer, and also when the answer has no CORS header: the browser then
+  // hides its status code, so an HTTP 504 of the gateway can look like this. After a timeout it is a DOMException
   return error instanceof TypeError;
 }
 
