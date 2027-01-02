@@ -18,6 +18,8 @@ const token = __ENV.LOAD_TOKEN;
 const envelopesPerSecond = Math.max(settings.envelopesPerSecond, Math.ceil(rate / settings.maxTicksPerEnvelope));
 // Enough senders for answers of up to 5 seconds; a slower ingress shows as dropped_iterations
 const senders = envelopesPerSecond * 5;
+// Six times what the senders allow for, an assumption: an awake ingress that needs longer is down
+const answerTimeoutSeconds = 30;
 // After idle time the ingress of prod answered most envelopes within 24 seconds and five not within 30, measured on
 // 2027-01-02. Two tries of a minute each are far above that and still end soon when something is really wrong
 const wakeTries = 2;
@@ -85,7 +87,7 @@ export default function () {
     envelope.push(createTick(number, Math.floor(now - (to - 1 - number) * spacing), traceparent));
   }
 
-  const answer = send(envelope, traceparent, 30);
+  const answer = send(envelope, traceparent, answerTimeoutSeconds);
   sent.add(envelope.length);
   answerTime.add(answer.timings.duration);
   if (answer.status === 202) {

@@ -14,7 +14,8 @@ it is for before it runs. The numbers that came out are in the documentation, no
 ## Before the first run
 
 1. Install k6: `winget install --exact --id GrafanaLabs.k6`, then open a new terminal.
-2. For `-Environment Local`, start the AppHost with F5 ([eng/local](../local/README.md)) and wait for the page.
+2. For `-Environment Local`, start the AppHost with Ctrl+F5 ([eng/local](../local/README.md)) and wait for the
+   page. With F5 the debugger stops the API at every read that the emulator refuses, which spoils the run.
 3. For `-Environment Prod`, sign in with `az login`. Close every tab with the page, and deploy nothing meanwhile.
 
 Start the script from a PowerShell prompt, as in the examples. `pwsh -File` cannot pass a list such as `5, 10`.
@@ -35,16 +36,16 @@ Start the script from a PowerShell prompt, as in the examples. `pwsh -File` cann
 **The chart costs more than the prices.** The page reads all its bars again at every new bar, and the price of that read
 depends on the contract. So the instrument is a condition of the measurement and is kept with every result:
 
-| Contract | Ticks read | Months read | RU, on prod, 2027-01-01 | Use |
-| --- | --- | --- | --- | --- |
-| `NDEX.TFM.2027-02`, the live one | 3,187 | 4 | 2,009 | What a visitor meets today; grows with every demo |
-| `IFEU.BRN.2027-01`, expired | 36 | 4 | 1,887 | Default on prod, first: empty months, nearly the price of the live one |
-| `NDEX.TFM.2027-01`, expired | 7,865 | 1 | 659 | Default on prod, second: a full chart from one month |
+| Contract | Ticks read | Months read | RU before, 2027-01-01 | RU after, 2027-01-02 | Use |
+| --- | --- | --- | --- | --- | --- |
+| `NDEX.TFM.2027-02`, the live one | 3,187, then 4,130 | 4 | 2,009 | 190 | What a visitor meets today; grows with every demo |
+| `IFEU.BRN.2027-01`, expired | 36 | 4 | 1,887 | 13.5 | Default on prod, first: a chart that is nearly free |
+| `NDEX.TFM.2027-01`, expired | 7,865 | 1 | 659 | 317 | Default on prod, second: a full chart |
 
-A contract with fewer than 120 bars makes the API look through four months, and the empty ones cost the most. Prod
-measures both expired contracts, one after the other, because their own history no longer grows. Either one alone would
-mislead: a better index makes the first nearly free, and a real chart is closer to the second. Compare a change with the
-same command before and after it.
+Measured on prod, before and after the index of the partition key
+([ADR 0008](../../docs/adr/0008-data-storage.md), AB#119). Prod measures both expired contracts, one after the other,
+because their own history no longer grows. The first shows what the page carries when the chart costs the database next
+to nothing, the second what a real chart does. Compare a change with the same command before and after it.
 
 ## Scenarios
 
@@ -56,10 +57,13 @@ same command before and after it.
 - **Input:** the number of visitors; with or without a chart; a warm API, or with `-Cold` one that was idle for 30
   minutes.
 - **What changes:** nothing is written. The live demo does not start and spends no minutes.
-- **Expected:** the status is refused first: the gateway lets 5 calls of the demo through at a time and 10 reads.
-  Repeats hide this from most visitors. With a chart the reads of the bars hold the places that the prices need.
-- **Likely errors:** HTTP 5xx after 20 seconds is the gateway giving up a slow API. `pages shown` below 100 % means
-  visitors who saw an error after three tries.
+- **Expected:** HTTP 429 is rare, although the gateway lets 5 calls of the demo and 10 reads through at a time. Repeats
+  hide a refused call from most visitors.
+- **Likely errors:** HTTP 5xx after 20 seconds is the gateway giving up. The cause need not be a slow API: on prod such
+  requests never reached the function (AB#120). `pages shown` below 100 % means visitors who saw an error after three
+  tries.
+- **Read with care:** the number of instances of the API differs between two runs, so look it up in the log before you
+  compare them. The first level after idle time also meets instances that are still starting.
 
 ### Watch: visitors stay on the page
 
@@ -70,6 +74,8 @@ same command before and after it.
 - **Passed:** at least 99 % of the reads of the prices are answered, 95 % of them within 1 second, and 95 % of the charts
   show a new bar within 10 seconds.
 - **What changes:** nothing without `-LiveDemo`. With it, the minutes of the day are spent and ticks are stored.
+- **Read with care:** all visitors join within 2 seconds, so a level that stops early failed at the door and not in the
+  long run.
 - **Stops by itself:** at 5 % of HTTP 5xx, timeouts and missing answers, or when somebody else runs the live demo.
 
 ### Ticks: more ticks than the generator sends
@@ -83,7 +89,10 @@ same command before and after it.
 - **Expected:** every accepted tick is stored. Locally the script waits for the newest tick with two point reads
   every 2 seconds and counts only then. The result has the request units of both, `waitRequestUnits` in all and
   `countRequestUnits` for one count, so their part in the load is known.
-- **Not measured:** the generator and the function app adapters, which these ticks pass by.
+- **On prod** the script knows only what was accepted. The number of stored ticks is the metric
+  `signallog.ingestion.ticks` of Application Insights.
+- **Not measured:** the generator and the function app adapters, which these ticks pass by. The age of a tick either:
+  its event time comes from the clock of this machine, which may be a part of a second off.
 
 Local rates are those of one developer machine and its emulators, never of Azure.
 
@@ -97,6 +106,7 @@ Local rates are those of one developer machine and its emulators, never of Azure
 | Stop: share of failed calls | 5 %, after 20 seconds | Assumption: enough to be sure, before the run hurts anybody else |
 | Length of a level | 180 seconds | Three starts of a new bar |
 | Pause between levels | 30 seconds | The database refills its request units every second; the rest is for late answers |
+| Tries to wake the ingress | 2, a minute each | After idle time five envelopes had no answer within 30 seconds, on prod, 2027-01-02 |
 | Idle time before a cold opening | 30 minutes | The starts of ADR 0024, *Waits of a visitor*, were measured after 24 and 30 minutes |
 | Quota during a measurement | 120 minutes per day | The decision of the owner on 2027-01-01, for one measurement |
 
