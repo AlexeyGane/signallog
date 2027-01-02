@@ -114,7 +114,9 @@ public sealed class PriceQueriesTests(CosmosFixture fixture) : IClassFixture<Cos
     [Fact]
     public async Task Month_without_ticks_costs_the_same_whatever_other_instruments_store()
     {
-        // ADR 0008, revision 3: without /pk in the index a tick of any instrument made this read dearer by 0.02 RU
+        // Without /pk in the index each tick of any instrument made this read dearer by about 0.02 RU, so the 200 ticks
+        // stored between the two reads would add about 4 RU (ADR 0008, revision 3). With it they add nothing
+        const double tolerance = 1;
         string partitionKey = PriceTickDocument.CreatePartitionKey(NewInstrument(), Start);
         await StoreHistoryAsync(NewInstrument(), ITickStore.MaxGroupSize);
         double before = await ReadChargeAsync(partitionKey);
@@ -123,7 +125,7 @@ public sealed class PriceQueriesTests(CosmosFixture fixture) : IClassFixture<Cos
         await StoreHistoryAsync(NewInstrument(), ITickStore.MaxGroupSize);
 
         double after = await ReadChargeAsync(partitionKey);
-        Assert.InRange(after, 0, before + 1);
+        Assert.InRange(after, 0, before + tolerance);
     }
 
     [Fact]
