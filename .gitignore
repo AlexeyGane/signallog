@@ -446,3 +446,6 @@ __queuestorage__/
 # Documentation site build output (Zensical, ADR 0020)
 site/
 .venv-docs/
+
+# Results of the load measurements (eng/load); the documentation keeps the numbers that count
+eng/load/results/

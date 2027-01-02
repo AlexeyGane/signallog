@@ -1,0 +1,44 @@
+{
+  "targets": {
+    "Local": {
+      "queryUrl": "http://localhost:7074/v1",
+      "demoUrl": "http://localhost:7074/v1/demo",
+      "ticksUrl": "http://localhost:7071/v1/ticks",
+      "origin": "http://localhost:5173",
+      "instruments": []
+    },
+    "Prod": {
+      "instruments": ["IFEU.BRN.2027-01", "NDEX.TFM.2027-01"]
+    }
+  },
+  "viewers": {
+    "open": [5, 10, 20],
+    "watch": [1, 2, 5, 10, 20, 30, 50],
+    "repeat": 3,
+    "watchSeconds": 180,
+    "pauseSeconds": 30,
+    "openLimitSeconds": 240,
+    "coldIdleMinutes": 30
+  },
+  "pass": {
+    "pricesOkShare": 0.99,
+    "pricesP95Milliseconds": 1000,
+    "barsP95Milliseconds": 10000
+  },
+  "stop": {
+    "serverErrorShare": 0.05,
+    "delaySeconds": 20
+  },
+  "ticks": {
+    "envelopesPerSecond": 4,
+    "maxTicksPerEnvelope": 100,
+    "instruments": [
+      { "instrumentId": "NDEX.TFM.2026-12", "price": 85.0, "step": 0.005, "currency": "EUR", "unit": "MWh" },
+      { "instrumentId": "IFEU.BRN.2027-02", "price": 91.0, "step": 0.01, "currency": "USD", "unit": "bbl" }
+    ]
+  },
+  "demo": {
+    "minutesPerDay": 60,
+    "measurementMinutesPerDay": 120
+  }
+}

@@ -304,5 +304,5 @@ function Get-CosmosDocumentId {
     } while ($continuation)
 }
 
-Export-ModuleMember -Function Get-CosmosAuthorization, Get-CosmosContainerBody, Initialize-CosmosResource, `
-    Get-ReferenceDocument, Sync-CosmosReferenceData, Remove-CosmosDocument
+Export-ModuleMember -Function Get-CosmosAuthorization, Send-CosmosRequest, Get-CosmosContainerBody, `
+    Initialize-CosmosResource, Get-ReferenceDocument, Sync-CosmosReferenceData, Remove-CosmosDocument
