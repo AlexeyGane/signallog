@@ -75,7 +75,8 @@ same command before and after it.
 ### Ticks: more ticks than the generator sends
 
 - **Goal:** the request units per tick in full envelopes, and the rate at which the ticks start to wait.
-- **Course:** 4 envelopes per second, as the adapter sends them, and more above 400 ticks per second.
+- **Course:** one tick wakes the ingress, which takes half a minute after idle time. Then 4 envelopes per second, as the
+  adapter sends them, and more above 400 ticks per second.
 - **Input:** the rate. Prod takes at most 25 ticks per second (ADR 0026) and only while no live demo runs.
 - **What changes:** the ticks are stored for 90 days, for `NDEX.TFM.2026-12` and `IFEU.BRN.2027-02`, which have expired.
   Their rows under **Show expired** get a new price and time for good. No setting changes and no minute is spent.

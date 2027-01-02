@@ -18,6 +18,10 @@ const token = __ENV.LOAD_TOKEN;
 const envelopesPerSecond = Math.max(settings.envelopesPerSecond, Math.ceil(rate / settings.maxTicksPerEnvelope));
 // Enough senders for answers of up to 5 seconds; a slower ingress shows as dropped_iterations
 const senders = envelopesPerSecond * 5;
+// After idle time the ingress of prod answered most envelopes within 24 seconds and five not within 30, measured on
+// 2027-01-02. Two tries of a minute each are far above that and still end soon when something is really wrong
+const wakeTries = 2;
+const wakeTimeoutSeconds = 60;
 
 const sent = new Counter('ticks_sent');
 const accepted = new Counter('ticks_accepted');
@@ -43,9 +47,30 @@ export const options = {
     envelopes_refused: [{ threshold: 'count<1', abortOnFail: true }],
     ticks_rejected: [{ threshold: 'count<1', abortOnFail: true }],
   },
+  // k6 gives setup one minute, less than all tries together
+  setupTimeout: `${(wakeTries + 1) * wakeTimeoutSeconds}s`,
   summaryTrendStats: ['count', 'min', 'med', 'p(95)', 'max'],
   userAgent: 'SignalLog-load (k6)',
 };
+
+// One tick wakes an idle ingress before the rate starts: otherwise the first envelopes wait together for instances that
+// are still starting, time out and end the run. Its answer time stays out of envelope_ms
+export function setup() {
+  const now = Date.now();
+  const traceparent = createTraceparent();
+  for (let attempt = 1; attempt <= wakeTries; attempt++) {
+    const answer = send([createTick(0, now, traceparent)], traceparent, wakeTimeoutSeconds);
+    if (answer.status === 202) {
+      sent.add(1);
+      accepted.add(answer.json('accepted'));
+      rejected.add(answer.json('rejected'));
+      console.log(`the ingress is awake, its first answer took ${Math.round(answer.timings.duration)} ms`);
+      return;
+    }
+    console.error(`try ${attempt} of ${wakeTries}: HTTP ${answer.status} ${answer.error} ${answer.body}`);
+  }
+  throw new Error('The ingress did not answer, so the measurement did not start.');
+}
 
 export default function () {
   const index = exec.scenario.iterationInTest;
@@ -53,16 +78,14 @@ export default function () {
   const from = Math.floor((index * rate) / envelopesPerSecond);
   const to = Math.floor(((index + 1) * rate) / envelopesPerSecond);
   const now = Date.now();
-  const traceparent = `00-${randomHex(16)}-${randomHex(8)}-01`;
+  const traceparent = createTraceparent();
   const spacing = 1000 / rate;
   const envelope = [];
   for (let number = from; number < to; number++) {
     envelope.push(createTick(number, Math.floor(now - (to - 1 - number) * spacing), traceparent));
   }
 
-  const headers = { 'Content-Type': 'application/cloudevents-batch+json', traceparent };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const answer = http.post(url, JSON.stringify(envelope), { headers, timeout: '30s' });
+  const answer = send(envelope, traceparent, 30);
   sent.add(envelope.length);
   answerTime.add(answer.timings.duration);
   if (answer.status === 202) {
@@ -73,6 +96,16 @@ export default function () {
     refused.add(1);
     console.error(`HTTP ${answer.status} ${answer.error} ${answer.body}`);
   }
+}
+
+function send(envelope, traceparent, timeoutSeconds) {
+  const headers = { 'Content-Type': 'application/cloudevents-batch+json', traceparent };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return http.post(url, JSON.stringify(envelope), { headers, timeout: `${timeoutSeconds}s` });
+}
+
+function createTraceparent() {
+  return `00-${randomHex(16)}-${randomHex(8)}-01`;
 }
 
 function createTick(number, time, traceparent) {
