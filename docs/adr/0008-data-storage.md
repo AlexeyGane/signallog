@@ -158,11 +158,19 @@ A read of 36 ticks cost almost three times as much as a read of 7,865. The diffe
 
 Before the change a month without ticks cost about 0.022 RU for every tick in the container, whoever it belonged to. A transactional batch saves requests, but no request units.
 
-The numbers of `prod` before the change are in the first table, and a stored tick cost 6.9 RU there ([0026](0026-market-activity-model-and-load-targets.md#packing-as-built)). The numbers of `prod` after the change are not measured yet.
+**What `prod` shows.** The change reached `prod` on 2027-01-02. The request units of the same three charts, from the log of the Query API on that day:
+
+| Chart | Before, 2027-01-01 | After, 2027-01-02 |
+|---|---|---|
+| The live contract `NDEX.TFM.2027-02` | 2,009 for 3,187 ticks | 190 for 4,130 ticks |
+| `IFEU.BRN.2027-01`, expired | 1,887 | 13.5 |
+| `NDEX.TFM.2027-01`, expired | 659 | 317 |
+
+The live contract costs 0.046 RU per tick, as the chart in the emulator does (0.045). The contract with few ticks and empty months gains the most. `NDEX.TFM.2027-01` gains the least, because its chart reads one month with many ticks and no empty ones: what is left is the price of the ticks themselves. A stored tick cost 6.9 RU on `prod` before the change ([0026](0026-market-activity-model-and-load-targets.md#packing-as-built)); its cost after the change is measured only in the emulator.
 
 **Why not a composite index.** An index on `pk`, `priceType` and `eventTimeUtc` together serves the filter and the order in one step, and a chart costs 12 % less with it. Cosmos DB uses it only when the `ORDER BY` of the query names all three paths, and a query that orders by several paths needs the index to exist.[^ms-cosmos-index-policy-pk] The new query would therefore have to wait until the index on `prod` is complete, which takes a second deployment. 18 RU per chart are not worth that, after a change that saves 1,900.
 
-**How the change reaches `prod`.** Cosmos DB rebuilds the index online, in the background. Reads and writes go on; the rebuild takes request units at a lower priority than they do, and queries use the new path only when the rebuild is complete.[^ms-cosmos-index-policy-pk] Until then a chart costs as much as before. In the emulator a container with 23,220 ticks changed in place while a chart was read, without an error; the duration on `prod` is not known. Going back is the same change in reverse; removing a path takes effect at once.
+**How the change reaches `prod`.** Cosmos DB rebuilds the index online, in the background. Reads and writes go on; the rebuild takes request units at a lower priority than they do, and queries use the new path only when the rebuild is complete.[^ms-cosmos-index-policy-pk] Until then a chart costs as much as before. In the emulator a container with 23,220 ticks changed in place while a chart was read, without an error. On `prod` the Data Explorer showed no rebuild in progress 13 minutes after the deployment; the exact duration is not known. Going back is the same change in reverse; removing a path takes effect at once.
 
 **What keeps it this way.** Three places had missed the error, and each has a check now:
 
