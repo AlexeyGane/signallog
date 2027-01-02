@@ -82,16 +82,20 @@ public sealed class CosmosFixture : IAsyncLifetime
         return ValueTask.CompletedTask;
     }
 
-    // The test database stays between runs, so a container of an earlier run can still have an older policy. Replacing
-    // it with the same properties changes nothing, also when two test projects do it at the same time
+    // The test database stays between runs, so a container of an earlier run can still have an older policy. Its
+    // partition key stays as it was created: Cosmos DB refuses another one, also when only its version differs. Two
+    // test projects can do this at the same time, because both write the same values
     private static async Task CreateOrUpdateContainerAsync(Database database, string id)
     {
-        ContainerProperties properties = ReadContainer(id);
+        ContainerProperties declared = ReadContainer(id);
         ContainerResponse response =
-            await database.CreateContainerIfNotExistsAsync(properties).ConfigureAwait(false);
+            await database.CreateContainerIfNotExistsAsync(declared).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.OK)
         {
-            _ = await response.Container.ReplaceContainerAsync(properties).ConfigureAwait(false);
+            ContainerProperties stored = response.Resource;
+            stored.IndexingPolicy = declared.IndexingPolicy;
+            stored.DefaultTimeToLive = declared.DefaultTimeToLive;
+            _ = await response.Container.ReplaceContainerAsync(stored).ConfigureAwait(false);
             await WaitForIndexAsync(response.Container).ConfigureAwait(false);
         }
     }
