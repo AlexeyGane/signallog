@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (revision of original ADR-009, Accepted); revision 1, 2026-12-03; revision 2, 2026-12-27 |
+| Status | Proposed (revision of original ADR-009, Accepted); revision 1, 2026-12-03; revision 2, 2026-12-27; revision 3, 2027-01-02 |
 | Date | 2026-10-18 |
 | Deciders | Solution Architect, Key Developer *(one person, see README)* |
 | Supersedes | ADR-009 Data Storage Platform Selection (decision kept, rationale and data model corrected) |
@@ -12,6 +12,8 @@
 **Revision 1** (2026-12-03): the decision is unchanged. The ingestion story implements `price-ticks` and `latest-prices` and records what the first version left open: a `latest-prices` document holds one price per price type, which tick counts as newer, what happens to a message that does not match the contract, how numbers are stored, what each container indexes and how the containers are created ([Ingestion store](#ingestion-store-revision-1)). It also records how the store grows to a real exchange feed ([Scale path](#scale-path-revision-1)).
 
 **Revision 2** (2026-12-27, AB#112): the decision is unchanged. The ingestion writes the ticks of a message together and the latest prices once per run, and each tick keeps the id of the message that brought it ([Envelopes](#envelopes)). Where the revision 1 text describes one write per message, this revision replaces it. The projection from the change feed in [Scale path](#scale-path-revision-1) is not built: one write per run already makes the cost of the latest prices follow the runs and not the ticks.
+
+**Revision 3** (2027-01-02, AB#119): the decision is unchanged. `price-ticks` indexes its partition key `/pk`, which revision 1 left out, and [The partition key in the index](#partition-key-index) says why and what it costs. Where the paragraph **Indexing** of revision 1 lists the paths of `price-ticks`, this revision replaces it.
 
 ## Context and Problem Statement
 
@@ -124,6 +126,52 @@ The first conclusion is safe because a batch stores everything or nothing, and t
 
 **HTTP 429.** The SDK repeats a request that was refused as a whole. A batch in which one operation was refused comes back as HTTP 207, and the SDK does not look into it before it gives up its retries,[^cosmos-sdk-batch-response] so the store repeats such a batch itself, after the wait that the response names. A run has a time limit, shorter than the lock of its messages ([0026](0026-market-activity-model-and-load-targets.md#ingestion-limits)).
 
+<a id="partition-key-index"></a>
+### The partition key in the index (revision 3)
+
+Cosmos DB does not index the partition key by itself when the policy excludes the root path. A query for one partition key then still returns the right documents, but it scans for them.[^ms-cosmos-index-policy-pk] Revision 1 indexed the paths that the queries name in their text. It missed the partition key, because the query of the bars passes it as an option of the request and not in the text.
+
+**What it cost.** The request units of a chart grew with the whole container, not with the ticks of the chart. All numbers are from the log of the Query API on `prod`:
+
+| Read | Ticks read | Months read | Request units |
+|---|---|---|---|
+| The live contract, 2026-12-19 | not recorded | not recorded | 28 |
+| The live contract `NDEX.TFM.2027-02`, 2027-01-01 | 3,187 | 4 | 2,009 |
+| `IFEU.BRN.2027-01`, expired, 2027-01-01 | 36 | 4 | 1,887 |
+| `NDEX.TFM.2027-01`, expired, 2027-01-01 | 7,865 | 1 | 659 |
+
+A read of 36 ticks cost almost three times as much as a read of 7,865. The difference is the number of months: a chart with fewer bars than asked for reads up to four months, and a month without ticks was the expensive part. The database has 1,000 RU/s, so one visitor used up two seconds of it.
+
+**What is indexed now.** `price-ticks` indexes `/pk/?`, `/priceType/?` and `/eventTimeUtc/?`. `/instrumentId/?` is gone: no query filters on it, because the partition key already holds the instrument. Without it a chart costs 0.2 RU more and every stored tick 0.38 RU less. A query by hand in the Data Explorer should filter on `c.pk`.
+
+`eng/local/Measure-IndexCost.ps1` compared the indexes in the emulator on 2027-01-02, with the same ticks for each: 3,200 ticks of the chart in one month and three months without ticks. The emulator reports the standard request charge,[^ms-cosmos-plan-costs] so its request units stand for those of Azure. Its times do not.
+
+| Request units | Before | With `/pk`, `/instrumentId` kept | **With `/pk`, without `/instrumentId`** | Composite index |
+|---|---|---|---|---|
+| A month without ticks, 4,000 ticks of other contracts | 156.91 | 2.8 | **2.8** | 2.8 |
+| A month without ticks, 20,000 ticks of other contracts | 498.12 | 2.8 | **2.8** | 2.8 |
+| The month with 3,200 ticks | 554.62 | 135.14 | **135.34** | 117.54 |
+| The whole chart, 20,000 ticks of other contracts | 2,048.98 | 143.54 | **143.74** | 125.94 |
+| Only the bars of the last two minutes | 38.22 | 15.12 | **15.21** | 12.81 |
+| One tick, stored alone | 6.86 | 7.24 | **6.86** | 7.05 |
+| One tick, in a transactional batch of 100 | 6.86 | 7.24 | **6.86** | 7.05 |
+
+Before the change a month without ticks cost about 0.022 RU for every tick in the container, whoever it belonged to. A transactional batch saves requests, but no request units.
+
+The numbers of `prod` before the change are in the first table, and a stored tick cost 6.9 RU there ([0026](0026-market-activity-model-and-load-targets.md#packing-as-built)). The numbers of `prod` after the change are not measured yet.
+
+**Why not a composite index.** An index on `pk`, `priceType` and `eventTimeUtc` together serves the filter and the order in one step, and a chart costs 12 % less with it. Cosmos DB uses it only when the `ORDER BY` of the query names all three paths, and a query that orders by several paths needs the index to exist.[^ms-cosmos-index-policy-pk] The new query would therefore have to wait until the index on `prod` is complete, which takes a second deployment. 18 RU per chart are not worth that, after a change that saves 1,900.
+
+**How the change reaches `prod`.** Cosmos DB rebuilds the index online, in the background. Reads and writes go on; the rebuild takes request units at a lower priority than they do, and queries use the new path only when the rebuild is complete.[^ms-cosmos-index-policy-pk] Until then a chart costs as much as before. In the emulator a container with 23,220 ticks changed in place while a chart was read, without an error; the duration on `prod` is not known. Going back is the same change in reverse; removing a path takes effect at once.
+
+**What keeps it this way.** Three places had missed the error, and each has a check now:
+
+- The test of `cosmos-config.json` listed the three paths of revision 1 as the right ones. Now every container that is not keyed by `/id` must index its partition key.
+- The test of `database.bicep` looked for each path anywhere in the file. Now the containers of the template and of `cosmos-config.json` must be the same, with the same key, time to live and paths.
+- The containers of the integration tests had the default policy, which indexes every path. Now `CosmosFixture` creates them from `cosmos-config.json`.
+
+**What it does not solve.** A chart still pays for each tick that it reads, and a full chart of the demo reads up to the limit of 10,000 ticks. Bars that are ready to read are a separate story.
+
 ### Scale path (revision 1)
 
 SignalLog may read a real exchange feed, so the store is designed now for a tick rate far above the replay adapter's, and changed when a load test shows the need. The order key and the narrow indexes above are part of that design, because they shape the stored data and are cheapest to set before data exists. The rest is a separate story, "Ingestion handles a high tick rate":
@@ -171,6 +219,8 @@ SignalLog may read a real exchange feed, so the store is designed now for a tick
 [^ms-cosmos-rest-auth]: [Microsoft Learn, Access control in the Azure Cosmos DB SQL API](../references/index.md#ms-cosmos-rest-auth): how a request is signed with a master key.
 [^ms-cosmos-emulator]: [Microsoft Learn, What is the Azure Cosmos DB emulator?](../references/index.md#ms-cosmos-emulator), section Authentication: the well-known key.
 [^ms-cosmos-index-policy]: [Microsoft Learn, Indexing policies in Azure Cosmos DB](../references/index.md#ms-cosmos-index-policy), section Including and excluding property paths.
+[^ms-cosmos-plan-costs]: [Microsoft Learn, Plan and manage costs for Azure Cosmos DB](../references/index.md#ms-cosmos-plan-costs), section Estimate costs before using Azure Cosmos DB.
+[^ms-cosmos-index-policy-pk]: [Microsoft Learn, Indexing policies in Azure Cosmos DB](../references/index.md#ms-cosmos-index-policy), sections Index size, Composite indexes and Modifying the indexing policy.
 [^ms-cosmos-dotnet-best-practices]: [Microsoft Learn, Best practices for Azure Cosmos DB .NET SDK](../references/index.md#ms-cosmos-dotnet-best-practices), section Best practices for write-heavy workloads.
 [^ms-functions-cosmos-trigger]: [Microsoft Learn, Azure Cosmos DB trigger for Azure Functions 2.x and higher](../references/index.md#ms-functions-cosmos-trigger): `feedPollDelay`, `maxItemsPerInvocation` and the leases container.
 [^ms-cosmos-change-feed]: [Microsoft Learn, Change feed in Azure Cosmos DB](../references/index.md#ms-cosmos-change-feed), section Sort order of items in change feed.

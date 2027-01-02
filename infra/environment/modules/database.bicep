@@ -27,7 +27,8 @@ type containerSpec = {
 
 // The containers of ADR 0008 that the ingestion writes today, the reference containers of ADR 0025 and the state of the
 // live demo (ADR 0024); eng/local/cosmos-config.json creates the same ones in the emulator. Each indexes only the paths
-// that the queries filter on.
+// that the queries filter on. A partition key other than /id is one of them: a query for one partition filters on it,
+// and without the index Cosmos DB scans the whole container (ADR 0008, revision 3).
 var containers containerSpec[] = [
   {
     name: 'price-ticks'
@@ -35,7 +36,7 @@ var containers containerSpec[] = [
     // 90 days in seconds: the history of raw ticks (ADR 0008)
     defaultTtl: 7776000
     includedPaths: [
-      { path: '/instrumentId/?' }
+      { path: '/pk/?' }
       { path: '/priceType/?' }
       { path: '/eventTimeUtc/?' }
     ]

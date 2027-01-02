@@ -104,10 +104,22 @@ Describe 'Cosmos DB config' {
     It 'indexes only the paths that the queries filter on' {
         $ticks = $cosmos.containers | Where-Object id -EQ 'price-ticks'
         $latest = $cosmos.containers | Where-Object id -EQ 'latest-prices'
-        $ticks.indexingPolicy.includedPaths.path | Should -Be @('/instrumentId/?', '/priceType/?', '/eventTimeUtc/?')
+        $ticks.indexingPolicy.includedPaths.path | Should -Be @('/pk/?', '/priceType/?', '/eventTimeUtc/?')
         $latest.indexingPolicy.includedPaths.path | Should -Be @('/instrumentId/?')
         foreach ($container in $cosmos.containers) {
             $container.indexingPolicy.excludedPaths.path | Should -Be @('/*')
+        }
+    }
+
+    # A query for one partition key filters on it, and without an index on it Cosmos DB reads the whole container
+    # [ms-cosmos-index-policy]: https://learn.microsoft.com/azure/cosmos-db/index-policy
+    # Only the id is always indexed. AB#119: a chart cost about 2,000 RU because /pk was missing here
+    It 'indexes the partition key of every container that is not keyed by its id' {
+        $keyed = @($cosmos.containers | Where-Object partitionKeyPath -NE '/id')
+        $keyed.id | Should -Contain 'price-ticks'
+        foreach ($container in $keyed) {
+            $container.indexingPolicy.includedPaths.path | Should -Contain "$($container.partitionKeyPath)/?" `
+                -Because "$($container.id) has the partition key $($container.partitionKeyPath)"
         }
     }
 

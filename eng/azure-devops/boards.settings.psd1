@@ -726,6 +726,13 @@
                         }
                         @{
                             Type               = 'User Story'
+                            Title              = 'Read the chart at a cost that does not grow with the database'
+                            Area               = 'Platform'
+                            Tags               = 'ADR-0008; ADR-0024'
+                            AcceptanceCriteria = 'Cause: a measurement on the Cosmos DB emulator shows whether the missing index on the partition key /pk of price-ticks makes the read of the bars expensive, with the request units before and after the change on the same data.<br><br>Cost of a read: after the change, the request units of a month without ticks do not grow with the number of ticks of other instruments and months. The read of the chart of the live contract is measured on prod before and after, under the same conditions, and both numbers are recorded.<br><br>Cost of a write: the request units of a stored tick are measured before and after the change, and ADR 0008 records both.<br><br>Deployment: the progress of the index transformation on prod is read until it is complete. The page keeps showing prices and bars meanwhile.<br><br>Guard: a test fails when a container whose partition key is not /id does not index its partition key, and when infra/environment/modules/database.bicep and eng/local/cosmos-config.json index different paths of a container. It fails on the code before this story.<br><br>ADR 0008 gets a revision that explains why the partition key is indexed.<br><br>The change is merged only after the measurement of the state before it in AB#115. The folder eng/load does not change in this story.<br><br>Not in this story: minute bars that are ready to read, a higher throughput of the database.'
+                        }
+                        @{
+                            Type               = 'User Story'
                             Title              = 'Measure the limits of the system and publish what it can and cannot do'
                             Area               = 'Architecture'
                             Tags               = 'ADR-0024; ADR-0026'
