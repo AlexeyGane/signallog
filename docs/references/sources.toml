@@ -1417,10 +1417,21 @@ type      = "webpage"
 title     = "Indexing policies in Azure Cosmos DB"
 publisher = "Microsoft Learn"
 url       = "https://learn.microsoft.com/azure/cosmos-db/index-policy"
-accessed  = "2026-12-04"
+accessed  = "2027-01-01"
 tier      = 1
 stability = "living"
-note      = "excluding paths from the index lowers the request charge and latency of writes"
+note      = "excluding paths from the index lowers the request charge and latency of writes; a partition key other than /id is not indexed unless it is included, and queries that filter on it then scan; an index is rebuilt online"
+
+[[source]]
+id        = "ms-cosmos-plan-costs"
+type      = "webpage"
+title     = "Plan and manage costs for Azure Cosmos DB"
+publisher = "Microsoft Learn"
+url       = "https://learn.microsoft.com/azure/cosmos-db/plan-manage-costs"
+accessed  = "2027-01-01"
+tier      = 1
+stability = "living"
+note      = "the emulator reports the standard request charge of database operations"
 
 [[source]]
 id        = "ms-cosmos-dotnet-best-practices"

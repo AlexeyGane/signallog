@@ -19,6 +19,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The fixture creates the containers that this file declares, as the local platform does (ADR 0008) -->
+    <EmbeddedResource Include="..\..\eng\local\cosmos-config.json" LogicalName="cosmos-config.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\SignalLog.Observability\SignalLog.Observability.csproj" />
     <ProjectReference Include="..\..\src\SignalLog.Store\SignalLog.Store.csproj" />
   </ItemGroup>

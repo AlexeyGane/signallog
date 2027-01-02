@@ -112,6 +112,23 @@ public sealed class PriceQueriesTests(CosmosFixture fixture) : IClassFixture<Cos
     }
 
     [Fact]
+    public async Task Month_without_ticks_costs_the_same_whatever_other_instruments_store()
+    {
+        // Without /pk in the index each tick of any instrument made this read dearer by about 0.02 RU, so the 200 ticks
+        // stored between the two reads would add about 4 RU (ADR 0008, revision 3). With it they add nothing
+        const double tolerance = 1;
+        string partitionKey = PriceTickDocument.CreatePartitionKey(NewInstrument(), Start);
+        await StoreHistoryAsync(NewInstrument(), ITickStore.MaxGroupSize);
+        double before = await ReadChargeAsync(partitionKey);
+
+        await StoreHistoryAsync(NewInstrument(), ITickStore.MaxGroupSize);
+        await StoreHistoryAsync(NewInstrument(), ITickStore.MaxGroupSize);
+
+        double after = await ReadChargeAsync(partitionKey);
+        Assert.InRange(after, 0, before + tolerance);
+    }
+
+    [Fact]
     public async Task Latest_prices_hold_each_price_type_of_a_stored_instrument()
     {
         string instrumentId = NewInstrument();
@@ -135,10 +152,41 @@ public sealed class PriceQueriesTests(CosmosFixture fixture) : IClassFixture<Cos
         return new PriceQueries(store, new QueryOptions());
     }
 
-    // Stores a tick as the ingestion does: the history and the latest price
-    private async Task StoreAsync(string instrumentId, PriceType priceType, DateTimeOffset pricedAt, decimal price)
+    // The request units of reading all last trades of one month of one instrument
+    private async Task<double> ReadChargeAsync(string partitionKey)
+    {
+        CosmosPriceStore store = new(_fixture.RequireClient(), CosmosFixture.Database);
+        double requestCharge = 0;
+        await foreach (StoreRead<IReadOnlyList<StoredTick>> page in store.ReadTicksNewestFirstAsync(
+            partitionKey,
+            PriceType.Last,
+            oldestTime: null,
+            TestContext.Current.CancellationToken))
+        {
+            Assert.Empty(page.Value);
+            requestCharge += page.RequestCharge;
+        }
+
+        return requestCharge;
+    }
+
+    // Stores last trades of one instrument in the history only, in one batch
+    private async Task StoreHistoryAsync(string instrumentId, int count)
     {
         CosmosTickStore store = new(_fixture.RequireClient(), CosmosFixture.Database);
+        PriceTickDocument[] ticks = [.. Enumerable.Range(0, count).Select(second => PriceTickDocument.From(
+            CreateTick(instrumentId, PriceType.Last, Start.AddSeconds(second), 38m),
+            "test"))];
+
+        Assert.True(await store.TryAddAllAsync(ticks, TestContext.Current.CancellationToken));
+    }
+
+    private static CloudEvent<PriceTickData> CreateTick(
+        string instrumentId,
+        PriceType priceType,
+        DateTimeOffset pricedAt,
+        decimal price)
+    {
         PriceTickData data = new()
         {
             InstrumentId = instrumentId,
@@ -149,8 +197,15 @@ public sealed class PriceQueriesTests(CosmosFixture fixture) : IClassFixture<Cos
             SourceKind = SourceKind.Replay,
             EventTimeUtc = pricedAt,
         };
-        CloudEvent<PriceTickData> tick =
-            PriceTickEvents.Create(data, "/adapters/replay", TraceParent, new FakeTimeProvider(pricedAt));
+
+        return PriceTickEvents.Create(data, "/adapters/replay", TraceParent, new FakeTimeProvider(pricedAt));
+    }
+
+    // Stores a tick as the ingestion does: the history and the latest price
+    private async Task StoreAsync(string instrumentId, PriceType priceType, DateTimeOffset pricedAt, decimal price)
+    {
+        CosmosTickStore store = new(_fixture.RequireClient(), CosmosFixture.Database);
+        CloudEvent<PriceTickData> tick = CreateTick(instrumentId, priceType, pricedAt, price);
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
 
         _ = await store.AddAsync(PriceTickDocument.From(tick, "test"), cancellationToken);
